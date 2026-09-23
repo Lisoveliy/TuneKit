@@ -3,12 +3,14 @@ package org.lisdev.tunekit.features.tuner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -30,21 +32,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.ui.theme.AccentGreen
@@ -52,7 +48,6 @@ import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
-import org.lisdev.tunekit.ui.theme.rememberFiraCodeFontFamily
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.current_frequency
 import tunekit.shared.generated.resources.current_offset
@@ -82,6 +77,27 @@ private val TRAIL_MAX_AGE = 1.5.seconds
 
 /** Maximum number of trail points kept in memory. */
 private const val TRAIL_MAX_POINTS = 200
+
+/** Canvas height of the scale section; tight bounds of the scale visuals. */
+private val ScaleCanvasHeight = 132.dp
+
+/** Half height of the large ticks at the ±50 cent scale boundaries. */
+private val ScaleTickMajorHalfHeight = 42.dp
+
+/** Half height of the small ticks between the boundaries. */
+private val ScaleTickMinorHalfHeight = 22.dp
+
+/** Half height of the moving marker pointer. */
+private val ScaleMarkerHalfHeight = 54.dp
+
+/** Half height of the marker glow shown while inside the threshold. */
+private val ScaleGlowHalfHeight = 56.dp
+
+/** Half height of the fading trail dashes. */
+private val ScaleTrailHalfHeight = 20.dp
+
+/** Half height of the fixed target line at the vertical center of the scale. */
+private val ScaleCenterLineHalfHeight = 50.dp
 
 /**
  * Sample tuner state rendered inside Compose previews.
@@ -132,9 +148,10 @@ private data class TrailPoint(
 /**
  * Screen of the tuner tool rendered from [TunerUiState].
  *
- * Layout top to bottom: settings button, scale with the marker and its fading
- * trail, current values block that follows the marker, centered target values
- * block (tap to swap note and frequency), and a minimal hint at the bottom.
+ * Layout top to bottom: settings button, full-width scale with vertical
+ * ticks and a fixed center line that joins the target note, current values
+ * row that follows the marker, target values block centered by its first
+ * text (tap to swap note and frequency), and a minimal hint at the bottom.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -146,17 +163,17 @@ fun TunerScreen(
     var noteFirst by rememberSaveable { mutableStateOf(true) }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
-        SettingsRow()
+        SettingsRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        )
 
         ScaleSection(
             state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.45f),
+            modifier = Modifier.fillMaxWidth(),
         )
 
         TargetValuesBlock(
@@ -165,7 +182,7 @@ fun TunerScreen(
             onSwap = { noteFirst = !noteFirst },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp),
+                .padding(top = 4.dp),
         )
 
         Spacer(Modifier.weight(1f))
@@ -182,12 +199,18 @@ fun TunerScreen(
     }
 }
 
-/** Top-right corner row holding the settings (gear) button. */
+/**
+ * Top-right corner row holding the settings (gear) button.
+ *
+ * @param modifier Modifier for the row.
+ */
 @Composable
-private fun SettingsRow() {
+private fun SettingsRow(
+    modifier: Modifier = Modifier,
+) {
     val settingsLabel = stringResource(Res.string.settings)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         horizontalArrangement = Arrangement.End,
     ) {
         IconButton(
@@ -208,9 +231,10 @@ private fun SettingsRow() {
 }
 
 /**
- * Scale area: the horizontal cents scale with ticks, center note mark,
- * moving marker with fading trail, and the current values block that
- * follows the marker horizontally.
+ * Scale area: vertical ticks spanning the full width of the screen, a fixed
+ * target line at the center that joins the target values below, the moving
+ * marker with its fading trail, and the current values row that follows the
+ * marker horizontally.
  *
  * @param state Current tuner state.
  * @param modifier Modifier for the section root.
@@ -221,8 +245,6 @@ private fun ScaleSection(
     modifier: Modifier = Modifier,
 ) {
     val inTune = state.status == TunerStatus.InTune
-    val textMeasurer = rememberTextMeasurer()
-    val fontFamily = rememberFiraCodeFontFamily()
     var trail by remember { mutableStateOf(emptyList<TrailPoint>()) }
 
     // Frame ticker that invalidates the draw phase so the trail can decay.
@@ -259,61 +281,68 @@ private fun ScaleSection(
     val offsetLabel = stringResource(Res.string.current_offset)
     val frequencyLabel = stringResource(Res.string.current_frequency)
     val scaleLabel = stringResource(Res.string.tuner_scale)
+    val markerFraction = markerFraction(state)
 
     BoxWithConstraints(modifier = modifier) {
         val widthPx = constraints.maxWidth.toFloat()
-        val heightPx = constraints.maxHeight.toFloat()
-        val markerFraction = markerFraction(state)
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = scaleLabel },
-        ) {
-            // Read the frame counter so the canvas redraws every frame.
-            @Suppress("UNUSED_EXPRESSION")
-            frame
-            drawTunerScale(
-                state = state,
-                textMeasurer = textMeasurer,
-                fontFamily = fontFamily,
-                trail = trail,
-                markerFraction = markerFraction,
-            )
-        }
+        Column(Modifier.fillMaxWidth()) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ScaleCanvasHeight)
+                    .semantics { contentDescription = scaleLabel },
+            ) {
+                // Read the frame counter so the canvas redraws every frame.
+                @Suppress("UNUSED_EXPRESSION")
+                frame
+                drawTunerScale(
+                    state = state,
+                    trail = trail,
+                    markerFraction = markerFraction,
+                )
+            }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset {
-                    IntOffset(
-                        x = ((markerFraction - 0.5f) * widthPx).roundToInt(),
-                        y = (heightPx * 0.68f).roundToInt(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 4.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset {
+                            IntOffset(
+                                x = ((markerFraction - 0.5f) * widthPx).roundToInt(),
+                                y = 0,
+                            )
+                        }
+                        .semantics {
+                            contentDescription =
+                                "$offsetLabel $offsetText, $frequencyLabel $frequencyText"
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = offsetText,
+                        color = currentColor,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = frequencyText,
+                        color = currentColor.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                .semantics {
-                    contentDescription =
-                        "$offsetLabel $offsetText, $frequencyLabel $frequencyText"
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = offsetText,
-                color = currentColor,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = frequencyText,
-                color = currentColor.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            }
         }
     }
 }
 
 /**
- * Centered target values block: target note and target frequency.
- * Tapping the block swaps the order of the two values.
+ * Target values block: target note and target frequency. The block is
+ * centered by its first text, so the note aligns with the target line of
+ * the scale above. Tapping the block swaps the order of the two values.
  *
  * @param state Current tuner state.
  * @param noteFirst Whether the note is displayed before the frequency.
@@ -331,39 +360,42 @@ private fun TargetValuesBlock(
     val targetLabel = stringResource(Res.string.target_note)
     val unitHz = stringResource(Res.string.unit_hz)
     val frequencyText = formatHertz(state.targetFrequency) + " " + unitHz
+    val primaryText = if (noteFirst) state.targetNote else frequencyText
+    val secondaryText = if (noteFirst) frequencyText else state.targetNote
 
-    Row(
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val secondaryWidth = textMeasurer.measure(
+        text = secondaryText,
+        style = MaterialTheme.typography.titleSmall,
+    ).size.width
+
+    // Shift the row right so the center of the first text lands exactly on
+    // the center of the block; the second text offsets the row weight.
+    val rowShift = (12.dp + with(density) { secondaryWidth.toDp() }) / 2
+
+    Box(
         modifier = modifier
             .clickable(onClick = onSwap)
             .semantics {
                 contentDescription = "$swapLabel: $targetLabel ${state.targetNote} $frequencyText"
             },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        if (noteFirst) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.offset(x = rowShift),
+        ) {
             Text(
-                text = state.targetNote,
+                text = primaryText,
                 color = White,
                 style = MaterialTheme.typography.displayMedium,
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = frequencyText,
+                text = secondaryText,
                 color = Gray,
                 style = MaterialTheme.typography.titleSmall,
-            )
-        } else {
-            Text(
-                text = frequencyText,
-                color = Gray,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = state.targetNote,
-                color = White,
-                style = MaterialTheme.typography.displayMedium,
             )
         }
     }
@@ -383,63 +415,48 @@ private fun markerFraction(state: TunerUiState): Float {
 }
 
 /**
- * Draws the scale: base line, ticks, center note label, fading trail,
- * and the marker with a green glow while inside the threshold.
+ * Draws the scale: vertical ticks without a reference line, the fixed
+ * target line at the center that joins the target values below, the fading
+ * trail, and the marker with a green glow while inside the threshold.
  *
  * @param state Current tuner state.
- * @param textMeasurer Text measurer for the center note label.
- * @param fontFamily Font family used for the center note label.
  * @param trail Immutable list of historical marker samples for the fading trail.
  * @param markerFraction Horizontal marker position in `0f..1f`.
  */
 private fun DrawScope.drawTunerScale(
     state: TunerUiState,
-    textMeasurer: TextMeasurer,
-    fontFamily: FontFamily,
     trail: List<TrailPoint>,
     markerFraction: Float,
 ) {
-    val lineY = size.height * 0.40f
+    val midY = size.height / 2f
     val inTune = state.status == TunerStatus.InTune
     val markerColor = if (inTune) AccentGreen else White
 
-    // Base line of the scale: continuous, vector, no "teeth".
-    drawLine(
-        color = White.copy(alpha = 0.85f),
-        start = Offset(0f, lineY),
-        end = Offset(size.width, lineY),
-        strokeWidth = 2.dp.toPx(),
-        cap = StrokeCap.Round,
-    )
-
-    // Thin ticks every 10 cents; slightly taller at the boundaries and zero.
+    // Thin ticks every 10 cents; zero is occupied by the target line.
     for (cents in -SCALE_RANGE_CENTS.toInt()..SCALE_RANGE_CENTS.toInt() step 10) {
+        if (cents == 0) continue
         val x = centsToX(cents.toFloat())
-        val halfHeight = if (cents % 50 == 0) 12.dp.toPx() else 7.dp.toPx()
+        val halfHeight = if (cents % 50 == 0) {
+            ScaleTickMajorHalfHeight
+        } else {
+            ScaleTickMinorHalfHeight
+        }
         drawLine(
             color = DarkGray,
-            start = Offset(x, lineY - halfHeight),
-            end = Offset(x, lineY + halfHeight),
-            strokeWidth = if (cents == 0) 1.5.dp.toPx() else 1.dp.toPx(),
+            start = Offset(x, midY - halfHeight.toPx()),
+            end = Offset(x, midY + halfHeight.toPx()),
+            strokeWidth = if (cents % 50 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
         )
     }
 
-    // Center mark: the exact target note label above the scale center.
-    val noteLayout = textMeasurer.measure(
-        text = AnnotatedString(state.targetNote),
-        style = TextStyle(
-            color = Gray,
-            fontSize = 12.sp,
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Medium,
-        ),
-    )
-    drawText(
-        textLayoutResult = noteLayout,
-        topLeft = Offset(
-            x = (size.width - noteLayout.size.width) / 2f,
-            y = lineY - 16.dp.toPx() - noteLayout.size.height,
-        ),
+    // Fixed target line at the scale center: vertically centered inside the
+    // tick field, it visually joins the target values shown right below.
+    drawLine(
+        color = White.copy(alpha = 0.85f),
+        start = Offset(size.width / 2f, midY - ScaleCenterLineHalfHeight.toPx()),
+        end = Offset(size.width / 2f, midY + ScaleCenterLineHalfHeight.toPx()),
+        strokeWidth = 2.dp.toPx(),
+        cap = StrokeCap.Round,
     )
 
     // Fading trail: short vertical dashes with exponentially decaying alpha.
@@ -450,11 +467,11 @@ private fun DrawScope.drawTunerScale(
             .coerceIn(0f, 1f)
         if (alpha < 0.02f) continue
         val x = centsToX(point.cents)
-        val dashHalf = 9.dp.toPx()
+        val dashHalf = ScaleTrailHalfHeight.toPx()
         drawLine(
             color = (if (point.inTune) AccentGreen else White).copy(alpha = alpha),
-            start = Offset(x, lineY - dashHalf),
-            end = Offset(x, lineY + dashHalf),
+            start = Offset(x, midY - dashHalf),
+            end = Offset(x, midY + dashHalf),
             strokeWidth = 2.dp.toPx(),
             cap = StrokeCap.Round,
         )
@@ -465,16 +482,16 @@ private fun DrawScope.drawTunerScale(
     if (inTune) {
         drawLine(
             color = AccentGreen.copy(alpha = 0.30f),
-            start = Offset(markerX, lineY - 34.dp.toPx()),
-            end = Offset(markerX, lineY + 34.dp.toPx()),
+            start = Offset(markerX, midY - ScaleGlowHalfHeight.toPx()),
+            end = Offset(markerX, midY + ScaleGlowHalfHeight.toPx()),
             strokeWidth = 12.dp.toPx(),
             cap = StrokeCap.Round,
         )
     }
     drawLine(
         color = markerColor,
-        start = Offset(markerX, lineY - 30.dp.toPx()),
-        end = Offset(markerX, lineY + 30.dp.toPx()),
+        start = Offset(markerX, midY - ScaleMarkerHalfHeight.toPx()),
+        end = Offset(markerX, midY + ScaleMarkerHalfHeight.toPx()),
         strokeWidth = 3.dp.toPx(),
         cap = StrokeCap.Round,
     )
