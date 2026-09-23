@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_tuner">Tuner</string>
+    <string name="settings">Settings</string>
+    <string name="tuner_hint">Play a note and match the pitch</string>
+    <string name="unit_cents">c</string>
+    <string name="unit_hz">Hz</string>
+    <string name="current_offset">Offset</string>
+    <string name="current_frequency">Frequency</string>
+    <string name="target_note">Target note</string>
+    <string name="swap_values">Swap note and frequency</string>
+    <string name="tuner_scale">Cents scale</string>
+</resources>

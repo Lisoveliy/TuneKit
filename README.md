@@ -1,21 +1,34 @@
-This is a Kotlin Multiplatform project targeting Android.
+# TuneKit
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-    - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-    - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-      For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-      the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-      Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-      folder is the appropriate location.
+Набор инструментов для работы со звуком. Android (minSdk 24), Kotlin Multiplatform + Compose Multiplatform.
 
-### Running the apps
+## Инструменты
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and
-options:
+1. Тюнер
+2. Шумометр (с калибровкой)
+3. Анализатор спектра
+4. Генератор частоты
+5. Метроном
+6. Анализатор аккордов
+
+## Сборка
 
 - Android app: `./gradlew :androidApp:assembleDebug`
+- Тесты: `./gradlew :shared:allTests`
 
----
+## Структура
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+- [/shared](./shared/src) — общая логика и UI (`commonMain`), Android-специфика (`androidMain` через `expect/actual`).
+  - `core/dsp/` — обработка сигнала;
+  - `core/music/` — ноты, центы, строи;
+  - `core/audio/` — захват и воспроизведение звука;
+  - `core/settings/` — настройки инструментов;
+  - `features/<tool>/` — экран + ViewModel одного инструмента;
+  - `ui/navigation/`, `ui/theme/` — навигация и тема.
+- [/androidApp](./androidApp) — точка входа Android.
+
+## Документация
+
+- [ROADMAP](./docs/ROADMAP.md) — план развития.
+- Спецификации инструментов — в `docs/tools/`.
+- Правила работы с кодом — в [AGENTS.md](./AGENTS.md).

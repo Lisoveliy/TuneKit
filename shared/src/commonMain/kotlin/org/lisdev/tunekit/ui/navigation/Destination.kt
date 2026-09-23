@@ -1,0 +1,36 @@
+package org.lisdev.tunekit.ui.navigation
+
+import org.jetbrains.compose.resources.StringResource
+import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.nav_tuner
+
+/**
+ * A top-level destination of the application shown in the bottom navigation bar.
+ *
+ * @property id Stable identifier used for state restoration.
+ * @property label Localized label displayed in the navigation bar.
+ */
+sealed class Destination(
+    val id: String,
+    val label: StringResource,
+) {
+    /** Pitch tuner tool. */
+    data object Tuner : Destination("tuner", Res.string.nav_tuner)
+
+    companion object {
+        /**
+         * All destinations in the order they appear in the navigation bar.
+         *
+         * Deliberately a computed getter instead of a stored property: a
+         * `val all = listOf(Tuner)` evaluated from the companion's static
+         * initializer can observe [Tuner] in the middle of its own JVM class
+         * initialization (the outer class initializer runs first and creates
+         * the companion) and permanently capture a `null` element.
+         */
+        val all: List<Destination>
+            get() = listOf(Tuner)
+
+        /** Resolves a destination back from its stable [id]. */
+        fun fromId(id: String): Destination = all.firstOrNull { it.id == id } ?: Tuner
+    }
+}

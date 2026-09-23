@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_tuner">Тюнер</string>
+    <string name="settings">Настройки</string>
+    <string name="tuner_hint">Проиграйте ноту и попадите в строй</string>
+    <string name="unit_cents">ц</string>
+    <string name="unit_hz">Гц</string>
+    <string name="current_offset">Смещение</string>
+    <string name="current_frequency">Частота</string>
+    <string name="target_note">Целевая нота</string>
+    <string name="swap_values">Поменять ноту и частоту местами</string>
+    <string name="tuner_scale">Шкала центов</string>
+</resources>
