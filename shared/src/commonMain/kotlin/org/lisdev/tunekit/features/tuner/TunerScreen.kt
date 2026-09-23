@@ -2,7 +2,6 @@ package org.lisdev.tunekit.features.tuner
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,7 +52,6 @@ import tunekit.shared.generated.resources.current_offset
 import tunekit.shared.generated.resources.settings
 import tunekit.shared.generated.resources.swap_values
 import tunekit.shared.generated.resources.target_note
-import tunekit.shared.generated.resources.tuner_hint
 import tunekit.shared.generated.resources.tuner_scale
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
@@ -76,28 +73,28 @@ private val TRAIL_DECAY_TAU = 450.milliseconds
 private val TRAIL_MAX_AGE = 1.5.seconds
 
 /** Maximum number of trail points kept in memory. */
-private const val TRAIL_MAX_POINTS = 200
+private const val TRAIL_MAX_POINTS = 400
 
 /** Canvas height of the scale section; tight bounds of the scale visuals. */
-private val ScaleCanvasHeight = 132.dp
+private val ScaleCanvasHeight = 200.dp
 
 /** Half height of the large ticks at the ±50 cent scale boundaries. */
-private val ScaleTickMajorHalfHeight = 42.dp
+private val ScaleTickMajorHalfHeight = 64.dp
 
 /** Half height of the small ticks between the boundaries. */
-private val ScaleTickMinorHalfHeight = 22.dp
+private val ScaleTickMinorHalfHeight = 34.dp
 
 /** Half height of the moving marker pointer. */
-private val ScaleMarkerHalfHeight = 54.dp
+private val ScaleMarkerHalfHeight = 82.dp
 
 /** Half height of the marker glow shown while inside the threshold. */
-private val ScaleGlowHalfHeight = 56.dp
+private val ScaleGlowHalfHeight = 84.dp
 
-/** Half height of the fading trail dashes. */
-private val ScaleTrailHalfHeight = 20.dp
+/** Half height of the fading trail dashes; matches the boundary ticks. */
+private val ScaleTrailHalfHeight = 64.dp
 
 /** Half height of the fixed target line at the vertical center of the scale. */
-private val ScaleCenterLineHalfHeight = 50.dp
+private val ScaleCenterLineHalfHeight = 76.dp
 
 /**
  * Sample tuner state rendered inside Compose previews.
@@ -148,10 +145,11 @@ private data class TrailPoint(
 /**
  * Screen of the tuner tool rendered from [TunerUiState].
  *
- * Layout top to bottom: settings button, full-width scale with vertical
- * ticks and a fixed center line that joins the target note, current values
- * row that follows the marker, target values block centered by its first
- * text (tap to swap note and frequency), and a minimal hint at the bottom.
+ * Layout: at the top a full-width scale with vertical ticks and a fixed
+ * center line that joins the target note, the current values row that
+ * follows the marker and the target values block centered by its first
+ * text (tap to swap note and frequency); the settings button sits in the
+ * bottom-right corner.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -162,71 +160,54 @@ fun TunerScreen(
     val state = rememberTunerUiState()
     var noteFirst by rememberSaveable { mutableStateOf(true) }
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        SettingsRow(
+    Box(modifier = modifier.fillMaxSize()) {
+        Column {
+            ScaleSection(
+                state = state,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            TargetValuesBlock(
+                state = state,
+                noteFirst = noteFirst,
+                onSwap = { noteFirst = !noteFirst },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
+
+        SettingsButton(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-        )
-
-        ScaleSection(
-            state = state,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        TargetValuesBlock(
-            state = state,
-            noteFirst = noteFirst,
-            onSwap = { noteFirst = !noteFirst },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-        )
-
-        Spacer(Modifier.weight(1f))
-
-        Text(
-            text = stringResource(Res.string.tuner_hint),
-            color = Gray,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .align(Alignment.BottomEnd)
+                .padding(12.dp),
         )
     }
 }
 
 /**
- * Top-right corner row holding the settings (gear) button.
+ * Settings (gear) button placed in the bottom-right corner of the screen.
  *
- * @param modifier Modifier for the row.
+ * @param modifier Modifier for the button.
  */
 @Composable
-private fun SettingsRow(
+private fun SettingsButton(
     modifier: Modifier = Modifier,
 ) {
     val settingsLabel = stringResource(Res.string.settings)
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.End,
+    IconButton(
+        onClick = {
+            // Settings screen is implemented in a later roadmap step.
+        },
+        modifier = modifier.semantics {
+            contentDescription = settingsLabel
+        },
     ) {
-        IconButton(
-            onClick = {
-                // Settings screen is implemented in a later roadmap step.
-            },
-            modifier = Modifier.semantics {
-                contentDescription = settingsLabel
-            },
-        ) {
-            Text(
-                text = "⚙",
-                color = Gray,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        Text(
+            text = "⚙",
+            color = Gray,
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 
@@ -342,7 +323,9 @@ private fun ScaleSection(
 /**
  * Target values block: target note and target frequency. The block is
  * centered by its first text, so the note aligns with the target line of
- * the scale above. Tapping the block swaps the order of the two values.
+ * the scale above, and glows green together with the marker while the
+ * pitch is inside the hit threshold. Tapping the block swaps the order of
+ * the two values.
  *
  * @param state Current tuner state.
  * @param noteFirst Whether the note is displayed before the frequency.
@@ -362,6 +345,9 @@ private fun TargetValuesBlock(
     val frequencyText = formatHertz(state.targetFrequency) + " " + unitHz
     val primaryText = if (noteFirst) state.targetNote else frequencyText
     val secondaryText = if (noteFirst) frequencyText else state.targetNote
+    val inTune = state.status == TunerStatus.InTune
+    val primaryColor = if (inTune) AccentGreen else White
+    val secondaryColor = if (inTune) AccentGreen.copy(alpha = 0.8f) else Gray
 
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -388,13 +374,13 @@ private fun TargetValuesBlock(
         ) {
             Text(
                 text = primaryText,
-                color = White,
+                color = primaryColor,
                 style = MaterialTheme.typography.displayMedium,
             )
             Spacer(Modifier.width(12.dp))
             Text(
                 text = secondaryText,
-                color = Gray,
+                color = secondaryColor,
                 style = MaterialTheme.typography.titleSmall,
             )
         }
