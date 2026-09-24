@@ -464,8 +464,9 @@ private fun markerFraction(state: TunerUiState): Float {
 
 /**
  * Draws the scale: vertical ticks without a reference line, the fixed
- * target line at the center that joins the target values below, the fading
- * trail, and the marker with a green glow while inside the threshold.
+ * target line at the center that joins the target values below, the trail
+ * that fades and shrinks with age, and the marker with a green glow while
+ * inside the threshold.
  *
  * @param state Current tuner state.
  * @param trail Immutable list of historical marker samples for the fading trail.
@@ -507,7 +508,9 @@ private fun DrawScope.drawTunerScale(
         cap = StrokeCap.Round,
     )
 
-    // Fading trail: short vertical dashes with exponentially decaying alpha.
+    // Fading trail: short vertical dashes with exponentially decaying
+    // alpha; the dash height shrinks with the same factor (staying
+    // vertically centered), so older points are both dimmer and shorter.
     for (point in trail) {
         val age = point.mark.elapsedNow()
         if (age > TRAIL_MAX_AGE) continue
@@ -515,7 +518,7 @@ private fun DrawScope.drawTunerScale(
             .coerceIn(0f, 1f)
         if (alpha < 0.02f) continue
         val x = centsToX(point.cents)
-        val dashHalf = ScaleTrailHalfHeight.toPx()
+        val dashHalf = ScaleTrailHalfHeight.toPx() * alpha
         drawLine(
             color = (if (point.inTune) AccentGreen else White).copy(alpha = alpha),
             start = Offset(x, midY - dashHalf),
