@@ -8,10 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Android implementation of [AudioSignal] backed by [AudioTrack] playing a
@@ -44,13 +44,21 @@ actual class AudioSignal {
         try {
             if (track.write(samples, 0, samples.size) != samples.size) return
             track.play()
-            delay(BEEP_DURATION_MS + RELEASE_MARGIN_MS)
+            delay((BEEP_DURATION_MS + RELEASE_MARGIN_MS).milliseconds)
         } finally {
             releaseTrack(track)
         }
     }
 
-    /** Builds an initialized static mono [AudioTrack]; `null` on failure. */
+    /**
+     * Builds a static mono [AudioTrack]; `null` on failure.
+     *
+     * A track created in [AudioTrack.MODE_STATIC] starts in
+     * [AudioTrack.STATE_NO_STATIC_DATA] (not [AudioTrack.STATE_INITIALIZED])
+     * and only becomes initialized after the first successful `write()`, so
+     * both of those states are accepted here and `STATE_UNINITIALIZED` is
+     * treated as a failure.
+     */
     private fun createTrack(frames: Int): AudioTrack? {
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -69,7 +77,7 @@ actual class AudioSignal {
                 .setBufferSizeInBytes(frames * BYTES_PER_FRAME)
                 .build()
         }.getOrNull()
-        if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+        if (track == null || track.state == AudioTrack.STATE_UNINITIALIZED) {
             track?.let { runCatching { it.release() } }
             return null
         }
