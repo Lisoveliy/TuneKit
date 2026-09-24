@@ -53,8 +53,8 @@ actual class AudioSignal {
     /** Builds an initialized static mono [AudioTrack]; `null` on failure. */
     private fun createTrack(frames: Int): AudioTrack? {
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
         val format = AudioFormat.Builder()
             .setSampleRate(SAMPLE_RATE)
@@ -98,8 +98,8 @@ actual class AudioSignal {
         /** Fade duration in frames: about 5 ms per side. */
         const val FADE_FRAMES = 220
 
-        /** Peak amplitude of the beep. */
-        const val AMPLITUDE = 0.5f
+        /** Peak amplitude of the beep; below clipping even with the fades. */
+        const val AMPLITUDE = 0.8f
 
         /** Bytes per 16-bit PCM frame. */
         const val BYTES_PER_FRAME = 2

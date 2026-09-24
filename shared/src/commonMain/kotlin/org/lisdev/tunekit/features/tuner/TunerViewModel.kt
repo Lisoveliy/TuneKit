@@ -538,7 +538,9 @@ class TunerViewModel : ViewModel() {
      * for [SWEEP_SECONDS], then hold inside the threshold for
      * [IN_TUNE_HOLD_SECONDS], then go silent for [SILENCE_SECONDS]. The
      * target is resolved from the measured frequency per the active mode.
-     * The mock base target advances once per full cycle.
+     * The mock base target advances once per full cycle. Entering the
+     * in-tune status plays the confirmation beep exactly like the real
+     * pipeline, so the sound switch works without a microphone.
      */
     private fun startMockMeasurement() {
         viewModelScope.launch {
@@ -590,6 +592,10 @@ class TunerViewModel : ViewModel() {
                         targetFrequency = target.frequency,
                         status = status,
                     )
+                }
+                val enteredInTune = status == TunerStatus.InTune && state.status != TunerStatus.InTune
+                if (enteredInTune && state.settings.soundOnHit) {
+                    signal.playHitBeep()
                 }
             }
         }
