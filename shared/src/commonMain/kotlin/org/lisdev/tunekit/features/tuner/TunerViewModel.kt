@@ -2,12 +2,20 @@ package org.lisdev.tunekit.features.tuner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.core.audio.AudioCapture
+import org.lisdev.tunekit.core.audio.AudioSignal
+import org.lisdev.tunekit.core.dsp.Yin
 import org.lisdev.tunekit.core.music.PitchTarget
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
@@ -16,9 +24,11 @@ import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.music.nearestInTuning
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
+import kotlin.concurrent.Volatile
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -90,19 +100,32 @@ private data class MockTarget(val note: String, val frequency: Float)
  * available tunings. Custom tunings and their editor draft state are
  * managed in memory for now; persistence is added in a later roadmap step.
  *
- * The measurement part of the state is driven by an animated mock loop:
- * a smooth sweep across the scale, a hold inside the hit threshold and
- * periodic silence, while the target is resolved per the active mode
- * (chromatically or against the selected tuning). The mock loop will be
- * replaced by the real audio pipeline (AudioRecord + YIN) later.
+ * The measurement part of the state is driven by the real audio pipeline:
+ * microphone capture ([AudioCapture]) is buffered into a sliding YIN
+ * window, the pitch is estimated with [Yin] on [Dispatchers.Default] and
+ * the target is resolved per the active mode (chromatically or against the
+ * selected tuning). When the capture cannot be started (microphone missing
+ * or the permission denied, e.g. on an emulator), the animated mock loop
+ * takes over so the screen stays functional.
  */
 class TunerViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(TunerUiState())
     val uiState: StateFlow<TunerUiState> = _uiState.asStateFlow()
 
+    private val yin = Yin()
+
+    private val signal = AudioSignal()
+
+    /** Capture instance of the currently running attempt; `null` otherwise. */
+    @Volatile
+    private var capture: AudioCapture? = null
+
+    /** Coroutine running the measurement pipeline (and its fallbacks). */
+    private var captureJob: Job? = null
+
     init {
-        startMockMeasurement()
+        startMeasurement()
     }
 
     /**
@@ -313,6 +336,150 @@ class TunerViewModel : ViewModel() {
         "custom-${Random.nextLong().toString(16)}"
 
     /**
+     * Starts the measurement: runs the real capture pipeline on
+     * [Dispatchers.Default] with a limited number of startup attempts and
+     * falls back to the mock loop when the capture cannot be started.
+     */
+    private fun startMeasurement() {
+        captureJob = viewModelScope.launch(Dispatchers.Default) {
+            val started = runCaptureWithRetries()
+            if (!started && currentCoroutineContext().isActive) {
+                startMockMeasurement()
+            }
+        }
+    }
+
+    /**
+     * Attempts to run the real capture pipeline up to
+     * [CAPTURE_START_ATTEMPTS] times. A failed attempt (an exception or an
+     * ended stream) is retried after [CAPTURE_RETRY_MS], which covers the
+     * window between the app start and the user granting the microphone
+     * permission.
+     *
+     * @return `true` while the pipeline is running; `false` when all
+     * attempts failed. The cancellation of the caller is rethrown.
+     */
+    private suspend fun runCaptureWithRetries(): Boolean {
+        repeat(CAPTURE_START_ATTEMPTS) { attempt ->
+            try {
+                runCaptureLoop()
+                // The stream ended on its own (e.g. a read error): fail.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Startup failed (no permission, no microphone): retry.
+            }
+            if (attempt < CAPTURE_START_ATTEMPTS - 1) {
+                delay(CAPTURE_RETRY_MS)
+            }
+        }
+        return false
+    }
+
+    /**
+     * Runs the real measurement loop until the capture ends or the caller
+     * is cancelled. Chunks are buffered into a sliding [Yin] window; every
+     * time the window is full the frame is analyzed and the loop advances
+     * by [ANALYSIS_HOP] samples. When the loop exits normally (e.g. a read
+     * error ended the stream), it returns to the caller, which may retry.
+     */
+    private suspend fun runCaptureLoop() {
+        val instance = AudioCapture()
+        capture = instance
+        try {
+            val window = FloatArray(Yin.DEFAULT_WINDOW_SIZE)
+            var fill = 0
+            instance.start().collect { chunk ->
+                fill = appendChunk(window, fill, chunk)
+                if (fill < window.size) return@collect
+                processWindow(window.copyOf())
+                window.copyInto(window, 0, ANALYSIS_HOP, window.size)
+                fill = window.size - ANALYSIS_HOP
+            }
+        } finally {
+            if (capture === instance) capture = null
+        }
+    }
+
+    /**
+     * Appends a chunk to the sliding window, dropping the oldest samples
+     * when they would overflow the window.
+     *
+     * @return The new number of valid samples in the window.
+     */
+    private fun appendChunk(window: FloatArray, fill: Int, chunk: FloatArray): Int {
+        if (chunk.isEmpty()) return fill
+        if (chunk.size >= window.size) {
+            chunk.copyInto(window, 0, chunk.size - window.size, chunk.size)
+            return window.size
+        }
+        if (fill + chunk.size <= window.size) {
+            chunk.copyInto(window, fill)
+            return fill + chunk.size
+        }
+        val keep = window.size - chunk.size
+        window.copyInto(window, 0, fill - keep, fill)
+        chunk.copyInto(window, keep)
+        return window.size
+    }
+
+    /**
+     * Analyzes one window of captured audio: a low RMS marks the frame as
+     * silence, otherwise the YIN estimate is resolved to the target and the
+     * measurement part of the state is updated. When the frame enters the
+     * in-tune status and the sound is enabled, the confirmation beep is
+     * played (asynchronously, without blocking the capture loop).
+     */
+    private fun processWindow(samples: FloatArray) {
+        if (rms(samples) < SILENCE_RMS_THRESHOLD) {
+            _uiState.update { it.copy(status = TunerStatus.Silence) }
+            return
+        }
+        val frequency = yin.findPitch(samples, SAMPLE_RATE)
+        if (frequency == null) {
+            _uiState.update { it.copy(status = TunerStatus.Silence) }
+            return
+        }
+        val state = _uiState.value
+        val target = resolveTarget(frequency, state)
+        val inTune = state.settings.isInTune(target.centsOffset)
+        val status = if (inTune) TunerStatus.InTune else TunerStatus.Tracking
+        val enteredInTune = inTune && state.status != TunerStatus.InTune
+        _uiState.update {
+            it.copy(
+                centsOffset = target.centsOffset,
+                currentFrequency = frequency,
+                targetNote = target.note?.label,
+                targetFrequency = target.frequency,
+                status = status,
+            )
+        }
+        if (enteredInTune && state.settings.soundOnHit) {
+            signal.playHitBeep()
+        }
+    }
+
+    /**
+     * Root mean square of the samples, used as the silence/level gate.
+     *
+     * @return RMS of the given frame in the `0f..1f` scale.
+     */
+    private fun rms(samples: FloatArray): Float {
+        var sum = 0.0
+        for (sample in samples) {
+            sum += sample.toDouble() * sample
+        }
+        return sqrt(sum / samples.size).toFloat()
+    }
+
+    /** Cancels the measurement and releases the microphone resources. */
+    override fun onCleared() {
+        captureJob?.cancel()
+        capture?.stop()
+        super.onCleared()
+    }
+
+    /**
      * Runs an endless mock measurement loop. Every [FRAME_DELAY_MS] the
      * measurement part of the state is recomputed: cents sweep sinusoidally
      * for [SWEEP_SECONDS], then hold inside the threshold for
@@ -396,6 +563,21 @@ class TunerViewModel : ViewModel() {
     }
 
     private companion object {
+        /** Sample rate of the captured audio in hertz. */
+        const val SAMPLE_RATE = 44_100
+
+        /** RMS gate: windows below this level are treated as silence. */
+        const val SILENCE_RMS_THRESHOLD = 0.005f
+
+        /** Sliding window hop in samples: half of the YIN window. */
+        const val ANALYSIS_HOP = Yin.DEFAULT_WINDOW_SIZE / 2
+
+        /** Number of capture start attempts before the mock fallback. */
+        const val CAPTURE_START_ATTEMPTS = 3
+
+        /** Delay between capture start attempts, milliseconds. */
+        const val CAPTURE_RETRY_MS = 2_000L
+
         /** Delay between mock state updates, ~30 FPS. */
         const val FRAME_DELAY_MS = 33L
 
