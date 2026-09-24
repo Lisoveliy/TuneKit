@@ -44,7 +44,6 @@ import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
-import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
