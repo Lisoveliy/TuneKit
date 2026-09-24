@@ -36,6 +36,34 @@
 6. Звуковой сигнал при попадании, кастомные строи, сохранение настроек (DataStore) — готово
 7. `docs/tools/tuner.md` — финализация — готово
 
+### Аудит кода — текущее состояние (2026-09-24)
+
+Ветка: `audit/code-review` (от `acf6738`; `feature/tuner-stage-1` смержена в `master` fast-forward).
+Статус: сборка `:androidApp:assembleDebug` и `:shared:allTests` зелёные. Найдено 15 проблем — зарегистрированы в Gitea: https://git.lisdev.org/LD/TuneKit/issues?q=is%3Aissue+is%3Aopen
+
+| # | Приоритет | Проблема |
+|---|---|---|
+| [#2](https://git.lisdev.org/LD/TuneKit/issues/2) | critical | Позднее разрешение на микрофон → вечный мок-режим с фейковыми показаниями |
+| [#3](https://git.lisdev.org/LD/TuneKit/issues/3) | critical | Ошибка/гонка загрузки DataStore затирает кастомные стройки |
+| [#4](https://git.lisdev.org/LD/TuneKit/issues/4) | high | Не-синглтон DataStore убивает персистентность до конца процесса |
+| [#5](https://git.lisdev.org/LD/TuneKit/issues/5) | high | Нестабильный `TunerUiState` → перерисовка ~21 раз/с (+ `kotlinx.collections.immutable`) |
+| [#6](https://git.lisdev.org/LD/TuneKit/issues/6) | high | 60 FPS тикер Canvas работает всегда (тишина, оверлеи) |
+| [#7](https://git.lisdev.org/LD/TuneKit/issues/7) | high | Octave-guard не сбрасывает streak после re-seed |
+| [#8](https://git.lisdev.org/LD/TuneKit/issues/8) | high | `runCaptureWithRetries` никогда не возвращает `true` — мёртвая ветка |
+| [#9](https://git.lisdev.org/LD/TuneKit/issues/9) | high | YIN: пол 20 Гц недостижим (факт 21.53 Гц @44.1 kHz) |
+| [#10](https://git.lisdev.org/LD/TuneKit/issues/10) | medium | Харденинг аудио-жизненного цикла (фон, stop-гонка, blocking read, permission, context) |
+| [#11](https://git.lisdev.org/LD/TuneKit/issues/11) | medium | Харденинг персистентности (corruption, cancellation, JSON, NaN) |
+| [#12](https://git.lisdev.org/LD/TuneKit/issues/12) | medium | Перфоманс: аллокации YIN, textMeasurer, дубли SAMPLE_RATE, debounce, key |
+| [#13](https://git.lisdev.org/LD/TuneKit/issues/13) | medium | UX/логика: запятая в вводе, точность, пресеты, инвариант, дубли nearest-note |
+| [#14](https://git.lisdev.org/LD/TuneKit/issues/14) | refactor | Разбить `TunerViewModel` (770 строк) на тестируемых сотрудников |
+| [#15](https://git.lisdev.org/LD/TuneKit/issues/15) | refactor | UI-очистка: колбэки вместо VM?, `UnderlinedTab`, a11y, глифы, KDoc |
+| [#16](https://git.lisdev.org/LD/TuneKit/issues/16) | test | Закрыть пробелы тестового покрытия после аудита |
+
+Принятые решения (аудит):
+- Добавить `kotlinx.collections.immutable` для стабильного стейта (new deps — по согласованию, согласовано).
+- Рефактор VM включён: `FrequencySmoother`, `CaptureWindow`, `MockTunerSource`, `TuningRepository`.
+- Порядок исправления: 1) critical/high (#2–#9), 2) харденинг (#10–#11), 3) перфоманс (#12), 4) UX + рефактор (#13–#15), 5) тесты (#16) + `./gradlew :androidApp:assembleDebug :shared:allTests`.
+
 ### Этап 2 — Остальные инструменты (по очереди, порядок обсуждается)
 
 Генератор частоты → метроном → шумометр → анализатор спектра → анализатор аккордов.
