@@ -9,4 +9,50 @@
     <string name="target_note">Target note</string>
     <string name="swap_values">Swap note and frequency</string>
     <string name="tuner_scale">Cents scale</string>
+
+    <!-- Tuner settings panel -->
+    <string name="tuner_mode">Mode</string>
+    <string name="tuner_mode_chromatic">Chromatic</string>
+    <string name="tuner_mode_auto">Auto</string>
+    <string name="tuner_sound">Sound</string>
+    <string name="tuner_a4">A4</string>
+    <string name="tuner_a4_reference">A4 reference frequency</string>
+    <string name="tuner_increase">Increase</string>
+    <string name="tuner_decrease">Decrease</string>
+    <string name="tuner_tuning">Tuning</string>
+    <string name="tuner_status_in_tune">In tune</string>
+    <string name="tuner_status_tracking">Tracking</string>
+    <string name="tuner_status_silence">Silence</string>
+    <string name="tuner_threshold">Threshold</string>
+    <string name="tuner_threshold_min">Min</string>
+    <string name="tuner_threshold_max">Max</string>
+    <string name="tuner_threshold_value">%1$s %2$s</string>
+
+    <!-- Tuning list -->
+    <string name="tuner_tunings">Tunings</string>
+    <string name="tuner_close">Close</string>
+    <string name="tuner_add_tuning">Add tuning</string>
+    <string name="tuner_edit">Edit</string>
+    <string name="tuner_tuning_guitar_standard">Guitar Standard</string>
+    <string name="tuner_tuning_drop_d">Drop D</string>
+    <string name="tuner_tuning_open_g">Open G</string>
+    <string name="tuner_tuning_bass_standard">Bass</string>
+    <string name="tuner_tuning_ukulele">Ukulele</string>
+
+    <!-- Tuning editor -->
+    <string name="tuner_new_tuning">New tuning</string>
+    <string name="tuner_edit_tuning">Edit tuning</string>
+    <string name="tuner_save">Save</string>
+    <string name="tuner_cancel">Cancel</string>
+    <string name="tuner_tuning_name">Name</string>
+    <string name="tuner_add_note">Add note</string>
+    <string name="tuner_delete">Delete</string>
+    <string name="tuner_delete_tuning">Delete tuning</string>
+    <string name="tuner_delete_note">Delete note</string>
+    <string name="tuner_edit_note">Edit note</string>
+    <string name="tuner_no_notes">No notes yet</string>
+    <string name="tuner_note">Note</string>
+    <string name="tuner_frequency">Frequency</string>
+    <string name="tuner_octave">Octave</string>
+    <string name="tuner_ok">OK</string>
 </resources>

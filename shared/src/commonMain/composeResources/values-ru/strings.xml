@@ -9,4 +9,50 @@
     <string name="target_note">Целевая нота</string>
     <string name="swap_values">Поменять ноту и частоту местами</string>
     <string name="tuner_scale">Шкала центов</string>
+
+    <!-- Tuner settings panel -->
+    <string name="tuner_mode">Режим</string>
+    <string name="tuner_mode_chromatic">Хроматический</string>
+    <string name="tuner_mode_auto">Авто</string>
+    <string name="tuner_sound">Звук</string>
+    <string name="tuner_a4">A4</string>
+    <string name="tuner_a4_reference">Опорная частота A4</string>
+    <string name="tuner_increase">Увеличить</string>
+    <string name="tuner_decrease">Уменьшить</string>
+    <string name="tuner_tuning">Строй</string>
+    <string name="tuner_status_in_tune">В тоне</string>
+    <string name="tuner_status_tracking">Отслеживание</string>
+    <string name="tuner_status_silence">Тишина</string>
+    <string name="tuner_threshold">Порог</string>
+    <string name="tuner_threshold_min">Мин</string>
+    <string name="tuner_threshold_max">Макс</string>
+    <string name="tuner_threshold_value">%1$s %2$s</string>
+
+    <!-- Tuning list -->
+    <string name="tuner_tunings">Строи</string>
+    <string name="tuner_close">Закрыть</string>
+    <string name="tuner_add_tuning">Добавить строй</string>
+    <string name="tuner_edit">Изменить</string>
+    <string name="tuner_tuning_guitar_standard">Гитара (Standard)</string>
+    <string name="tuner_tuning_drop_d">Drop D</string>
+    <string name="tuner_tuning_open_g">Open G</string>
+    <string name="tuner_tuning_bass_standard">Бас</string>
+    <string name="tuner_tuning_ukulele">Укулеле</string>
+
+    <!-- Tuning editor -->
+    <string name="tuner_new_tuning">Новый строй</string>
+    <string name="tuner_edit_tuning">Изменение строя</string>
+    <string name="tuner_save">Сохранить</string>
+    <string name="tuner_cancel">Отмена</string>
+    <string name="tuner_tuning_name">Название</string>
+    <string name="tuner_add_note">Добавить ноту</string>
+    <string name="tuner_delete">Удалить</string>
+    <string name="tuner_delete_tuning">Удалить строй</string>
+    <string name="tuner_delete_note">Удалить ноту</string>
+    <string name="tuner_edit_note">Изменить ноту</string>
+    <string name="tuner_no_notes">Нет нот</string>
+    <string name="tuner_note">Нота</string>
+    <string name="tuner_frequency">Частота</string>
+    <string name="tuner_octave">Октава</string>
+    <string name="tuner_ok">ОК</string>
 </resources>

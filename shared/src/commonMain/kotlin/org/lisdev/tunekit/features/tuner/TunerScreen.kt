@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
+import org.lisdev.tunekit.core.music.Tuning
+import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -49,7 +53,6 @@ import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.current_frequency
 import tunekit.shared.generated.resources.current_offset
-import tunekit.shared.generated.resources.settings
 import tunekit.shared.generated.resources.swap_values
 import tunekit.shared.generated.resources.target_note
 import tunekit.shared.generated.resources.tuner_scale
@@ -108,6 +111,14 @@ private val PreviewTunerUiState = TunerUiState(
     targetNote = "A4",
     targetFrequency = 440f,
     status = TunerStatus.Tracking,
+    tunings = Tuning.presets() + Tuning(
+        id = "custom-preview",
+        customName = "My Custom",
+        notes = listOf(
+            TuningNote.ByNote(Note(NoteName.A, 2)),
+            TuningNote.ByFrequency(329.6f),
+        ),
+    ),
 )
 
 /**
@@ -130,6 +141,21 @@ internal fun rememberTunerUiState(): TunerUiState {
 }
 
 /**
+ * Returns the tuner ViewModel for the current composition, or `null` inside
+ * a Compose preview where no ViewModel can be created. UI actions invoked
+ * through the returned instance become no-ops in previews.
+ *
+ * @return ViewModel of the tuner screen or `null` in previews.
+ */
+@Composable
+internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
+    if (LocalInspectionMode.current) {
+        return null
+    }
+    return viewModel()
+}
+
+/**
  * A single historical sample of the marker position used to draw the fading trail.
  *
  * @property cents Deviation in cents at the moment of the sample.
@@ -148,8 +174,10 @@ private data class TrailPoint(
  * Layout: at the top a full-width scale with vertical ticks and a fixed
  * center line that joins the target note, the current values row that
  * follows the marker and the target values block centered by its first
- * text (tap to swap note and frequency); the settings button sits in the
- * bottom-right corner.
+ * text (tap to swap note and frequency); below them a scrollable settings
+ * panel (mode, sound, A4 calibration, tuning, thresholds) fills the rest
+ * of the screen. The tuning list and tuning editor are full-screen
+ * overlays covering the whole application.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -158,6 +186,7 @@ fun TunerScreen(
     modifier: Modifier = Modifier,
 ) {
     val state = rememberTunerUiState()
+    val viewModel = rememberTunerViewModelOrNull()
     var noteFirst by rememberSaveable { mutableStateOf(true) }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -175,39 +204,38 @@ fun TunerScreen(
                     .fillMaxWidth()
                     .padding(top = 4.dp),
             )
+
+            TunerSettingsPanel(
+                state = state,
+                viewModel = viewModel,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
         }
 
-        SettingsButton(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp),
-        )
-    }
-}
+        if (state.tuningPickerVisible) {
+            TuningPickerOverlay(
+                state = state,
+                onDismiss = { viewModel?.setTuningPickerVisible(false) },
+                onSelect = { id -> viewModel?.selectTuning(id) },
+                onEdit = { id -> viewModel?.editTuning(id) },
+                onAdd = { viewModel?.startNewTuning() },
+            )
+        }
 
-/**
- * Settings (gear) button placed in the bottom-right corner of the screen.
- *
- * @param modifier Modifier for the button.
- */
-@Composable
-private fun SettingsButton(
-    modifier: Modifier = Modifier,
-) {
-    val settingsLabel = stringResource(Res.string.settings)
-    IconButton(
-        onClick = {
-            // Settings screen is implemented in a later roadmap step.
-        },
-        modifier = modifier.semantics {
-            contentDescription = settingsLabel
-        },
-    ) {
-        Text(
-            text = "⚙",
-            color = Gray,
-            style = MaterialTheme.typography.titleMedium,
-        )
+        if (state.editor.visible) {
+            TuningEditorOverlay(
+                editor = state.editor,
+                onDismiss = { viewModel?.closeTuningEditor() },
+                onNameChange = { name -> viewModel?.updateEditorName(name) },
+                onAddNote = { entry -> viewModel?.addTuningNote(entry) },
+                onReplaceNote = { index, entry -> viewModel?.replaceTuningNote(index, entry) },
+                onRemoveNote = { index -> viewModel?.removeTuningNote(index) },
+                onSave = { viewModel?.saveTuningEditor() },
+                onDeleteTuning = { id -> viewModel?.deleteTuning(id) },
+            )
+        }
     }
 }
 
@@ -325,7 +353,8 @@ private fun ScaleSection(
  * centered by its first text, so the note aligns with the target line of
  * the scale above, and glows green together with the marker while the
  * pitch is inside the hit threshold. Tapping the block swaps the order of
- * the two values.
+ * the two values. When the target has no note (an explicit frequency from
+ * the tuning), only the frequency is shown.
  *
  * @param state Current tuner state.
  * @param noteFirst Whether the note is displayed before the frequency.
@@ -343,18 +372,31 @@ private fun TargetValuesBlock(
     val targetLabel = stringResource(Res.string.target_note)
     val unitHz = stringResource(Res.string.unit_hz)
     val frequencyText = formatHertz(state.targetFrequency) + " " + unitHz
-    val primaryText = if (noteFirst) state.targetNote else frequencyText
-    val secondaryText = if (noteFirst) frequencyText else state.targetNote
+    val noteText = state.targetNote
+    val hasNote = noteText != null
+    val primaryText = if (hasNote && noteFirst) noteText else frequencyText
+    val secondaryText = when {
+        !hasNote -> null
+        noteFirst -> frequencyText
+        else -> noteText
+    }
     val inTune = state.status == TunerStatus.InTune
     val primaryColor = if (inTune) AccentGreen else White
     val secondaryColor = if (inTune) AccentGreen.copy(alpha = 0.8f) else Gray
 
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val secondaryWidth = textMeasurer.measure(
-        text = secondaryText,
-        style = MaterialTheme.typography.titleSmall,
-    ).size.width
+    val secondaryWidth = secondaryText?.let {
+        textMeasurer.measure(
+            text = it,
+            style = MaterialTheme.typography.titleSmall,
+        ).size.width
+    } ?: 0
+    val description = if (hasNote) {
+        "$swapLabel: $targetLabel $noteText $frequencyText"
+    } else {
+        "$swapLabel: $frequencyText"
+    }
 
     // Shift the row right so the center of the first text lands exactly on
     // the center of the block; the second text offsets the row weight.
@@ -364,7 +406,7 @@ private fun TargetValuesBlock(
         modifier = modifier
             .clickable(onClick = onSwap)
             .semantics {
-                contentDescription = "$swapLabel: $targetLabel ${state.targetNote} $frequencyText"
+                contentDescription = description
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -377,12 +419,14 @@ private fun TargetValuesBlock(
                 color = primaryColor,
                 style = MaterialTheme.typography.displayMedium,
             )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = secondaryText,
-                color = secondaryColor,
-                style = MaterialTheme.typography.titleSmall,
-            )
+            if (secondaryText != null) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = secondaryText,
+                    color = secondaryColor,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
         }
     }
 }
@@ -527,5 +571,48 @@ internal fun formatHertz(hertz: Float): String {
 private fun TunerScreenPreview() {
     TuneKitTheme {
         TunerScreen()
+    }
+}
+
+/**
+ * Preview of the tuner settings panel part rendered on its own.
+ */
+@Preview
+@Composable
+private fun TunerSettingsPanelPreview() {
+    TuneKitTheme {
+        TunerSettingsPanel(
+            state = PreviewTunerUiState,
+            viewModel = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * Preview of the tuning editor overlay content.
+ */
+@Preview
+@Composable
+private fun TuningEditorOverlayPreview() {
+    TuneKitTheme {
+        TuningEditorContent(
+            editor = TuningEditorState(
+                visible = true,
+                tuningId = "custom-preview",
+                name = "My Custom",
+                notes = listOf(
+                    TuningNote.ByNote(Note(NoteName.A, 2)),
+                    TuningNote.ByFrequency(329.6f),
+                ),
+            ),
+            onDismiss = {},
+            onNameChange = {},
+            onAddNote = {},
+            onReplaceNote = { _, _ -> },
+            onRemoveNote = {},
+            onSave = {},
+            onDeleteTuning = {},
+        )
     }
 }
