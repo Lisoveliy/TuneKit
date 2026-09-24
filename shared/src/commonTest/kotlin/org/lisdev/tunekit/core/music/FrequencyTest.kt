@@ -1,0 +1,129 @@
+package org.lisdev.tunekit.core.music
+
+import kotlin.math.pow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/**
+ * Tests for the note and frequency math of the equal temperament.
+ */
+class FrequencyTest {
+
+    @Test
+    fun a4ProducesConcertPitch() {
+        assertEquals(440f, noteFrequency(Note(NoteName.A, 4), 440f), 0.001f)
+    }
+
+    @Test
+    fun octavesDouble() {
+        assertEquals(880f, noteFrequency(Note(NoteName.A, 5), 440f), 0.001f)
+        assertEquals(220f, noteFrequency(Note(NoteName.A, 3), 440f), 0.001f)
+    }
+
+    @Test
+    fun lowNotesProduceExpectedFrequencies() {
+        assertEquals(82.41f, noteFrequency(Note(NoteName.E, 2), 440f), 0.01f)
+        assertEquals(110f, noteFrequency(Note(NoteName.A, 2), 440f), 0.001f)
+        assertEquals(146.83f, noteFrequency(Note(NoteName.D, 3), 440f), 0.01f)
+    }
+
+    @Test
+    fun referenceShiftPreservesIntervals() {
+        val a4 = Note(NoteName.A, 4)
+        val c5 = Note(NoteName.C, 5)
+        assertEquals(300f, centsBetween(noteFrequency(c5, 440f), noteFrequency(a4, 440f)), 0.01f)
+        assertEquals(300f, centsBetween(noteFrequency(c5, 442f), noteFrequency(a4, 442f)), 0.01f)
+    }
+
+    @Test
+    fun centsConvert() {
+        assertEquals(0f, centsBetween(440f, 440f), 0.001f)
+        assertEquals(1200f, centsBetween(880f, 440f), 0.001f)
+        val semitone = 440f * 2f.pow(1f / 12f)
+        assertEquals(100f, centsBetween(semitone, 440f), 0.01f)
+    }
+
+    @Test
+    fun nearestChromaticFindsA4() {
+        val target = nearestChromatically(440f, 440f)
+        assertEquals(Note(NoteName.A, 4), target.note)
+        assertEquals(440f, target.frequency, 0.001f)
+        assertEquals(0f, target.centsOffset, 0.001f)
+    }
+
+    @Test
+    fun nearestChromaticMeasuresCents() {
+        val target = nearestChromatically(441f, 440f)
+        assertEquals(Note(NoteName.A, 4), target.note)
+        assertEquals(440f, target.frequency, 0.001f)
+        assertEquals(3.93f, target.centsOffset, 0.05f)
+    }
+
+    @Test
+    fun nearestChromaticSnapsToClosestSemitone() {
+        val low = nearestChromatically(440f * 2f.pow(30f / 1200f), 440f)
+        assertEquals(Note(NoteName.A, 4), low.note)
+        val high = nearestChromatically(440f * 2f.pow(60f / 1200f), 440f)
+        assertEquals(Note(NoteName.A_SHARP, 4), high.note)
+    }
+
+    @Test
+    fun noteFromSemitoneCoversOctaves() {
+        assertEquals(Note(NoteName.C, 0), noteFromSemitone(0))
+        assertEquals(Note(NoteName.A, 4), noteFromSemitone(57))
+        assertEquals(Note(NoteName.A, 5), noteFromSemitone(69))
+    }
+
+    @Test
+    fun nearestInTuningFindsClosestString() {
+        val measured = 110f
+        val tuning = Tuning.ofPreset(TuningPreset.GUITAR_STANDARD)
+        val target = nearestInTuning(measured, 440f, tuning)
+        assertNotNull(target)
+        assertEquals(Note(NoteName.A, 2), target.note)
+        assertEquals(110f, target.frequency, 0.001f)
+        assertEquals(0f, target.centsOffset, 0.001f)
+    }
+
+    @Test
+    fun nearestInTuningPrefersExplicitFrequency() {
+        val tuning = Tuning(
+            id = "custom",
+            notes = listOf(
+                TuningNote.ByFrequency(250f),
+                TuningNote.ByNote(Note(NoteName.E, 2)),
+            ),
+        )
+        val target = nearestInTuning(252f, 440f, tuning)
+        assertNotNull(target)
+        assertNull(target.note)
+        assertEquals(250f, target.frequency, 0.001f)
+    }
+
+    @Test
+    fun explicitFrequencyIgnoresA4Reference() {
+        val tuning = Tuning(
+            id = "custom",
+            notes = listOf(TuningNote.ByFrequency(250f)),
+        )
+        val target = nearestInTuning(250f, 466f, tuning)
+        assertNotNull(target)
+        assertNull(target.note)
+        assertEquals(250f, target.frequency, 0.001f)
+        assertEquals(0f, target.centsOffset, 0.001f)
+    }
+
+    @Test
+    fun nearestInTuningReturnsNullForEmptyTuning() {
+        val empty = Tuning(id = "empty", notes = emptyList())
+        assertNull(nearestInTuning(440f, 440f, empty))
+    }
+
+    @Test
+    fun noteLabelFormatting() {
+        assertEquals("A4", Note(NoteName.A, 4).label)
+        assertEquals("C#3", Note(NoteName.C_SHARP, 3).label)
+    }
+}

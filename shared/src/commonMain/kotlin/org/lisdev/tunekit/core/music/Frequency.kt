@@ -1,0 +1,108 @@
+package org.lisdev.tunekit.core.music
+
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/** Absolute semitone offset of the reference note `A4` counted from `C0`. */
+const val A4_SEMITONE = 57
+
+/**
+ * Frequency of a note in the equal temperament tuned by the given A4
+ * reference pitch.
+ *
+ * @param note Musical note to convert.
+ * @param a4Hz Reference pitch of `A4` in hertz, e.g. `415f..466f`.
+ * @return Frequency of the note in hertz.
+ */
+fun noteFrequency(note: Note, a4Hz: Float): Float {
+    val semitoneDistance = note.semitone - A4_SEMITONE
+    return a4Hz * 2f.pow(semitoneDistance / SEMITONES_PER_OCTAVE.toFloat())
+}
+
+/**
+ * Note at the given absolute semitone position counted from `C0`.
+ *
+ * @param semitone Absolute semitone offset; negative values map to octaves
+ * below zero using floored division.
+ * @return Note represented in scientific pitch notation.
+ */
+fun noteFromSemitone(semitone: Int): Note {
+    val offset = ((semitone % SEMITONES_PER_OCTAVE) + SEMITONES_PER_OCTAVE) % SEMITONES_PER_OCTAVE
+    val octave = (semitone - offset) / SEMITONES_PER_OCTAVE
+    return Note(NoteName.fromOffset(offset), octave)
+}
+
+/**
+ * Deviation of a measured frequency from a reference frequency in cents
+ * (1/100 of a semitone). Signed: positive when the measured frequency is
+ * above the reference.
+ *
+ * @param measuredHz Measured frequency in hertz.
+ * @param referenceHz Reference frequency in hertz.
+ * @return Signed deviation in cents.
+ */
+fun centsBetween(measuredHz: Float, referenceHz: Float): Float =
+    1200f * log2(measuredHz / referenceHz)
+
+/**
+ * Result of matching a measured frequency against a musical target.
+ *
+ * @property note Musical note of the target; `null` when the target is
+ * defined by an explicit frequency (see [TuningNote.ByFrequency]).
+ * @property frequency Target frequency in hertz.
+ * @property centsOffset Signed deviation of the measured frequency from
+ * [frequency] in cents.
+ */
+data class PitchTarget(
+    val note: Note?,
+    val frequency: Float,
+    val centsOffset: Float,
+)
+
+/**
+ * Finds the nearest chromatic pitch for the measured frequency: the nearest
+ * equal-temperament note tuned by [a4Hz].
+ *
+ * @param frequencyHz Measured frequency in hertz.
+ * @param a4Hz Reference pitch of `A4` in hertz.
+ * @return Target note with its frequency and the cents offset.
+ */
+fun nearestChromatically(frequencyHz: Float, a4Hz: Float): PitchTarget {
+    val position = A4_SEMITONE + SEMITONES_PER_OCTAVE.toFloat() * log2(frequencyHz / a4Hz)
+    val note = noteFromSemitone(position.roundToInt())
+    val targetHz = noteFrequency(note, a4Hz)
+    return PitchTarget(note, targetHz, centsBetween(frequencyHz, targetHz))
+}
+
+/**
+ * Finds the note of [tuning] closest to the measured frequency. Tuning
+ * notes given by an explicit frequency are matched directly and are
+ * unaffected by [a4Hz].
+ *
+ * @param frequencyHz Measured frequency in hertz.
+ * @param a4Hz Reference pitch of `A4` in hertz.
+ * @param tuning Tuning whose notes are matched.
+ * @return Target with [PitchTarget.note] set to `null` when the closest
+ * tuning note is defined by an explicit frequency; `null` when the tuning
+ * contains no notes.
+ */
+fun nearestInTuning(frequencyHz: Float, a4Hz: Float, tuning: Tuning): PitchTarget? {
+    var closest: PitchTarget? = null
+    for (entry in tuning.notes) {
+        val targetHz = when (entry) {
+            is TuningNote.ByNote -> noteFrequency(entry.note, a4Hz)
+            is TuningNote.ByFrequency -> entry.frequency
+        }
+        val cents = centsBetween(frequencyHz, targetHz)
+        if (closest == null || abs(cents) < abs(closest.centsOffset)) {
+            closest = PitchTarget(
+                note = (entry as? TuningNote.ByNote)?.note,
+                frequency = targetHz,
+                centsOffset = cents,
+            )
+        }
+    }
+    return closest
+}

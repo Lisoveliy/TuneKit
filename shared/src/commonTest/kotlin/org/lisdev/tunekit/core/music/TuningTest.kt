@@ -1,0 +1,70 @@
+package org.lisdev.tunekit.core.music
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/**
+ * Tests for the tuning presets and the tuning model.
+ */
+class TuningTest {
+
+    @Test
+    fun presetsHaveExpectedSizes() {
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.GUITAR_STANDARD).size)
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.DROP_D).size)
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.OPEN_G).size)
+        assertEquals(4, TuningPreset.notesOf(TuningPreset.BASS_STANDARD).size)
+        assertEquals(4, TuningPreset.notesOf(TuningPreset.UKULELE).size)
+    }
+
+    @Test
+    fun guitarStandardUsesExpectedStrings() {
+        val notes = TuningPreset.notesOf(TuningPreset.GUITAR_STANDARD)
+        val expected = listOf("E2", "A2", "D3", "G3", "B3", "E4")
+        val actual = notes.map { (it as TuningNote.ByNote).note.label }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun dropDLowersTheLowestString() {
+        val notes = TuningPreset.notesOf(TuningPreset.DROP_D)
+        val lowest = notes.first() as TuningNote.ByNote
+        assertEquals(Note(NoteName.D, 2), lowest.note)
+    }
+
+    @Test
+    fun bassStandardUsesExpectedStrings() {
+        val notes = TuningPreset.notesOf(TuningPreset.BASS_STANDARD)
+        val expected = listOf("E1", "A1", "D2", "G2")
+        val actual = notes.map { (it as TuningNote.ByNote).note.label }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun presetIdRoundTrip() {
+        assertEquals(TuningPreset.GUITAR_STANDARD, TuningPreset.fromId("guitar_standard"))
+        assertEquals(TuningPreset.UKULELE, TuningPreset.fromId("ukulele"))
+        assertNull(TuningPreset.fromId("unknown"))
+    }
+
+    @Test
+    fun presetsExposeAllPresets() {
+        assertEquals(TuningPreset.entries.size, Tuning.presets().size)
+    }
+
+    @Test
+    fun presetTuningHasPresetMark() {
+        val tuning = Tuning.ofPreset(TuningPreset.OPEN_G)
+        assertEquals(TuningPreset.OPEN_G, tuning.preset)
+        assertEquals(true, tuning.isPreset)
+        assertEquals(6, tuning.notes.size)
+    }
+
+    @Test
+    fun customTuningHasNoPresetMark() {
+        val tuning = Tuning(id = "custom", customName = "My tuning", notes = emptyList())
+        assertEquals(false, tuning.isPreset)
+        assertEquals("My tuning", tuning.customName)
+    }
+}
