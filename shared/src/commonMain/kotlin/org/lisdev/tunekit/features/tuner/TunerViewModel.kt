@@ -24,6 +24,7 @@ import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.music.nearestInTuning
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.core.settings.createTunerStore
 import kotlin.concurrent.Volatile
 import kotlin.math.PI
 import kotlin.math.pow
@@ -96,9 +97,10 @@ private data class MockTarget(val note: String, val frequency: Float)
 
 /**
  * ViewModel of the tuner screen. Exposes the measurement [TunerUiState]
- * through a [StateFlow] and holds the tuner settings along with the
- * available tunings. Custom tunings and their editor draft state are
- * managed in memory for now; persistence is added in a later roadmap step.
+ * through a [StateFlow], holds the tuner settings along with the available
+ * tunings and persists them. Settings and user-defined tunings are restored
+ * from the created [org.lisdev.tunekit.core.settings.TunerStore] on start
+ * and saved on every change; the editor draft stays transient.
  *
  * The measurement part of the state is driven by the real audio pipeline:
  * microphone capture ([AudioCapture]) is buffered into a sliding YIN
@@ -117,6 +119,8 @@ class TunerViewModel : ViewModel() {
 
     private val signal = AudioSignal()
 
+    private val store = createTunerStore()
+
     /** Capture instance of the currently running attempt; `null` otherwise. */
     @Volatile
     private var capture: AudioCapture? = null
@@ -124,7 +128,14 @@ class TunerViewModel : ViewModel() {
     /** Coroutine running the measurement pipeline (and its fallbacks). */
     private var captureJob: Job? = null
 
+    /** In-flight save of the persisted state; a new save cancels it. */
+    private var persistJob: Job? = null
+
+    /** Becomes `true` after the initial load, gating further saves. */
+    private var storeReady = false
+
     init {
+        loadPersistedState()
         startMeasurement()
     }
 
@@ -302,6 +313,7 @@ class TunerViewModel : ViewModel() {
                 editor = TuningEditorState(),
             )
         }
+        requestPersist()
     }
 
     /**
@@ -324,11 +336,52 @@ class TunerViewModel : ViewModel() {
                 editor = TuningEditorState(),
             )
         }
+        requestPersist()
     }
 
     /** Applies a transformation to the settings kept in the state. */
     private fun updateSettings(transform: (TunerSettings) -> TunerSettings) {
         _uiState.update { it.copy(settings = transform(it.settings)) }
+        requestPersist()
+    }
+
+    /**
+     * Restores the persisted settings and custom tunings once, at start.
+     * A missing, unreadable or corrupted store keeps the defaults; the
+     * store is marked ready either way so that saves never overwrite the
+     * stored document with defaults before the load has finished.
+     */
+    private fun loadPersistedState() {
+        viewModelScope.launch {
+            val persisted = runCatching { store.load() }.getOrNull()
+            if (persisted == null) {
+                storeReady = true
+                return@launch
+            }
+            _uiState.update { state ->
+                state.copy(
+                    settings = persisted.settings,
+                    tunings = Tuning.presets() + persisted.customTunings,
+                )
+            }
+            storeReady = true
+        }
+    }
+
+    /**
+     * Schedules saving the current settings and custom tunings; an in-flight
+     * save is cancelled so the latest state always wins. Does nothing until
+     * the store is loaded and ignores backend failures, which never get in
+     * the way of the tool.
+     */
+    private fun requestPersist() {
+        if (!storeReady) return
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch {
+            val state = _uiState.value
+            val customTunings = state.tunings.filterNot { it.isPreset }
+            runCatching { store.save(state.settings, customTunings) }
+        }
     }
 
     /** Generates a unique identifier for a newly created custom tuning. */
