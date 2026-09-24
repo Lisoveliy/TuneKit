@@ -312,6 +312,24 @@ private fun ScaleSection(
                 )
             }
 
+            val textMeasurer = rememberTextMeasurer()
+            val offsetTextWidth = textMeasurer.measure(
+                text = offsetText,
+                style = MaterialTheme.typography.titleMedium,
+            ).size.width
+            val frequencyTextWidth = textMeasurer.measure(
+                text = frequencyText,
+                style = MaterialTheme.typography.bodySmall,
+            ).size.width
+
+            // Half of the widest line plus an edge padding: the block is
+            // clamped so it always stays fully inside the screen even when
+            // the marker sits at the very edge of the scale.
+            val halfBlockWidth = maxOf(offsetTextWidth, frequencyTextWidth) / 2f +
+                with(LocalDensity.current) { 8.dp.toPx() }
+            val blockCenterX = (markerFraction * widthPx)
+                .coerceIn(halfBlockWidth, widthPx - halfBlockWidth)
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -322,7 +340,7 @@ private fun ScaleSection(
                         .align(Alignment.TopCenter)
                         .offset {
                             IntOffset(
-                                x = ((markerFraction - 0.5f) * widthPx).roundToInt(),
+                                x = (blockCenterX - widthPx / 2f).roundToInt(),
                                 y = 0,
                             )
                         }

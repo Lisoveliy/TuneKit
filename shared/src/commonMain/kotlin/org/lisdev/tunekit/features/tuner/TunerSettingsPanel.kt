@@ -2,8 +2,10 @@ package org.lisdev.tunekit.features.tuner
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -269,7 +271,8 @@ private fun A4Calibration(
 
 /**
  * Tuning selector row: shows the selected tuning and, when the automatic
- * mode is active, the current status on the tuning note below it. In the
+ * mode is active, all notes of the tuning with the current target
+ * highlighted, followed by the current note and status below. In the
  * chromatic mode the row is grayed out. Tapping the row opens the tuning
  * list overlay.
  *
@@ -308,6 +311,14 @@ private fun TuningSelector(
             )
         }
         if (active) {
+            TuningNotesRow(
+                tuning = state.selectedTuning,
+                selectedIndex = state.tuningNoteIndex,
+                inTune = state.status == TunerStatus.InTune,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
             Text(
                 text = tuningStatusText(state),
                 color = if (state.status == TunerStatus.InTune) AccentGreen else Gray,
@@ -340,6 +351,47 @@ private fun tuningStatusText(state: TunerUiState): String {
     val targetText = state.targetNote
         ?: formatHertz(state.targetFrequency) + " " + stringResource(Res.string.unit_hz)
     return "$targetText · $statusWord"
+}
+
+/**
+ * All notes of the selected tuning shown as a wrapping row of labels; the
+ * entry the tuner is currently resolving against is highlighted in white,
+ * and in green while the pitch is inside the hit threshold, while the
+ * remaining notes stay gray. `null` tunings (none selected) render nothing.
+ *
+ * @param tuning Tuning whose notes are listed; `null` renders nothing.
+ * @param selectedIndex Index of the current target within [tuning.notes].
+ * @param inTune Whether the current pitch is inside the hit threshold.
+ * @param modifier Modifier for the row root.
+ */
+@Composable
+private fun TuningNotesRow(
+    tuning: Tuning?,
+    selectedIndex: Int?,
+    inTune: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (tuning == null || tuning.notes.isEmpty()) return
+    val unitHz = stringResource(Res.string.unit_hz)
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tuning.notes.forEachIndexed { index, entry ->
+            val selected = index == selectedIndex
+            val color = when {
+                selected && inTune -> AccentGreen
+                selected -> White
+                else -> Gray
+            }
+            Text(
+                text = tuningNoteLabel(entry, unitHz),
+                color = color,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
 }
 
 /**
