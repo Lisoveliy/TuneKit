@@ -72,13 +72,15 @@ import kotlin.math.roundToInt
  * steppers. The panel scrolls vertically when the available space on a
  * particular screen or orientation is not enough.
  *
- * @param state Current tuner state.
+ * @param state Current settings state (settings, tunings, overlays).
+ * @param measurement Current measurement state (status, target, tuning note).
  * @param viewModel Tuner ViewModel receiving the actions; `null` in previews.
  * @param modifier Modifier for the panel root.
  */
 @Composable
 internal fun TunerSettingsPanel(
     state: TunerUiState,
+    measurement: TunerMeasurementState,
     viewModel: TunerViewModel?,
     modifier: Modifier = Modifier,
 ) {
@@ -108,6 +110,7 @@ internal fun TunerSettingsPanel(
 
         TuningSelector(
             state = state,
+            measurement = measurement,
             viewModel = viewModel,
         )
 
@@ -276,12 +279,14 @@ private fun A4Calibration(
  * chromatic mode the row is grayed out. Tapping the row opens the tuning
  * list overlay.
  *
- * @param state Current tuner state.
+ * @param state Current settings state.
+ * @param measurement Current measurement state.
  * @param viewModel Tuner ViewModel receiving the actions.
  */
 @Composable
 private fun TuningSelector(
     state: TunerUiState,
+    measurement: TunerMeasurementState,
     viewModel: TunerViewModel?,
 ) {
     val settings = state.settings
@@ -313,15 +318,15 @@ private fun TuningSelector(
         if (active) {
             TuningNotesRow(
                 tuning = state.selectedTuning,
-                selectedIndex = state.tuningNoteIndex,
-                inTune = state.status == TunerStatus.InTune,
+                selectedIndex = measurement.tuningNoteIndex,
+                inTune = measurement.status == TunerStatus.InTune,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
             Text(
-                text = tuningStatusText(state),
-                color = if (state.status == TunerStatus.InTune) AccentGreen else Gray,
+                text = tuningStatusText(measurement),
+                color = if (measurement.status == TunerStatus.InTune) AccentGreen else Gray,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.End,
                 modifier = Modifier
@@ -336,20 +341,20 @@ private fun TuningSelector(
  * Builds the "current tuning note · status" line shown under the tuning
  * name in the automatic mode.
  *
- * @param state Current tuner state.
+ * @param measurement Current measurement state.
  * @return Formatted status text.
  */
 @Composable
-private fun tuningStatusText(state: TunerUiState): String {
+private fun tuningStatusText(measurement: TunerMeasurementState): String {
     val statusWord = stringResource(
-        when (state.status) {
+        when (measurement.status) {
             TunerStatus.InTune -> Res.string.tuner_status_in_tune
             TunerStatus.Tracking -> Res.string.tuner_status_tracking
             TunerStatus.Silence -> Res.string.tuner_status_silence
         },
     )
-    val targetText = state.targetNote
-        ?: formatHertz(state.targetFrequency) + " " + stringResource(Res.string.unit_hz)
+    val targetText = measurement.targetNote
+        ?: formatHertz(measurement.targetFrequency) + " " + stringResource(Res.string.unit_hz)
     return "$targetText · $statusWord"
 }
 
