@@ -8,9 +8,16 @@ import kotlinx.coroutines.flow.Flow
  * A single instance owns at most one capture stream at a time. [start]
  * returns a cold flow of mono chunks; the underlying device is opened and
  * read on a dedicated background thread once the flow is collected, and it
- * is released when the collection ends or [stop] is invoked. On Android the
- * implementation is backed by `AudioRecord` capturing mono 44.1 kHz 16-bit
- * PCM converted to `Float` samples normalized to `-1f..1f`.
+ * is released when the collection ends or [stop] is invoked.
+ *
+ * Chunks are handed over through a small bounded channel that drops the
+ * oldest pending chunk when the consumer falls behind, so the analysis
+ * always receives the freshest audio. Each packed chunk buffer is reused
+ * by the capture implementation: the consumer must copy the data it needs
+ * before the chunk is recycled with [recycle].
+ *
+ * On Android the implementation is backed by `AudioRecord` capturing mono
+ * 44.1 kHz 16-bit PCM converted to `Float` samples normalized to `-1f..1f`.
  */
 expect class AudioCapture() {
 
@@ -26,6 +33,16 @@ expect class AudioCapture() {
      * @return Cold flow of mono PCM chunks normalized to `-1f..1f`.
      */
     fun start(): Flow<FloatArray>
+
+    /**
+     * Returns a previously received chunk buffer to the capture for reuse.
+     * The chunk must no longer be accessed afterwards. Arrives after the
+     * data was copied out by the consumer, keeping the pooled buffers
+     * cycling instead of allocating per chunk.
+     *
+     * @param chunk Chunk received from [start]; foreign arrays are ignored.
+     */
+    fun recycle(chunk: FloatArray)
 
     /**
      * Stops the capture, interrupting the blocking read and releasing the

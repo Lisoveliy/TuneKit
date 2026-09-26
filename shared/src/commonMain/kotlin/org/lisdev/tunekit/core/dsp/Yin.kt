@@ -13,7 +13,7 @@ package org.lisdev.tunekit.core.dsp
  * the JVM and reusable by other targets.
  *
  * @param windowSize Number of samples taken from the input for a single
- * analysis; the constant default covers the 20 Hz detection floor at a
+ * analysis; the constant default covers the 21 Hz detection floor at a
  * 44.1 kHz sample rate.
  * @param threshold Absolute threshold of the normalized difference below
  * which a dip is accepted as the period estimate.
@@ -130,19 +130,25 @@ class Yin(
     companion object {
         /**
          * Default analysis window in samples. At the 44.1 kHz capture rate
-         * it spans two periods of a 21.5 Hz signal and covers the 20 Hz
-         * detection floor of the specification.
+         * it spans more than two full periods of a 21 Hz signal (100 ms of
+         * audio), so the detection floor is covered with margin for the
+         * lag search.
          */
-        const val DEFAULT_WINDOW_SIZE = 4096
+        const val DEFAULT_WINDOW_SIZE = 4410
 
         /** Default absolute threshold of the normalized difference. */
         const val DEFAULT_THRESHOLD = 0.15f
 
         /** Lower bound of the detection range in hertz. */
-        const val MIN_FREQUENCY_HZ = 20f
+        const val MIN_FREQUENCY_HZ = 21f
 
-        /** Upper bound of the detection range in hertz. */
-        const val MAX_FREQUENCY_HZ = 20_000f
+        /**
+         * Upper bound of the detection range in hertz. It sits slightly
+         * above the nominal 4 kHz product ceiling: at the top of the lag
+         * grid the sub-sample tolerance of the estimate (about `0.4%` of
+         * the frequency) would otherwise clip a genuine 4 kHz tone.
+         */
+        const val MAX_FREQUENCY_HZ = 4_100f
 
         /** Smallest lag searched for a periodic dip. */
         private const val MIN_SEARCH_LAG = 2

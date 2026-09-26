@@ -1,5 +1,8 @@
 package org.lisdev.tunekit.features.tuner
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -34,11 +37,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
@@ -67,6 +73,13 @@ import kotlin.time.TimeSource
 
 /** Width of the horizontal scale range in cents (±50 cents). */
 private const val SCALE_RANGE_CENTS = 50f
+
+/**
+ * Interpolation duration of the marker and the current values between two
+ * measurement frames (~23 ms apart): longer than the frame gap so the
+ * motion is seamless, short enough to follow the pitch without feeling lag.
+ */
+private const val MARKER_MOVE_MS = 40
 
 /** Exponential decay time constant of the marker trail alpha. */
 private val TRAIL_DECAY_TAU = 450.milliseconds
@@ -105,11 +118,6 @@ private val ScaleCenterLineHalfHeight = 76.dp
  * live [TunerViewModel] with its mock measurement loop cannot run there.
  */
 private val PreviewTunerUiState = TunerUiState(
-    centsOffset = 7f,
-    currentFrequency = 441.17f,
-    targetNote = "A4",
-    targetFrequency = 440f,
-    status = TunerStatus.Tracking,
     tunings = Tuning.presets() + Tuning(
         id = "custom-preview",
         customName = "My Custom",
@@ -118,6 +126,18 @@ private val PreviewTunerUiState = TunerUiState(
             TuningNote.ByFrequency(329.6f),
         ),
     ),
+)
+
+/**
+ * Sample measurement state rendered inside Compose previews; complements
+ * [PreviewTunerUiState], which holds the slowly changing part only.
+ */
+private val PreviewTunerMeasurementState = TunerMeasurementState(
+    centsOffset = 7f,
+    currentFrequency = 441.17f,
+    targetNote = "A4",
+    targetFrequency = 440f,
+    status = TunerStatus.Tracking,
 )
 
 /**
@@ -137,6 +157,25 @@ internal fun rememberTunerUiState(): TunerUiState {
     }
     val viewModel: TunerViewModel = viewModel()
     return viewModel.uiState.collectAsState().value
+}
+
+/**
+ * Returns the measurement state of the tuner for the current composition.
+ *
+ * Inside a Compose preview it returns [PreviewTunerMeasurementState]; in a
+ * regular app environment it reads the dedicated measurement flow of the
+ * [TunerViewModel], which updates on every pitch frame without touching
+ * the slowly changing settings state.
+ *
+ * @return Current measurement state of the tuner.
+ */
+@Composable
+internal fun rememberTunerMeasurementState(): TunerMeasurementState {
+    if (LocalInspectionMode.current) {
+        return PreviewTunerMeasurementState
+    }
+    val viewModel: TunerViewModel = viewModel()
+    return viewModel.measurement.collectAsState().value
 }
 
 /**
@@ -185,18 +224,19 @@ fun TunerScreen(
     modifier: Modifier = Modifier,
 ) {
     val state = rememberTunerUiState()
+    val measurement = rememberTunerMeasurementState()
     val viewModel = rememberTunerViewModelOrNull()
     var noteFirst by rememberSaveable { mutableStateOf(true) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column {
             ScaleSection(
-                state = state,
+                state = measurement,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             TargetValuesBlock(
-                state = state,
+                state = measurement,
                 noteFirst = noteFirst,
                 onSwap = { noteFirst = !noteFirst },
                 modifier = Modifier
@@ -206,6 +246,7 @@ fun TunerScreen(
 
             TunerSettingsPanel(
                 state = state,
+                measurement = measurement,
                 viewModel = viewModel,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -244,16 +285,16 @@ fun TunerScreen(
  * marker with its fading trail, and the current values row that follows the
  * marker horizontally.
  *
- * @param state Current tuner state.
+ * @param state Current measurement state.
  * @param modifier Modifier for the section root.
  */
 @Composable
 private fun ScaleSection(
-    state: TunerUiState,
+    state: TunerMeasurementState,
     modifier: Modifier = Modifier,
 ) {
     val inTune = state.status == TunerStatus.InTune
-    var trail by remember { mutableStateOf(emptyList<TrailPoint>()) }
+    var trail by remember { mutableStateOf<PersistentList<TrailPoint>>(persistentListOf()) }
 
     // Frame ticker that invalidates the draw phase so the trail can decay.
     var frame by remember { mutableLongStateOf(0L) }
@@ -263,33 +304,55 @@ private fun ScaleSection(
         }
     }
 
-    // Record a new trail point on every state change while signal is present.
+    // Record a new trail point on every measurement update while the
+    // signal is present; expired head points and the size cap are pruned
+    // in place, without copying the whole list.
     LaunchedEffect(state.centsOffset, state.status, state.targetNote) {
         if (state.status != TunerStatus.Silence) {
-            val now = TimeSource.Monotonic.markNow()
-            val fresh = trail.filter { it.mark.elapsedNow() <= TRAIL_MAX_AGE }
-            val kept = if (fresh.size >= TRAIL_MAX_POINTS) {
-                fresh.takeLast(TRAIL_MAX_POINTS - 1)
-            } else {
-                fresh
+            var updated = trail
+            var expired = 0
+            for (point in updated) {
+                if (point.mark.elapsedNow() > TRAIL_MAX_AGE) expired += 1 else break
             }
-            trail = kept + TrailPoint(
-                cents = state.centsOffset,
-                inTune = state.status == TunerStatus.InTune,
-                mark = now,
+            repeat(expired) { updated = updated.removingAt(0) }
+            if (updated.size >= TRAIL_MAX_POINTS) updated = updated.removingAt(0)
+            trail = updated.adding(
+                TrailPoint(
+                    cents = state.centsOffset,
+                    inTune = state.status == TunerStatus.InTune,
+                    mark = TimeSource.Monotonic.markNow(),
+                ),
             )
         }
     }
 
+    // The measurement updates arrive at ~43 Hz; the marker, the cents and
+    // the frequency are interpolated to the running targets at the display
+    // frame rate so the motion stays smooth at 60+ fps.
+    val markerPosition by animateFloatAsState(
+        targetValue = markerFraction(state),
+        animationSpec = tween(durationMillis = MARKER_MOVE_MS, easing = LinearEasing),
+        label = "tuner-marker",
+    )
+    val displayCents by animateFloatAsState(
+        targetValue = state.centsOffset,
+        animationSpec = tween(durationMillis = MARKER_MOVE_MS, easing = LinearEasing),
+        label = "tuner-cents",
+    )
+    val displayFrequency by animateFloatAsState(
+        targetValue = state.currentFrequency,
+        animationSpec = tween(durationMillis = MARKER_MOVE_MS, easing = LinearEasing),
+        label = "tuner-frequency",
+    )
+
     val offsetText =
-        formatCents(state.centsOffset) + " " + stringResource(Res.string.unit_cents)
+        formatCents(displayCents) + " " + stringResource(Res.string.unit_cents)
     val frequencyText =
-        formatHertz(state.currentFrequency) + " " + stringResource(Res.string.unit_hz)
+        formatHertz(displayFrequency) + " " + stringResource(Res.string.unit_hz)
     val currentColor = if (inTune) AccentGreen else White
     val offsetLabel = stringResource(Res.string.current_offset)
     val frequencyLabel = stringResource(Res.string.current_frequency)
     val scaleLabel = stringResource(Res.string.tuner_scale)
-    val markerFraction = markerFraction(state)
 
     BoxWithConstraints(modifier = modifier) {
         val widthPx = constraints.maxWidth.toFloat()
@@ -307,26 +370,30 @@ private fun ScaleSection(
                 drawTunerScale(
                     state = state,
                     trail = trail,
-                    markerFraction = markerFraction,
+                    markerFraction = markerPosition,
                 )
             }
 
+            // The displayed strings change on every interpolated frame;
+            // their measured widths are cached per (text, style) because a
+            // fresh text layout per frame would burn UI thread time.
             val textMeasurer = rememberTextMeasurer()
-            val offsetTextWidth = textMeasurer.measure(
-                text = offsetText,
-                style = MaterialTheme.typography.titleMedium,
-            ).size.width
-            val frequencyTextWidth = textMeasurer.measure(
-                text = frequencyText,
-                style = MaterialTheme.typography.bodySmall,
-            ).size.width
+            val widthCache = remember { mutableMapOf<TextStyle, MutableMap<String, Float>>() }
+            fun measuredWidth(text: String, style: TextStyle): Float {
+                val byText = widthCache.getOrPut(style) { mutableMapOf() }
+                return byText.getOrPut(text) {
+                    textMeasurer.measure(text = text, style = style).size.width.toFloat()
+                }
+            }
+            val offsetTextWidth = measuredWidth(offsetText, MaterialTheme.typography.titleMedium)
+            val frequencyTextWidth = measuredWidth(frequencyText, MaterialTheme.typography.bodySmall)
 
             // Half of the widest line plus an edge padding: the block is
             // clamped so it always stays fully inside the screen even when
             // the marker sits at the very edge of the scale.
             val halfBlockWidth = maxOf(offsetTextWidth, frequencyTextWidth) / 2f +
                 with(LocalDensity.current) { 8.dp.toPx() }
-            val blockCenterX = (markerFraction * widthPx)
+            val blockCenterX = (markerPosition * widthPx)
                 .coerceIn(halfBlockWidth, widthPx - halfBlockWidth)
 
             Box(
@@ -373,14 +440,14 @@ private fun ScaleSection(
  * the two values. When the target has no note (an explicit frequency from
  * the tuning), only the frequency is shown.
  *
- * @param state Current tuner state.
+ * @param state Current measurement state.
  * @param noteFirst Whether the note is displayed before the frequency.
  * @param onSwap Callback invoked on tap.
  * @param modifier Modifier for the block root.
  */
 @Composable
 private fun TargetValuesBlock(
-    state: TunerUiState,
+    state: TunerMeasurementState,
     noteFirst: Boolean,
     onSwap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -452,10 +519,10 @@ private fun TargetValuesBlock(
  * Computes the horizontal position of the marker as a fraction of the scale
  * width. The marker snaps to the center while the pitch is inside the threshold.
  *
- * @param state Current tuner state.
+ * @param state Current measurement state.
  * @return Marker position in the `0f..1f` range.
  */
-private fun markerFraction(state: TunerUiState): Float {
+private fun markerFraction(state: TunerMeasurementState): Float {
     if (state.status == TunerStatus.InTune) return 0.5f
     return ((state.centsOffset + SCALE_RANGE_CENTS) / (2f * SCALE_RANGE_CENTS))
         .coerceIn(0f, 1f)
@@ -467,12 +534,12 @@ private fun markerFraction(state: TunerUiState): Float {
  * that fades and shrinks with age, and the marker with a green glow while
  * inside the threshold.
  *
- * @param state Current tuner state.
+ * @param state Current measurement state.
  * @param trail Immutable list of historical marker samples for the fading trail.
  * @param markerFraction Horizontal marker position in `0f..1f`.
  */
 private fun DrawScope.drawTunerScale(
-    state: TunerUiState,
+    state: TunerMeasurementState,
     trail: List<TrailPoint>,
     markerFraction: Float,
 ) {
@@ -603,6 +670,7 @@ private fun TunerSettingsPanelPreview() {
     TuneKitTheme {
         TunerSettingsPanel(
             state = PreviewTunerUiState,
+            measurement = PreviewTunerMeasurementState,
             viewModel = null,
             modifier = Modifier.fillMaxSize(),
         )

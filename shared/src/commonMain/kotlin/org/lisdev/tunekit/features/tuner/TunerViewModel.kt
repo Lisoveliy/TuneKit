@@ -15,12 +15,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.audio.AudioCapture
 import org.lisdev.tunekit.core.audio.AudioSignal
-import org.lisdev.tunekit.core.dsp.Yin
 import org.lisdev.tunekit.core.music.PitchTarget
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
-import org.lisdev.tunekit.core.music.centsBetween
 import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.music.nearestInTuning
 import org.lisdev.tunekit.core.settings.TunerMode
@@ -28,10 +26,8 @@ import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.settings.createTunerStore
 import kotlin.concurrent.Volatile
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -66,32 +62,21 @@ data class TuningEditorState(
 /**
  * Immutable UI state of the tuner screen exposed by [TunerViewModel].
  *
- * @property centsOffset Current deviation from the target in cents.
- * @property currentFrequency Currently measured frequency in hertz.
- * @property targetNote Display name of the target note, e.g. `A4`; `null`
- * when the target is defined by an explicit frequency in the tuning.
- * @property targetFrequency Reference frequency of the target in hertz.
- * @property status Current measurement status.
+ * Holds the slowly changing part of the screen: settings, tunings and the
+ * overlay draft states. The fast-changing measurement values live in a
+ * separate [TunerMeasurementState] flow so that the audio pipeline updates
+ * (~43 Hz) never invalidate the settings part of the composition.
+ *
  * @property settings Persistent tuner settings.
  * @property tunings Available tunings: presets followed by custom ones.
  * @property tuningPickerVisible Whether the tuning list overlay is shown.
  * @property editor Draft state of the tuning editor overlay.
- * @property tuningNoteIndex Index of the current target within the notes
- * of the selected tuning; `null` when the target is not resolved against
- * a tuning (chromatic mode, no tuning selected) or no tuning entry
- * matches. Keeps the value of the last measurement while silent.
  */
 data class TunerUiState(
-    val centsOffset: Float = 0f,
-    val currentFrequency: Float = 440f,
-    val targetNote: String? = "A4",
-    val targetFrequency: Float = 440f,
-    val status: TunerStatus = TunerStatus.Silence,
     val settings: TunerSettings = TunerSettings(),
     val tunings: List<Tuning> = Tuning.presets(),
     val tuningPickerVisible: Boolean = false,
     val editor: TuningEditorState = TuningEditorState(),
-    val tuningNoteIndex: Int? = null,
 ) {
 
     /** Tuning currently selected in [settings], resolved from [tunings]. */
@@ -99,41 +84,62 @@ data class TunerUiState(
         get() = tunings.firstOrNull { it.id == settings.selectedTuningId }
 }
 
+/**
+ * Fast-changing measurement part of the tuner state, updated on every
+ * pitch frame of the measurement engine (~43 Hz) through a dedicated flow.
+ *
+ * @property centsOffset Current deviation from the target in cents.
+ * @property currentFrequency Currently measured frequency in hertz.
+ * @property targetNote Display name of the target note, e.g. `A4`; `null`
+ * when the target is defined by an explicit frequency in the tuning.
+ * @property targetFrequency Reference frequency of the target in hertz.
+ * @property status Current measurement status.
+ * @property tuningNoteIndex Index of the current target within the notes
+ * of the selected tuning; `null` when the target is not resolved against
+ * a tuning (chromatic mode, no tuning selected) or no tuning entry
+ * matches. Keeps the value of the last measurement while silent.
+ */
+data class TunerMeasurementState(
+    val centsOffset: Float = 0f,
+    val currentFrequency: Float = 440f,
+    val targetNote: String? = "A4",
+    val targetFrequency: Float = 440f,
+    val status: TunerStatus = TunerStatus.Silence,
+    val tuningNoteIndex: Int? = null,
+)
+
 /** Reference note used by the mock data generator. */
 private data class MockTarget(val note: String, val frequency: Float)
 
 /**
- * ViewModel of the tuner screen. Exposes the measurement [TunerUiState]
- * through a [StateFlow], holds the tuner settings along with the available
- * tunings and persists them. Settings and user-defined tunings are restored
- * from the created [org.lisdev.tunekit.core.settings.TunerStore] on start
- * and saved on every change; the editor draft stays transient.
+ * ViewModel of the tuner screen. Exposes the state as two flows: the
+ * slowly changing settings part ([uiState]) and the per-frame measurement
+ * part ([measurement]), so the ~43 Hz pitch updates never invalidate the
+ * settings composition. Holds the tuner settings along with the available
+ * tunings and persists them. Settings and user-defined tunings are
+ * restored from the created [org.lisdev.tunekit.core.settings.TunerStore]
+ * on start and saved on every change; the editor draft stays transient.
  *
  * The measurement part of the state is driven by the real audio pipeline:
- * microphone capture ([AudioCapture]) is buffered into a sliding YIN
- * window, the pitch is estimated with [Yin] on [Dispatchers.Default] and
- * the target is resolved per the active mode (chromatically or against the
- * selected tuning). When the capture cannot be started (microphone missing
- * or the permission denied, e.g. on an emulator), the animated mock loop
- * takes over so the screen stays functional.
+ * microphone capture ([AudioCapture]) is fed into the streaming
+ * [TunerMeasurementEngine], which runs the sliding YIN window, the silence
+ * gate and the frequency smoothing on [Dispatchers.Default]; each produced
+ * pitch frame is resolved to the target per the active mode (chromatically
+ * or against the selected tuning). When the capture cannot be started
+ * (microphone missing or the permission denied, e.g. on an emulator), the
+ * animated mock loop takes over so the screen stays functional.
  */
 class TunerViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(TunerUiState())
     val uiState: StateFlow<TunerUiState> = _uiState.asStateFlow()
 
-    private val yin = Yin()
+    private val _measurement = MutableStateFlow(TunerMeasurementState())
+    val measurement: StateFlow<TunerMeasurementState> = _measurement.asStateFlow()
+
+    private val engine = TunerMeasurementEngine()
 
     private val signal = AudioSignal()
-
-    /**
-     * Last smoothed frequency estimate of the live pipeline; `null` until
-     * the first valid frame and after every silence/unvoiced frame.
-     */
-    private var smoothedFrequency: Float? = null
-
-    /** Consecutive live frames rejected by the octave guard. */
-    private var outlierStreak = 0
 
     private val store = createTunerStore()
 
@@ -447,23 +453,23 @@ class TunerViewModel : ViewModel() {
 
     /**
      * Runs the real measurement loop until the capture ends or the caller
-     * is cancelled. Chunks are buffered into a sliding [Yin] window; every
-     * time the window is full the frame is analyzed and the loop advances
-     * by [ANALYSIS_HOP] samples. When the loop exits normally (e.g. a read
-     * error ended the stream), it returns to the caller, which may retry.
+     * is cancelled. Chunks are fed into the measurement engine, which
+     * buffers them into a sliding YIN window and returns the pitch frames
+     * it produced; each chunk buffer is recycled back to the capture as
+     * soon as its data is consumed by the engine. When the loop exits
+     * normally (e.g. a read error ended the stream), it returns to the
+     * caller, which may retry.
      */
     private suspend fun runCaptureLoop() {
         val instance = AudioCapture()
         capture = instance
         try {
-            val window = FloatArray(Yin.DEFAULT_WINDOW_SIZE)
-            var fill = 0
             instance.start().collect { chunk ->
-                fill = appendChunk(window, fill, chunk)
-                if (fill < window.size) return@collect
-                processWindow(window.copyOf())
-                window.copyInto(window, 0, ANALYSIS_HOP, window.size)
-                fill = window.size - ANALYSIS_HOP
+                val frames = engine.process(chunk)
+                instance.recycle(chunk)
+                for (frame in frames) {
+                    processPitchFrame(frame)
+                }
             }
         } finally {
             if (capture === instance) capture = null
@@ -471,60 +477,38 @@ class TunerViewModel : ViewModel() {
     }
 
     /**
-     * Appends a chunk to the sliding window, dropping the oldest samples
-     * when they would overflow the window.
-     *
-     * @return The new number of valid samples in the window.
+     * Applies one pitch frame of the measurement engine: a null frame
+     * (silence or unvoiced) switches the status to silence, a valid one is
+     * resolved to the target and written to the state (see
+     * [applyMeasuredFrequency]).
      */
-    private fun appendChunk(window: FloatArray, fill: Int, chunk: FloatArray): Int {
-        if (chunk.isEmpty()) return fill
-        if (chunk.size >= window.size) {
-            chunk.copyInto(window, 0, chunk.size - window.size, chunk.size)
-            return window.size
+    private fun processPitchFrame(frame: PitchFrame) {
+        val frequency = frame.frequencyHz
+        if (frequency == null) {
+            _measurement.update { it.copy(status = TunerStatus.Silence) }
+            return
         }
-        if (fill + chunk.size <= window.size) {
-            chunk.copyInto(window, fill)
-            return fill + chunk.size
-        }
-        val keep = window.size - chunk.size
-        window.copyInto(window, 0, fill - keep, fill)
-        chunk.copyInto(window, keep)
-        return window.size
+        applyMeasuredFrequency(frequency, _uiState.value)
     }
 
     /**
-     * Analyzes one window of captured audio: a low RMS marks the frame as
-     * silence, otherwise the YIN estimate is smoothed (see
-     * [smoothFrequency]) and resolved to the target; the resolution and
-     * the target index always use the same snapshot of the state. The
-     * smoothing is dropped on a silent or unvoiced frame so the next tone
-     * starts from a fresh estimate. When the frame enters the in-tune
-     * status and the sound is enabled, the confirmation beep is played
-     * (asynchronously, without blocking the capture loop).
+     * Writes a measured frequency to the measurement state: resolves the
+     * target and the tuning note index from the same state snapshot,
+     * derives the status from the in-tune threshold and plays the
+     * confirmation beep when the frame enters the in-tune status and the
+     * sound is enabled. The beep is played asynchronously, without blocking
+     * the measurement loop.
      */
-    private fun processWindow(samples: FloatArray) {
-        if (rms(samples) < SILENCE_RMS_THRESHOLD) {
-            resetSmoothing()
-            _uiState.update { it.copy(status = TunerStatus.Silence) }
-            return
-        }
-        val frequency = yin.findPitch(samples, SAMPLE_RATE)
-        if (frequency == null) {
-            resetSmoothing()
-            _uiState.update { it.copy(status = TunerStatus.Silence) }
-            return
-        }
-        val smoothed = smoothFrequency(frequency)
-        val state = _uiState.value
-        val target = resolveTarget(smoothed, state)
+    private fun applyMeasuredFrequency(measured: Float, state: TunerUiState) {
+        val target = resolveTarget(measured, state)
         val inTune = state.settings.isInTune(target.centsOffset)
         val status = if (inTune) TunerStatus.InTune else TunerStatus.Tracking
-        val enteredInTune = inTune && state.status != TunerStatus.InTune
-        val tuningNoteIndex = resolveTuningNoteIndex(state, smoothed)
-        _uiState.update {
+        val enteredInTune = inTune && _measurement.value.status != TunerStatus.InTune
+        val tuningNoteIndex = resolveTuningNoteIndex(state, measured)
+        _measurement.update {
             it.copy(
                 centsOffset = target.centsOffset,
-                currentFrequency = smoothed,
+                currentFrequency = measured,
                 targetNote = target.note?.label,
                 targetFrequency = target.frequency,
                 status = status,
@@ -534,44 +518,6 @@ class TunerViewModel : ViewModel() {
         if (enteredInTune && state.settings.soundOnHit) {
             signal.playHitBeep()
         }
-    }
-
-    /** Drops the smoothing state after silence or a failed estimate. */
-    private fun resetSmoothing() {
-        smoothedFrequency = null
-        outlierStreak = 0
-    }
-
-    /**
-     * Smooths a raw YIN estimate with an exponential moving average (EMA)
-     * so the displayed pitch does not jump between the frames: the raw
-     * estimate of a single frame contributes only [FREQUENCY_SMOOTHING_ALPHA],
-     * reaching ~95% of a step in about seven frames (~0.3 s at
-     * [SAMPLE_RATE] / [ANALYSIS_HOP] frames per second).
-     *
-     * A typical YIN octave error shows up as a sudden jump of about
-     * `1200` cents in both directions. When the estimate deviates from the
-     * smoothed pitch by more than [OCTAVE_GUARD_CENTS], the smoothed value
-     * is frozen instead of being dragged towards the outlier; a sustained
-     * jump (e.g. the player moved to another string) re-seeds the smoother
-     * after [OCTAVE_GUARD_STREAK] consecutive outliers.
-     *
-     * @param measured Frequency estimated for the current frame in hertz.
-     * @return Smoothed frequency in hertz.
-     */
-    private fun smoothFrequency(measured: Float): Float {
-        val previous = smoothedFrequency
-        val smoothed = if (previous == null) {
-            measured
-        } else if (abs(centsBetween(measured, previous)) > OCTAVE_GUARD_CENTS) {
-            outlierStreak += 1
-            if (outlierStreak >= OCTAVE_GUARD_STREAK) measured else previous
-        } else {
-            outlierStreak = 0
-            FREQUENCY_SMOOTHING_ALPHA * measured + (1f - FREQUENCY_SMOOTHING_ALPHA) * previous
-        }
-        smoothedFrequency = smoothed
-        return smoothed
     }
 
     /**
@@ -591,19 +537,6 @@ class TunerViewModel : ViewModel() {
         if (settings.mode != TunerMode.AutoByTuning) return null
         val tuning = state.selectedTuning ?: return null
         return tuningNoteIndexOf(frequency, settings.a4Reference, tuning)
-    }
-
-    /**
-     * Root mean square of the samples, used as the silence/level gate.
-     *
-     * @return RMS of the given frame in the `0f..1f` scale.
-     */
-    private fun rms(samples: FloatArray): Float {
-        var sum = 0.0
-        for (sample in samples) {
-            sum += sample.toDouble() * sample
-        }
-        return sqrt(sum / samples.size).toFloat()
     }
 
     /** Cancels the measurement and releases the microphone resources. */
@@ -657,28 +590,10 @@ class TunerViewModel : ViewModel() {
                 }
                 val measuredFrequency = baseFrequency * 2.0.pow(cents / 1200.0).toFloat()
 
-                val state = _uiState.value
-                val target = resolveTarget(measuredFrequency, state)
-                val status = when {
-                    isSilent -> TunerStatus.Silence
-                    state.settings.isInTune(target.centsOffset) -> TunerStatus.InTune
-                    else -> TunerStatus.Tracking
-                }
-                val tuningNoteIndex = resolveTuningNoteIndex(state, measuredFrequency)
-
-                _uiState.update {
-                    it.copy(
-                        centsOffset = target.centsOffset,
-                        currentFrequency = measuredFrequency,
-                        targetNote = target.note?.label,
-                        targetFrequency = target.frequency,
-                        status = status,
-                        tuningNoteIndex = tuningNoteIndex,
-                    )
-                }
-                val enteredInTune = status == TunerStatus.InTune && state.status != TunerStatus.InTune
-                if (enteredInTune && state.settings.soundOnHit) {
-                    signal.playHitBeep()
+                if (isSilent) {
+                    _measurement.update { it.copy(status = TunerStatus.Silence) }
+                } else {
+                    applyMeasuredFrequency(measuredFrequency, _uiState.value)
                 }
             }
         }
@@ -705,32 +620,6 @@ class TunerViewModel : ViewModel() {
     }
 
     private companion object {
-        /** Sample rate of the captured audio in hertz. */
-        const val SAMPLE_RATE = 44_100
-
-        /** RMS gate: windows below this level are treated as silence. */
-        const val SILENCE_RMS_THRESHOLD = 0.005f
-
-        /** Sliding window hop in samples: half of the YIN window. */
-        const val ANALYSIS_HOP = Yin.DEFAULT_WINDOW_SIZE / 2
-
-        /**
-         * EMA mixing factor applied to the measured frequency per frame.
-         * `0.35` keeps the marker noticeably calmer than the raw ~5 c
-         * YIN jitter while still reaching a new pitch within ~0.3 s.
-         */
-        const val FREQUENCY_SMOOTHING_ALPHA = 0.35f
-
-        /**
-         * Octave guard in cents: a raw estimate farther than half an
-         * octave from the smoothed pitch is treated as a YIN octave error
-         * and frozen out instead of being mixed in.
-         */
-        const val OCTAVE_GUARD_CENTS = 600f
-
-        /** Consecutive guarded outliers after which a new pitch wins. */
-        const val OCTAVE_GUARD_STREAK = 2
-
         /** Number of capture start attempts before the mock fallback. */
         const val CAPTURE_START_ATTEMPTS = 3
 
