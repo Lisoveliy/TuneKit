@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,6 +48,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
+import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
@@ -60,6 +64,11 @@ import tunekit.shared.generated.resources.current_frequency
 import tunekit.shared.generated.resources.current_offset
 import tunekit.shared.generated.resources.swap_values
 import tunekit.shared.generated.resources.target_note
+import tunekit.shared.generated.resources.tuner_cancel
+import tunekit.shared.generated.resources.tuner_mic_permission_message
+import tunekit.shared.generated.resources.tuner_mic_permission_open_settings
+import tunekit.shared.generated.resources.tuner_mic_permission_request
+import tunekit.shared.generated.resources.tuner_mic_permission_title
 import tunekit.shared.generated.resources.tuner_scale
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
@@ -115,7 +124,7 @@ private val ScaleCenterLineHalfHeight = 76.dp
  * Sample tuner state rendered inside Compose previews.
  *
  * The preview renderer (layoutlib) has no functional `Dispatchers.Main`, so a
- * live [TunerViewModel] with its mock measurement loop cannot run there.
+ * live [TunerViewModel] with its measurement pipeline cannot run there.
  */
 private val PreviewTunerUiState = TunerUiState(
     tunings = Tuning.presets() + Tuning(
@@ -227,6 +236,14 @@ fun TunerScreen(
     val measurement = rememberTunerMeasurementState()
     val viewModel = rememberTunerViewModelOrNull()
     var noteFirst by rememberSaveable { mutableStateOf(true) }
+    var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    val permissionStatus = state.microphonePermission
+
+    // A new platform decision about the permission re-shows the pop-up
+    // (e.g. after flipping between a plain and a permanent denial).
+    LaunchedEffect(permissionStatus) {
+        permissionDialogDismissed = false
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column {
@@ -276,7 +293,64 @@ fun TunerScreen(
                 onDeleteTuning = { id -> viewModel?.deleteTuning(id) },
             )
         }
+
+        if (permissionStatus != MicrophonePermissionStatus.Granted &&
+            permissionStatus != MicrophonePermissionStatus.NotRequested &&
+            !permissionDialogDismissed
+        ) {
+            MicrophonePermissionDialog(
+                permanentlyDenied =
+                    permissionStatus == MicrophonePermissionStatus.PermanentlyDenied,
+                onRequest = { MicrophonePermissionBridge.onRequestPermission?.invoke() },
+                onOpenSettings = {
+                    permissionDialogDismissed = true
+                    MicrophonePermissionBridge.onOpenAppSettings?.invoke()
+                },
+                onDismiss = { permissionDialogDismissed = true },
+            )
+        }
     }
+}
+
+/**
+ * Pop-up informing the user that the tuner needs the microphone permission
+ * to measure real audio. The confirm action launches the system permission
+ * dialog unless the permission was denied permanently, in which case it
+ * opens the application system settings instead.
+ *
+ * @param permanentlyDenied Whether the permission can only be changed in
+ * system settings.
+ * @param onRequest Invoked when the user asks to grant the permission.
+ * @param onOpenSettings Invoked when the user opens the app system settings.
+ * @param onDismiss Invoked when the pop-up is dismissed.
+ */
+@Composable
+private fun MicrophonePermissionDialog(
+    permanentlyDenied: Boolean,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title = stringResource(Res.string.tuner_mic_permission_title)
+    val message = stringResource(Res.string.tuner_mic_permission_message)
+    val requestLabel = stringResource(Res.string.tuner_mic_permission_request)
+    val settingsLabel = stringResource(Res.string.tuner_mic_permission_open_settings)
+    val cancelLabel = stringResource(Res.string.tuner_cancel)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = if (permanentlyDenied) onOpenSettings else onRequest) {
+                Text(if (permanentlyDenied) settingsLabel else requestLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(cancelLabel)
+            }
+        },
+    )
 }
 
 /**

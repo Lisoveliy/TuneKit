@@ -15,6 +15,32 @@ data class PersistedTunerState(
 )
 
 /**
+ * Result of reading the persistent tuner store.
+ */
+sealed interface TunerLoadResult {
+
+    /**
+     * The store was read successfully and contained a decoded state.
+     *
+     * @param state State restored from the store.
+     */
+    data class Loaded(val state: PersistedTunerState) : TunerLoadResult
+
+    /**
+     * The store was read successfully but contains no state yet (a fresh
+     * install); the caller keeps its defaults and may persist freely.
+     */
+    data object Empty : TunerLoadResult
+
+    /**
+     * The store read failed (an IO error or a corrupted document). The
+     * caller must keep its defaults without ever persisting them over the
+     * possibly intact stored data.
+     */
+    data object Error : TunerLoadResult
+}
+
+/**
  * Persistent storage of the tuner settings and user-defined tunings.
  * Implementations serialize the whole state as one document; on Android
  * the backend is an AndroidX DataStore preferences file.
@@ -24,10 +50,13 @@ interface TunerStore {
     /**
      * Loads the persisted state.
      *
-     * @return Restored state or `null` when the store is empty, unreadable
-     * or corrupted, in which case the caller keeps its defaults.
+     * @return [TunerLoadResult.Loaded] with the restored state,
+     * [TunerLoadResult.Empty] for a fresh store, or
+     * [TunerLoadResult.Error] when the store could not be read; on
+     * [TunerLoadResult.Error] the caller must never overwrite the stored
+     * document with its defaults.
      */
-    suspend fun load(): PersistedTunerState?
+    suspend fun load(): TunerLoadResult
 
     /**
      * Persists the given state, replacing the previous document.

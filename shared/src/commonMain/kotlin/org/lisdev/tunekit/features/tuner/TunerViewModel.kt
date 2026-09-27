@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,21 +14,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.audio.AudioCapture
 import org.lisdev.tunekit.core.audio.AudioSignal
+import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.music.PitchTarget
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.music.nearestInTuning
+import org.lisdev.tunekit.core.settings.TunerLoadResult
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.settings.createTunerStore
 import kotlin.concurrent.Volatile
-import kotlin.math.PI
-import kotlin.math.pow
-import kotlin.math.sin
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Measurement status of the tuner matching the states from the specification. */
 enum class TunerStatus {
@@ -71,12 +69,16 @@ data class TuningEditorState(
  * @property tunings Available tunings: presets followed by custom ones.
  * @property tuningPickerVisible Whether the tuning list overlay is shown.
  * @property editor Draft state of the tuning editor overlay.
+ * @property microphonePermission State of the microphone permission
+ * reported by the platform; gates the capture pipeline and drives the
+ * permission pop-up.
  */
 data class TunerUiState(
     val settings: TunerSettings = TunerSettings(),
     val tunings: List<Tuning> = Tuning.presets(),
     val tuningPickerVisible: Boolean = false,
     val editor: TuningEditorState = TuningEditorState(),
+    val microphonePermission: MicrophonePermissionStatus = MicrophonePermissionStatus.NotRequested,
 ) {
 
     /** Tuning currently selected in [settings], resolved from [tunings]. */
@@ -108,9 +110,6 @@ data class TunerMeasurementState(
     val tuningNoteIndex: Int? = null,
 )
 
-/** Reference note used by the mock data generator. */
-private data class MockTarget(val note: String, val frequency: Float)
-
 /**
  * ViewModel of the tuner screen. Exposes the state as two flows: the
  * slowly changing settings part ([uiState]) and the per-frame measurement
@@ -125,9 +124,10 @@ private data class MockTarget(val note: String, val frequency: Float)
  * [TunerMeasurementEngine], which runs the sliding YIN window, the silence
  * gate and the frequency smoothing on [Dispatchers.Default]; each produced
  * pitch frame is resolved to the target per the active mode (chromatically
- * or against the selected tuning). When the capture cannot be started
- * (microphone missing or the permission denied, e.g. on an emulator), the
- * animated mock loop takes over so the screen stays functional.
+ * or against the selected tuning). The pipeline starts only when the
+ * microphone permission is granted and keeps polling it otherwise, so a
+ * permission granted any moment after the app start brings the real
+ * capture up without a process restart.
  */
 class TunerViewModel : ViewModel() {
 
@@ -147,14 +147,24 @@ class TunerViewModel : ViewModel() {
     @Volatile
     private var capture: AudioCapture? = null
 
-    /** Coroutine running the measurement pipeline (and its fallbacks). */
+    /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null
 
     /** In-flight save of the persisted state; a new save cancels it. */
     private var persistJob: Job? = null
 
-    /** Becomes `true` after the initial load, gating further saves. */
+    /** Whether the initial store load has finished, with any outcome. */
+    private var storeLoadComplete = false
+
+    /** Becomes `true` after a successful load, gating saves. */
     private var storeReady = false
+
+    /**
+     * State mutations made before the initial store load has finished;
+     * replayed over the persisted snapshot once it arrives so early edits
+     * are never overwritten by the loaded state.
+     */
+    private val pendingMutations = PendingStateMutations<TunerUiState>()
 
     init {
         loadPersistedState()
@@ -323,7 +333,7 @@ class TunerViewModel : ViewModel() {
             customName = name,
             notes = editor.notes,
         )
-        _uiState.update { state ->
+        applyStateMutation { state ->
             val updated = if (state.tunings.any { it.id == saved.id }) {
                 state.tunings.map { if (it.id == saved.id) saved else it }
             } else {
@@ -346,7 +356,7 @@ class TunerViewModel : ViewModel() {
      * @param tuningId Identifier of the tuning to delete.
      */
     fun deleteTuning(tuningId: String) {
-        _uiState.update { state ->
+        applyStateMutation { state ->
             val settings = if (state.settings.selectedTuningId == tuningId) {
                 state.settings.copy(selectedTuningId = TuningPreset.GUITAR_STANDARD.id)
             } else {
@@ -363,30 +373,67 @@ class TunerViewModel : ViewModel() {
 
     /** Applies a transformation to the settings kept in the state. */
     private fun updateSettings(transform: (TunerSettings) -> TunerSettings) {
-        _uiState.update { it.copy(settings = transform(it.settings)) }
+        applyStateMutation { it.copy(settings = transform(it.settings)) }
         requestPersist()
     }
 
     /**
+     * Applies a UI mutation to the state: immediately when the initial
+     * store load has finished, buffered in [pendingMutations] while it is
+     * still in flight so the mutation is replayed on top of the persisted
+     * snapshot and never lost.
+     *
+     * @param mutation Transformation of the UI state.
+     */
+    private fun applyStateMutation(mutation: (TunerUiState) -> TunerUiState) {
+        if (!storeLoadComplete) {
+            pendingMutations.record(mutation)
+            return
+        }
+        _uiState.update(mutation)
+    }
+
+    /**
      * Restores the persisted settings and custom tunings once, at start.
-     * A missing, unreadable or corrupted store keeps the defaults; the
-     * store is marked ready either way so that saves never overwrite the
-     * stored document with defaults before the load has finished.
+     * Settings and tunings take [TunerLoadResult.Loaded]; a fresh store
+     * ([TunerLoadResult.Empty]) keeps the defaults. Mutations buffered in
+     * [pendingMutations] while the load was in flight are replayed over the
+     * final snapshot, so early user edits are never erased by the loaded
+     * state. A failed read ([TunerLoadResult.Error]) leaves the store
+     * unready forever: subsequent saves never overwrite a document that
+     * may still be intact, while the UI keeps working in memory.
      */
     private fun loadPersistedState() {
         viewModelScope.launch {
-            val persisted = runCatching { store.load() }.getOrNull()
-            if (persisted == null) {
-                storeReady = true
+            val result = try {
+                store.load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                TunerLoadResult.Error
+            }
+            _uiState.value = when (result) {
+                is TunerLoadResult.Loaded -> pendingMutations.replay(
+                    _uiState.value.copy(
+                        settings = result.state.settings,
+                        tunings = Tuning.presets() + result.state.customTunings,
+                    ),
+                )
+
+                TunerLoadResult.Empty, TunerLoadResult.Error ->
+                    pendingMutations.replay(_uiState.value)
+            }
+            val hadPending = pendingMutations.hasPending
+            pendingMutations.clear()
+            storeLoadComplete = true
+            if (result is TunerLoadResult.Error) {
+                // storeReady stays false: saves never overwrite the store.
                 return@launch
             }
-            _uiState.update { state ->
-                state.copy(
-                    settings = persisted.settings,
-                    tunings = Tuning.presets() + persisted.customTunings,
-                )
-            }
             storeReady = true
+            if (hadPending) {
+                requestPersist()
+            }
         }
     }
 
@@ -394,7 +441,8 @@ class TunerViewModel : ViewModel() {
      * Schedules saving the current settings and custom tunings; an in-flight
      * save is cancelled so the latest state always wins. Does nothing until
      * the store is loaded and ignores backend failures, which never get in
-     * the way of the tool.
+     * the way of the tool. After a failed load the store stays unready
+     * forever, so a save can never overwrite the stored document.
      */
     private fun requestPersist() {
         if (!storeReady) return
@@ -411,44 +459,58 @@ class TunerViewModel : ViewModel() {
         "custom-${Random.nextLong().toString(16)}"
 
     /**
-     * Starts the measurement: runs the real capture pipeline on
-     * [Dispatchers.Default] with a limited number of startup attempts and
-     * falls back to the mock loop when the capture cannot be started.
+     * Starts the measurement: a long-running attempt loop on
+     * [Dispatchers.Default]. While the microphone permission is not granted
+     * the loop polls it on [PERMISSION_POLL_MS]; once granted it runs the
+     * real capture pipeline and restarts it after a short pause when the
+     * stream ends or a device error occurs.
      */
     private fun startMeasurement() {
         captureJob = viewModelScope.launch(Dispatchers.Default) {
-            val started = runCaptureWithRetries()
-            if (!started && currentCoroutineContext().isActive) {
-                startMockMeasurement()
+            while (true) {
+                if (!isMicrophonePermissionGranted()) {
+                    delay(PERMISSION_POLL_MS)
+                    continue
+                }
+                try {
+                    runCaptureLoop()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Startup or streaming failed (e.g. the microphone was
+                    // taken by another app): retry after a short pause.
+                }
+                if (isActive) {
+                    delay(CAPTURE_RESTART_MS)
+                }
             }
         }
     }
 
     /**
-     * Attempts to run the real capture pipeline up to
-     * [CAPTURE_START_ATTEMPTS] times. A failed attempt (an exception or an
-     * ended stream) is retried after [CAPTURE_RETRY_MS], which covers the
-     * window between the app start and the user granting the microphone
-     * permission.
+     * Updates the microphone permission status reported by the platform
+     * entry point (permission request results and `onResume` re-checks). A
+     * freshly granted permission restarts the capture pipeline immediately
+     * instead of waiting for the next permission poll.
      *
-     * @return `true` while the pipeline is running; `false` when all
-     * attempts failed. The cancellation of the caller is rethrown.
+     * @param status New permission status.
      */
-    private suspend fun runCaptureWithRetries(): Boolean {
-        repeat(CAPTURE_START_ATTEMPTS) { attempt ->
-            try {
-                runCaptureLoop()
-                // The stream ended on its own (e.g. a read error): fail.
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Startup failed (no permission, no microphone): retry.
-            }
-            if (attempt < CAPTURE_START_ATTEMPTS - 1) {
-                delay(CAPTURE_RETRY_MS)
-            }
+    fun setMicrophonePermission(status: MicrophonePermissionStatus) {
+        _uiState.update { it.copy(microphonePermission = status) }
+        if (status == MicrophonePermissionStatus.Granted) {
+            retryMeasurement()
         }
-        return false
+    }
+
+    /**
+     * Restarts the capture pipeline when it is not running yet and the
+     * microphone permission is granted; an active capture is left alone.
+     */
+    fun retryMeasurement() {
+        if (_uiState.value.microphonePermission != MicrophonePermissionStatus.Granted) return
+        if (capture != null) return
+        captureJob?.cancel()
+        startMeasurement()
     }
 
     /**
@@ -547,59 +609,6 @@ class TunerViewModel : ViewModel() {
     }
 
     /**
-     * Runs an endless mock measurement loop. Every [FRAME_DELAY_MS] the
-     * measurement part of the state is recomputed: cents sweep sinusoidally
-     * for [SWEEP_SECONDS], then hold inside the threshold for
-     * [IN_TUNE_HOLD_SECONDS], then go silent for [SILENCE_SECONDS]. The
-     * target is resolved from the measured frequency per the active mode.
-     * The mock base target advances once per full cycle. Entering the
-     * in-tune status plays the confirmation beep exactly like the real
-     * pipeline, so the sound switch works without a microphone.
-     */
-    private fun startMockMeasurement() {
-        viewModelScope.launch {
-            var elapsed = 0.0
-            var cycleIndex = 0
-            var lastCents = 0f
-            var baseFrequency = MOCK_TARGETS.first().frequency
-            while (true) {
-                delay(FRAME_DELAY_MS.milliseconds)
-                elapsed += FRAME_DELAY_MS / 1000.0
-
-                val cycleLength = SWEEP_SECONDS + IN_TUNE_HOLD_SECONDS + SILENCE_SECONDS
-                val currentCycle = (elapsed / cycleLength).toInt()
-                if (currentCycle > cycleIndex) {
-                    cycleIndex = currentCycle
-                    baseFrequency = MOCK_TARGETS[cycleIndex % MOCK_TARGETS.size].frequency
-                }
-                val phase = elapsed % cycleLength
-                val isSilent = phase >= SWEEP_SECONDS + IN_TUNE_HOLD_SECONDS
-                val cents = when {
-                    phase < SWEEP_SECONDS -> {
-                        (MAX_SWEEP_CENTS * sin(2.0 * PI * phase / SWEEP_SECONDS)).toFloat()
-                    }
-
-                    isSilent -> lastCents
-
-                    else -> {
-                        (IN_TUNE_SWING_CENTS * sin(phase * IN_TUNE_SWING_SPEED)).toFloat()
-                    }
-                }
-                if (!isSilent) {
-                    lastCents = cents
-                }
-                val measuredFrequency = baseFrequency * 2.0.pow(cents / 1200.0).toFloat()
-
-                if (isSilent) {
-                    _measurement.update { it.copy(status = TunerStatus.Silence) }
-                } else {
-                    applyMeasuredFrequency(measuredFrequency, _uiState.value)
-                }
-            }
-        }
-    }
-
-    /**
      * Resolves the target pitch for a measured frequency per the active
      * mode. In the chromatic mode the nearest equal-temperament note is
      * used; in the automatic mode the nearest note of the selected tuning
@@ -620,41 +629,10 @@ class TunerViewModel : ViewModel() {
     }
 
     private companion object {
-        /** Number of capture start attempts before the mock fallback. */
-        const val CAPTURE_START_ATTEMPTS = 3
+        /** Poll interval of the microphone permission while it is denied. */
+        const val PERMISSION_POLL_MS = 2_000L
 
-        /** Delay between capture start attempts, milliseconds. */
-        const val CAPTURE_RETRY_MS = 2_000L
-
-        /** Delay between mock state updates, ~30 FPS. */
-        const val FRAME_DELAY_MS = 33L
-
-        /** Duration of the sinusoidal sweep across the scale, seconds. */
-        const val SWEEP_SECONDS = 9.0
-
-        /** Duration of the hold inside the hit threshold, seconds. */
-        const val IN_TUNE_HOLD_SECONDS = 3.0
-
-        /** Duration of the silence phase, seconds. */
-        const val SILENCE_SECONDS = 2.0
-
-        /** Amplitude of the sweep in cents (±45 c of the ±50 c scale). */
-        const val MAX_SWEEP_CENTS = 45.0
-
-        /** Small oscillation applied while holding inside the threshold. */
-        const val IN_TUNE_SWING_CENTS = 2.5
-
-        /** Angular speed of the in-tune oscillation. */
-        const val IN_TUNE_SWING_SPEED = 8.0
-
-        /** Rotating mock targets: note and reference frequency in hertz. */
-        val MOCK_TARGETS = listOf(
-            MockTarget("A4", 440.00f),
-            MockTarget("E5", 659.26f),
-            MockTarget("G3", 196.00f),
-            MockTarget("D4", 293.66f),
-            MockTarget("B3", 246.94f),
-            MockTarget("E2", 82.41f),
-        )
+        /** Pause before restarting the capture after a device error. */
+        const val CAPTURE_RESTART_MS = 1_000L
     }
 }

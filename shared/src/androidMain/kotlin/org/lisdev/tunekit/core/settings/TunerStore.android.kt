@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import org.lisdev.tunekit.AppContextHolder
 import org.lisdev.tunekit.core.music.Tuning
@@ -13,9 +14,10 @@ import org.lisdev.tunekit.core.music.Tuning
 /**
  * Android implementation of [createTunerStore]: an AndroidX DataStore
  * preferences file that keeps the whole tuner state as one JSON document.
- * Reads that fail (unreadable file, corruption) and failed writes resolve
- * to `null`/no-op as documented by [TunerStore], so the store never breaks
- * the tool.
+ * A successful read that finds nothing yields [TunerLoadResult.Empty]; a
+ * failed read or a corrupted document yields [TunerLoadResult.Error] so
+ * the caller never overwrites possibly intact data. Failed writes resolve
+ * to a no-op, so the store never breaks the tool.
  */
 actual fun createTunerStore(): TunerStore = DataStoreTunerStore()
 
@@ -32,9 +34,20 @@ private class DataStoreTunerStore : TunerStore {
         )
     }
 
-    override suspend fun load(): PersistedTunerState? {
-        val raw = runCatching { dataStore.data.first()[KEY_STATE] }.getOrNull() ?: return null
-        return runCatching { TunerPersistedCodec.decode(raw) }.getOrNull()
+    override suspend fun load(): TunerLoadResult {
+        val raw = try {
+            dataStore.data.first()[KEY_STATE]
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return TunerLoadResult.Error
+        } ?: return TunerLoadResult.Empty
+        val decoded = runCatching { TunerPersistedCodec.decode(raw) }.getOrNull()
+        return if (decoded == null) {
+            TunerLoadResult.Error
+        } else {
+            TunerLoadResult.Loaded(decoded)
+        }
     }
 
     override suspend fun save(settings: TunerSettings, customTunings: List<Tuning>) {

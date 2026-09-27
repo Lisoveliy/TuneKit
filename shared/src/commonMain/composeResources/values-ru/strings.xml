@@ -10,6 +10,12 @@
     <string name="swap_values">Поменять ноту и частоту местами</string>
     <string name="tuner_scale">Шкала центов</string>
 
+    <!-- Microphone permission -->
+    <string name="tuner_mic_permission_title">Требуется доступ к микрофону</string>
+    <string name="tuner_mic_permission_message">TuneKit измеряет высоту звука с микрофона. Выдайте разрешение, чтобы пользоваться тюнером.</string>
+    <string name="tuner_mic_permission_request">Выдать разрешение</string>
+    <string name="tuner_mic_permission_open_settings">Открыть настройки</string>
+
     <!-- Tuner settings panel -->
     <string name="tuner_mode">Режим</string>
     <string name="tuner_mode_chromatic">Хроматический</string>
