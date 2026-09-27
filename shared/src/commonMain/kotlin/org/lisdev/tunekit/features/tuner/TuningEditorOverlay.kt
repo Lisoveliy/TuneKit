@@ -39,6 +39,7 @@ import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
+import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -378,9 +379,12 @@ private data class EntryPickerState(
     val frequencyText: String = "440",
 ) {
 
-    /** Parsed frequency of [frequencyText], `null` when invalid. */
+    /**
+     * Parsed frequency of [frequencyText] within the detection range of the
+     * tuner (see [TUNING_NOTE_FREQUENCY_RANGE_HZ]); `null` when invalid.
+     */
     val frequency: Float?
-        get() = frequencyText.toFloatOrNull()?.takeIf { it in 1f..20000f }
+        get() = frequencyText.toFloatOrNull()?.takeIf { it in TUNING_NOTE_FREQUENCY_RANGE_HZ }
 }
 
 /**

@@ -3,7 +3,14 @@ package org.lisdev.tunekit.core.settings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -60,10 +67,11 @@ internal data class TunerStateDto(
 /**
  * Pure codec of the persisted tuner state. It converts the domain models to
  * JSON and back without platform dependencies or coroutines, so it is
- * unit-testable and shared by every platform backend. A document that is
- * missing, cannot be parsed or carries no usable content decodes to `null`,
- * letting the caller keep its defaults; a single malformed field never
- * invalidates the whole document.
+ * unit-testable and shared by every platform backend. A missing or
+ * structurally broken document decodes to `null`, letting the caller keep
+ * its defaults without ever overwriting the possibly intact stored data; a
+ * single malformed field inside a well-formed document falls back to its
+ * default value without invalidating the rest.
  */
 internal object TunerPersistedCodec {
 
@@ -95,34 +103,87 @@ internal object TunerPersistedCodec {
 
     /**
      * Decodes a JSON document back into domain models. The settings object
-     * and the custom tunings array are decoded independently: a broken part
-     * falls back to its default values while the intact part is restored,
-     * so one malformed tuning never takes the settings down with it.
+     * is decoded field by field, so a malformed field falls back to its
+     * default without taking the neighbouring fields down with it. A
+     * structurally broken part (a non-object settings section or a
+     * non-array custom tunings section) makes the whole decode return
+     * `null`: the caller then keeps its defaults and never overwrites the
+     * possibly intact stored document.
      *
      * @param raw JSON text produced by [encode].
-     * @return Decoded state or `null` when the text itself is invalid.
+     * @return Decoded state or `null` when the text is invalid or part of
+     * the document is structurally broken.
      */
     fun decode(raw: String): PersistedTunerState? = runCatching {
         val root = json.parseToJsonElement(raw).jsonObject
-        val settingsDto = root[SETTINGS_FIELD]?.let { element ->
-            runCatching {
-                json.decodeFromJsonElement(TunerSettingsDto.serializer(), element)
-            }.getOrNull()
-        } ?: TunerSettingsDto()
-        val tuningDtos = root[CUSTOM_TUNINGS_FIELD]?.let { element ->
-            runCatching {
-                json.decodeFromJsonElement(
-                    ListSerializer(CustomTuningDto.serializer()),
-                    element,
-                )
-            }.getOrNull()
-        } ?: emptyList()
+        val settingsDto = root[SETTINGS_FIELD].decodeSettings() ?: return null
+        val tuningDtos = root[CUSTOM_TUNINGS_FIELD].decodeTunings() ?: return null
         val tuningIds = tuningDtos.map { it.id }
         PersistedTunerState(
             settings = settingsDto.toSettings(tuningIds),
             customTunings = tuningDtos.mapNotNull(CustomTuningDto::toTuning),
         )
     }.getOrNull()
+
+    /**
+     * Decodes the settings section: a missing section or an explicit `null`
+     * yields the defaults, a well-formed object is decoded field by field,
+     * and any other shape fails the whole decode ([null]) because the
+     * stored settings cannot be interpreted safely.
+     */
+    private fun JsonElement?.decodeSettings(): TunerSettingsDto? = when (this) {
+        null, JsonNull -> TunerSettingsDto()
+        is JsonObject -> decodeSettingsFields()
+        else -> null
+    }
+
+    /**
+     * Decodes the custom tunings section: a missing section or an explicit
+     * `null` yields an empty list (a document without tunings), a
+     * well-formed array is decoded as-is, and any other shape (or an array
+     * the decoder refuses) fails the whole decode ([null]) because the
+     * stored tunings cannot be interpreted safely.
+     */
+    private fun JsonElement?.decodeTunings(): List<CustomTuningDto>? = when (this) {
+        null, JsonNull -> emptyList()
+        is JsonArray -> runCatching {
+            json.decodeFromJsonElement(ListSerializer(CustomTuningDto.serializer()), this)
+        }.getOrNull()
+
+        else -> null
+    }
+
+    /**
+     * Reads the settings fields one by one, so a single malformed field
+     * falls back to its default while the intact neighbours survive.
+     */
+    private fun JsonObject.decodeSettingsFields(): TunerSettingsDto {
+        val defaults = TunerSettingsDto()
+        return TunerSettingsDto(
+            mode = fieldAsString("mode", defaults.mode),
+            soundOnHit = fieldAsBoolean("soundOnHit", defaults.soundOnHit),
+            a4Reference = fieldAsFloat("a4Reference", defaults.a4Reference),
+            thresholdMinCents = fieldAsFloat("thresholdMinCents", defaults.thresholdMinCents),
+            thresholdMaxCents = fieldAsFloat("thresholdMaxCents", defaults.thresholdMaxCents),
+            selectedTuningId = fieldAsString("selectedTuningId", defaults.selectedTuningId),
+        )
+    }
+
+    /** Reads a string field; non-primitive or non-string values fall back. */
+    private fun JsonObject.fieldAsString(field: String, default: String): String =
+        (get(field) as? JsonPrimitive)?.contentOrNull ?: default
+
+    /** Reads a boolean field; non-boolean values fall back to [default]. */
+    private fun JsonObject.fieldAsBoolean(field: String, default: Boolean): Boolean =
+        (get(field) as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: default
+
+    /**
+     * Reads a float field. Unparseable values fall back to [default]; a
+     * literal that overflows to infinity is returned as-is so that
+     * [Float.sanitize] can replace it with the default after clamping.
+     */
+    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float =
+        (get(field) as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: default
 }
 
 private fun TunerSettings.toDto(): TunerSettingsDto =
@@ -194,11 +255,11 @@ private fun TuningNote.toDto(): TuningNoteDto =
     when (this) {
         is TuningNote.ByNote -> TuningNoteDto(semitone = note.semitone)
         is TuningNote.ByFrequency -> {
-            // A non-finite frequency would make the JSON encoder throw and
-            // silently drop the whole write; encode it as an invalid entry
-            // instead, which the decoder drops on read.
-            val finite = frequency.takeIf { it.isFinite() && it in EDITOR_FREQUENCY_RANGE_HZ }
-            TuningNoteDto(frequencyHz = finite)
+            // A non-finite or out-of-range frequency would make the JSON
+            // encoder throw or leave an undetectable note; encode it as an
+            // invalid entry instead, which the decoder drops on read.
+            val valid = frequency.takeIf { it.isFinite() && it in TUNING_NOTE_FREQUENCY_RANGE_HZ }
+            TuningNoteDto(frequencyHz = valid)
         }
     }
 
@@ -219,7 +280,8 @@ private fun CustomTuningDto.toTuning(): Tuning? {
 /**
  * Converts a decoded tuning entry into the domain model; `null` when the
  * entry carries neither a valid note (semitones of the `0..8` octaves) nor
- * a finite frequency inside the editor range of [EDITOR_FREQUENCY_RANGE_HZ].
+ * a finite frequency inside the detection range of the tuner (see
+ * [TUNING_NOTE_FREQUENCY_RANGE_HZ]).
  */
 private fun TuningNoteDto.toNote(): TuningNote? {
     val semitone = semitone
@@ -228,7 +290,7 @@ private fun TuningNoteDto.toNote(): TuningNote? {
         return TuningNote.ByNote(noteFromSemitone(semitone))
     }
     val frequencyHz = frequencyHz
-    if (frequencyHz != null && frequencyHz.isFinite() && frequencyHz in EDITOR_FREQUENCY_RANGE_HZ) {
+    if (frequencyHz != null && frequencyHz.isFinite() && frequencyHz in TUNING_NOTE_FREQUENCY_RANGE_HZ) {
         return TuningNote.ByFrequency(frequencyHz)
     }
     return null
@@ -236,10 +298,3 @@ private fun TuningNoteDto.toNote(): TuningNote? {
 
 /** Semitones supported by the tuning editor: notes of octaves `0..8`. */
 private val NOTE_SEMITONE_RANGE = 0..107
-
-/**
- * Explicit frequencies accepted by the tuning editor in hertz; the decoder
- * drops entries outside of this range instead of trusting any positive
- * number from the document.
- */
-private val EDITOR_FREQUENCY_RANGE_HZ = 1f..20000f

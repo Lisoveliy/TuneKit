@@ -4,9 +4,21 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import org.lisdev.tunekit.core.dsp.Yin
 
 /** Absolute semitone offset of the reference note `A4` counted from `C0`. */
 const val A4_SEMITONE = 57
+
+/**
+ * Frequencies accepted for explicit-frequency tuning notes, in hertz,
+ * inclusive. Matches the detection range of the YIN estimator
+ * ([Yin.MIN_FREQUENCY_HZ]..[Yin.MAX_FREQUENCY_HZ]): a note outside of it
+ * can never be measured by the tuner, so the editor and the persistence
+ * codec share this single range with the engine instead of defining their
+ * own copies.
+ */
+val TUNING_NOTE_FREQUENCY_RANGE_HZ: ClosedFloatingPointRange<Float> =
+    Yin.MIN_FREQUENCY_HZ..Yin.MAX_FREQUENCY_HZ
 
 /**
  * Frequency of a note in the equal temperament tuned by the given A4
