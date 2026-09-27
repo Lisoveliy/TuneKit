@@ -10,6 +10,12 @@
     <string name="swap_values">Swap note and frequency</string>
     <string name="tuner_scale">Cents scale</string>
 
+    <!-- Microphone permission -->
+    <string name="tuner_mic_permission_title">Microphone access required</string>
+    <string name="tuner_mic_permission_message">TuneKit needs microphone access to measure pitch. Grant the permission to use the tuner.</string>
+    <string name="tuner_mic_permission_request">Grant permission</string>
+    <string name="tuner_mic_permission_open_settings">Open settings</string>
+
     <!-- Tuner settings panel -->
     <string name="tuner_mode">Mode</string>
     <string name="tuner_mode_chromatic">Chromatic</string>
