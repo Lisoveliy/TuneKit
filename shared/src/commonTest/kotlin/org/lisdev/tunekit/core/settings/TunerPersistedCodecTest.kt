@@ -116,6 +116,68 @@ class TunerPersistedCodecTest {
         assertEquals("custom-keep", decoded?.settings?.selectedTuningId)
     }
 
+    @Test
+    fun nonFiniteNumbersFallBackToDefaults() {
+        val decoded = TunerPersistedCodec.decode(
+            """
+            {"settings":{"a4Reference":1e999,"thresholdMinCents":-1e999,"thresholdMaxCents":1e999}}
+            """.trimIndent(),
+        )?.settings
+
+        assertEquals(TunerSettings.DEFAULT_A4, decoded?.a4Reference)
+        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MIN, decoded?.thresholdMinCents)
+        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MAX, decoded?.thresholdMaxCents)
+    }
+
+    @Test
+    fun nonFiniteDomainValuesAreSanitizedOnEncode() {
+        val settings = TunerSettings(
+            a4Reference = Float.NaN,
+            thresholdMinCents = Float.NaN,
+            thresholdMaxCents = Float.POSITIVE_INFINITY,
+        )
+
+        val encoded = TunerPersistedCodec.encode(settings, emptyList())
+        val decoded = TunerPersistedCodec.decode(encoded)?.settings
+
+        assertEquals(TunerSettings.DEFAULT_A4, decoded?.a4Reference)
+        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MIN, decoded?.thresholdMinCents)
+        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MAX, decoded?.thresholdMaxCents)
+    }
+
+    @Test
+    fun explicitNullSettingsKeepDefaults() {
+        val decoded = TunerPersistedCodec.decode("""{"settings":null}""")
+
+        assertEquals(PersistedTunerState(TunerSettings(), emptyList()), decoded)
+    }
+
+    @Test
+    fun wrongTypeFieldCoercesToDefault() {
+        val decoded = TunerPersistedCodec.decode("""{"settings":{"soundOnHit":"yes"}}""")
+
+        assertEquals(false, decoded?.settings?.soundOnHit)
+    }
+
+    @Test
+    fun brokenTuningArrayKeepsSettings() {
+        val decoded = TunerPersistedCodec.decode(
+            """{"settings":{"a4Reference":432.0},"customTunings":"not-an-array"}""",
+        )
+
+        assertEquals(432f, decoded?.settings?.a4Reference)
+        assertTrue(decoded?.customTunings!!.isEmpty())
+    }
+
+    @Test
+    fun frequencyOutsideEditorRangeIsDropped() {
+        val raw = """{"customTunings":[{"id":"custom-x","name":"X","notes":[{"frequencyHz":21000.0}]}]}"""
+
+        val decoded = TunerPersistedCodec.decode(raw)
+
+        assertTrue(decoded?.customTunings!!.single().notes.isEmpty())
+    }
+
     /** Encodes and decodes the given custom tuning alone. */
     private fun tuningsOf(vararg customTunings: Tuning): List<Tuning> {
         val decoded = TunerPersistedCodec.decode(

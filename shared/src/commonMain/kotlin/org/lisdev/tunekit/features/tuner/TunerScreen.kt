@@ -96,8 +96,12 @@ private val TRAIL_DECAY_TAU = 450.milliseconds
 /** Maximum age of a trail point before it is removed from the list. */
 private val TRAIL_MAX_AGE = 1.5.seconds
 
-/** Maximum number of trail points kept in memory. */
-private const val TRAIL_MAX_POINTS = 400
+/**
+ * Maximum number of trail points kept in memory: about 2.3 s of frames at
+ * the ~43 Hz frame rate, well above the [TRAIL_MAX_AGE] retention
+ * window but far below the draw budget of a full trail per frame.
+ */
+private const val TRAIL_MAX_POINTS = 100
 
 /** Canvas height of the scale section; tight bounds of the scale visuals. */
 private val ScaleCanvasHeight = 200.dp
@@ -249,6 +253,7 @@ fun TunerScreen(
         Column {
             ScaleSection(
                 state = measurement,
+                paused = state.tuningPickerVisible || state.editor.visible,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -360,20 +365,27 @@ private fun MicrophonePermissionDialog(
  * marker horizontally.
  *
  * @param state Current measurement state.
+ * @param paused Whether the scale is fully covered by an overlay and the
+ * fade ticker can rest.
  * @param modifier Modifier for the section root.
  */
 @Composable
 private fun ScaleSection(
     state: TunerMeasurementState,
+    paused: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val inTune = state.status == TunerStatus.InTune
     var trail by remember { mutableStateOf<PersistentList<TrailPoint>>(persistentListOf()) }
 
-    // Frame ticker that invalidates the draw phase so the trail can decay.
+    // Frame ticker that invalidates the draw phase so the trail can fade.
+    // It only runs while there are live points to animate: with an empty
+    // (or fully expired) trail or under a full-screen overlay the scale
+    // would otherwise redraw ~60 times per second doing nothing.
     var frame by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(trail, paused) {
         while (true) {
+            if (paused || trail.isEmpty() || trail.all { it.mark.elapsedNow() > TRAIL_MAX_AGE }) break
             withFrameNanos { frame = it }
         }
     }

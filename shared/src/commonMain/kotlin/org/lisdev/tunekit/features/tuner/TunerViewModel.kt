@@ -3,8 +3,11 @@ package org.lisdev.tunekit.features.tuner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +155,14 @@ class TunerViewModel : ViewModel() {
 
     /** In-flight save of the persisted state; a new save cancels it. */
     private var persistJob: Job? = null
+
+    /**
+     * Scope of the persistence writes. It lives outside [viewModelScope] so
+     * the final flush scheduled from [onCleared] still runs after the scope
+     * of the ViewModel is cancelled; the [SupervisorJob] is inert once the
+     * last write completes.
+     */
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Whether the initial store load has finished, with any outcome. */
     private var storeLoadComplete = false
@@ -438,19 +449,21 @@ class TunerViewModel : ViewModel() {
     }
 
     /**
-     * Schedules saving the current settings and custom tunings; an in-flight
-     * save is cancelled so the latest state always wins. Does nothing until
-     * the store is loaded and ignores backend failures, which never get in
-     * the way of the tool. After a failed load the store stays unready
-     * forever, so a save can never overwrite the stored document.
+     * Schedules saving the current settings and custom tunings on the
+     * dedicated [persistScope]; an in-flight save is cancelled so the
+     * latest state always wins. Does nothing until the store is loaded and
+     * never throws: the store resolves its own failures to a no-op (see
+     * [org.lisdev.tunekit.core.settings.TunerStore.save]). After a failed
+     * load the store stays unready forever, so a save can never overwrite
+     * the stored document.
      */
     private fun requestPersist() {
         if (!storeReady) return
         persistJob?.cancel()
-        persistJob = viewModelScope.launch {
+        persistJob = persistScope.launch {
             val state = _uiState.value
             val customTunings = state.tunings.filterNot { it.isPreset }
-            runCatching { store.save(state.settings, customTunings) }
+            store.save(state.settings, customTunings)
         }
     }
 
@@ -601,10 +614,22 @@ class TunerViewModel : ViewModel() {
         return tuningNoteIndexOf(frequency, settings.a4Reference, tuning)
     }
 
-    /** Cancels the measurement and releases the microphone resources. */
+    /**
+     * Cancels the measurement and releases the microphone resources, then
+     * flushes the final state to the store: the last debounced save would
+     * otherwise be cancelled together with [viewModelScope], losing the
+     * most recent user edit. The flush runs on [persistScope], which
+     * outlives the ViewModel, so the write completes after clearing.
+     */
     override fun onCleared() {
         captureJob?.cancel()
         capture?.stop()
+        persistJob?.cancel()
+        if (storeReady) {
+            val state = _uiState.value
+            val customTunings = state.tunings.filterNot { it.isPreset }
+            persistScope.launch(NonCancellable) { store.save(state.settings, customTunings) }
+        }
         super.onCleared()
     }
 

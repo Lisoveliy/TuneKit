@@ -1,7 +1,9 @@
 package org.lisdev.tunekit.core.settings
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -59,12 +61,22 @@ internal data class TunerStateDto(
  * Pure codec of the persisted tuner state. It converts the domain models to
  * JSON and back without platform dependencies or coroutines, so it is
  * unit-testable and shared by every platform backend. A document that is
- * missing or cannot be parsed decodes to `null`, letting the caller keep
- * its defaults.
+ * missing, cannot be parsed or carries no usable content decodes to `null`,
+ * letting the caller keep its defaults; a single malformed field never
+ * invalidates the whole document.
  */
 internal object TunerPersistedCodec {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
+    /** Name of the settings object inside the root document. */
+    private const val SETTINGS_FIELD = "settings"
+
+    /** Name of the custom tunings array inside the root document. */
+    private const val CUSTOM_TUNINGS_FIELD = "customTunings"
 
     /**
      * Encodes settings and user-defined tunings into one JSON document.
@@ -82,29 +94,46 @@ internal object TunerPersistedCodec {
         )
 
     /**
-     * Decodes a JSON document back into domain models.
+     * Decodes a JSON document back into domain models. The settings object
+     * and the custom tunings array are decoded independently: a broken part
+     * falls back to its default values while the intact part is restored,
+     * so one malformed tuning never takes the settings down with it.
      *
      * @param raw JSON text produced by [encode].
-     * @return Decoded state or `null` when the text is invalid or corrupted.
+     * @return Decoded state or `null` when the text itself is invalid.
      */
-    fun decode(raw: String): PersistedTunerState? =
-        runCatching {
-            val dto = json.decodeFromString<TunerStateDto>(raw)
-            val tuningIds = dto.customTunings.map { it.id }
-            PersistedTunerState(
-                settings = dto.settings.toSettings(tuningIds),
-                customTunings = dto.customTunings.mapNotNull(CustomTuningDto::toTuning),
-            )
-        }.getOrNull()
+    fun decode(raw: String): PersistedTunerState? = runCatching {
+        val root = json.parseToJsonElement(raw).jsonObject
+        val settingsDto = root[SETTINGS_FIELD]?.let { element ->
+            runCatching {
+                json.decodeFromJsonElement(TunerSettingsDto.serializer(), element)
+            }.getOrNull()
+        } ?: TunerSettingsDto()
+        val tuningDtos = root[CUSTOM_TUNINGS_FIELD]?.let { element ->
+            runCatching {
+                json.decodeFromJsonElement(
+                    ListSerializer(CustomTuningDto.serializer()),
+                    element,
+                )
+            }.getOrNull()
+        } ?: emptyList()
+        val tuningIds = tuningDtos.map { it.id }
+        PersistedTunerState(
+            settings = settingsDto.toSettings(tuningIds),
+            customTunings = tuningDtos.mapNotNull(CustomTuningDto::toTuning),
+        )
+    }.getOrNull()
 }
 
 private fun TunerSettings.toDto(): TunerSettingsDto =
     TunerSettingsDto(
         mode = mode.name,
         soundOnHit = soundOnHit,
-        a4Reference = a4Reference,
-        thresholdMinCents = thresholdMinCents,
-        thresholdMaxCents = thresholdMaxCents,
+        a4Reference = a4Reference.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_A4,
+        thresholdMinCents =
+            thresholdMinCents.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_THRESHOLD_MIN,
+        thresholdMaxCents =
+            thresholdMaxCents.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_THRESHOLD_MAX,
         selectedTuningId = selectedTuningId,
     )
 
@@ -114,23 +143,45 @@ private fun TunerSettings.toDto(): TunerSettingsDto =
  * reference and the threshold bounds are clamped to their supported ranges
  * with the lower bound kept at or below the upper one, and the selected
  * tuning falls back to the guitar standard preset when the stored
- * identifier is unknown.
+ * identifier is unknown. Non-finite floats (e.g. `1e999`, which JSON cannot
+ * express as a usable value) fall back to their defaults, so a malformed
+ * document never produces NaN or infinity in the domain model.
  */
 private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): TunerSettings {
-    val thresholdMin = thresholdMinCents.coerceIn(-TunerSettings.THRESHOLD_LIMIT, TunerSettings.THRESHOLD_LIMIT)
-    val thresholdMax = thresholdMaxCents.coerceIn(-TunerSettings.THRESHOLD_LIMIT, TunerSettings.THRESHOLD_LIMIT)
+    val thresholdMin = thresholdMinCents.sanitize(
+        min = -TunerSettings.THRESHOLD_LIMIT,
+        max = TunerSettings.THRESHOLD_LIMIT,
+        fallback = TunerSettings.DEFAULT_THRESHOLD_MIN,
+    )
+    val thresholdMax = thresholdMaxCents.sanitize(
+        min = -TunerSettings.THRESHOLD_LIMIT,
+        max = TunerSettings.THRESHOLD_LIMIT,
+        fallback = TunerSettings.DEFAULT_THRESHOLD_MAX,
+    )
     val selectedTuningId = selectedTuningId
         .takeIf { it in validTuningIds || TuningPreset.fromId(it) != null }
         ?: TuningPreset.GUITAR_STANDARD.id
     return TunerSettings(
         mode = runCatching { TunerMode.valueOf(mode) }.getOrDefault(TunerMode.Chromatic),
         soundOnHit = soundOnHit,
-        a4Reference = a4Reference.coerceIn(TunerSettings.A4_MIN, TunerSettings.A4_MAX),
+        a4Reference = a4Reference.sanitize(
+            min = TunerSettings.A4_MIN,
+            max = TunerSettings.A4_MAX,
+            fallback = TunerSettings.DEFAULT_A4,
+        ),
         thresholdMinCents = minOf(thresholdMin, thresholdMax),
         thresholdMaxCents = maxOf(thresholdMin, thresholdMax),
         selectedTuningId = selectedTuningId,
     )
 }
+
+/**
+ * Coerces a decoded float into the given inclusive range; non-finite
+ * values (NaN or infinity) fall back to [fallback] because `coerceIn`
+ * returns the non-finite value unchanged and would leak it into the model.
+ */
+private fun Float.sanitize(min: Float, max: Float, fallback: Float): Float =
+    if (isFinite()) coerceIn(min, max) else fallback
 
 private fun Tuning.toDto(): CustomTuningDto =
     CustomTuningDto(
@@ -142,7 +193,13 @@ private fun Tuning.toDto(): CustomTuningDto =
 private fun TuningNote.toDto(): TuningNoteDto =
     when (this) {
         is TuningNote.ByNote -> TuningNoteDto(semitone = note.semitone)
-        is TuningNote.ByFrequency -> TuningNoteDto(frequencyHz = frequency)
+        is TuningNote.ByFrequency -> {
+            // A non-finite frequency would make the JSON encoder throw and
+            // silently drop the whole write; encode it as an invalid entry
+            // instead, which the decoder drops on read.
+            val finite = frequency.takeIf { it.isFinite() && it in EDITOR_FREQUENCY_RANGE_HZ }
+            TuningNoteDto(frequencyHz = finite)
+        }
     }
 
 /**
@@ -162,7 +219,7 @@ private fun CustomTuningDto.toTuning(): Tuning? {
 /**
  * Converts a decoded tuning entry into the domain model; `null` when the
  * entry carries neither a valid note (semitones of the `0..8` octaves) nor
- * a positive frequency.
+ * a finite frequency inside the editor range of [EDITOR_FREQUENCY_RANGE_HZ].
  */
 private fun TuningNoteDto.toNote(): TuningNote? {
     val semitone = semitone
@@ -171,7 +228,7 @@ private fun TuningNoteDto.toNote(): TuningNote? {
         return TuningNote.ByNote(noteFromSemitone(semitone))
     }
     val frequencyHz = frequencyHz
-    if (frequencyHz != null && frequencyHz > 0f) {
+    if (frequencyHz != null && frequencyHz.isFinite() && frequencyHz in EDITOR_FREQUENCY_RANGE_HZ) {
         return TuningNote.ByFrequency(frequencyHz)
     }
     return null
@@ -179,3 +236,10 @@ private fun TuningNoteDto.toNote(): TuningNote? {
 
 /** Semitones supported by the tuning editor: notes of octaves `0..8`. */
 private val NOTE_SEMITONE_RANGE = 0..107
+
+/**
+ * Explicit frequencies accepted by the tuning editor in hertz; the decoder
+ * drops entries outside of this range instead of trusting any positive
+ * number from the document.
+ */
+private val EDITOR_FREQUENCY_RANGE_HZ = 1f..20000f
