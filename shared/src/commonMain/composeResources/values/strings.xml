@@ -12,6 +12,12 @@
     <string name="settings_reset_title">Reset settings?</string>
     <string name="settings_reset_message">Tuner settings will return to their defaults and custom tunings will be deleted.</string>
     <string name="settings_reset_confirm">Reset</string>
+
+    <!-- About section of the settings screen -->
+    <string name="app_name">TuneKit</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="app_site">lisdev.org</string>
+
     <string name="unit_cents">c</string>
     <string name="unit_hz">Hz</string>
     <string name="current_offset">Offset</string>

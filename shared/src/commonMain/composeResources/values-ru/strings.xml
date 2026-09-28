@@ -12,6 +12,12 @@
     <string name="settings_reset_title">Сбросить настройки?</string>
     <string name="settings_reset_message">Настройки тюнера вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
     <string name="settings_reset_confirm">Сбросить</string>
+
+    <!-- About section of the settings screen -->
+    <string name="app_name">TuneKit</string>
+    <string name="settings_version">Версия %1$s</string>
+    <string name="app_site">lisdev.org</string>
+
     <string name="unit_cents">ц</string>
     <string name="unit_hz">Гц</string>
     <string name="current_offset">Смещение</string>
