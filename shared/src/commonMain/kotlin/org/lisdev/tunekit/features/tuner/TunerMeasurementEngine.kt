@@ -1,10 +1,8 @@
 package org.lisdev.tunekit.features.tuner
 
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
 import org.lisdev.tunekit.core.dsp.Yin
-import org.lisdev.tunekit.core.music.centsBetween
 
 /**
  * Outcome of analyzing one full window of the captured audio.
@@ -23,7 +21,7 @@ data class PitchFrame(val frequencyHz: Float?)
  * derived from [smoothingTauSeconds], so the ~0.3 s response to a pitch
  * change stays the same regardless of the frame rate; single octave
  * outliers are frozen and a sustained jump re-seeds the smoother (see
- * [smooth]).
+ * [FrequencySmoother]).
  *
  * The engine is pure Kotlin (no Android, no coroutines): the caller pushes
  * chunks with [process] and consumes the returned [PitchFrame]s, which
@@ -57,14 +55,15 @@ class TunerMeasurementEngine(
     /** Number of valid samples at the tail of [window]. */
     private var fill = 0
 
-    /** Smoothed estimate of the last non-silent frames; see [smooth]. */
-    private var smoothedFrequency: Float? = null
-
-    /** Consecutive frames rejected by the octave guard. */
-    private var outlierStreak = 0
-
     /** Per-frame EMA factor derived from the frame duration and the tau. */
     private val smoothingAlpha = 1f - exp(-(hop.toFloat() / sampleRate) / smoothingTauSeconds)
+
+    /** Smoother of the raw YIN estimates with the octave guard. */
+    private val smoother = FrequencySmoother(
+        alpha = smoothingAlpha,
+        octaveGuardCents = OCTAVE_GUARD_CENTS,
+        guardStreak = OCTAVE_GUARD_STREAK,
+    )
 
     /**
      * Pushes PCM samples into the pipeline.
@@ -104,41 +103,7 @@ class TunerMeasurementEngine(
         } else {
             extractor.findPitch(window, sampleRate)
         }
-        if (frequency == null) {
-            smoothedFrequency = null
-            outlierStreak = 0
-            return PitchFrame(null)
-        }
-        return PitchFrame(smooth(frequency))
-    }
-
-    /**
-     * Smooths a raw YIN estimate with the time-based exponential moving
-     * average. A typical YIN octave error shows up as a sudden jump of
-     * about `1200` cents in both directions: a single outlier farther than
-     * [OCTAVE_GUARD_CENTS] from the smoothed pitch is frozen out, and a
-     * sustained jump (e.g. the player moved to another string) re-seeds
-     * the smoother after [OCTAVE_GUARD_STREAK] consecutive outliers.
-     *
-     * @param measured Frequency estimated for the current frame in hertz.
-     * @return Smoothed frequency in hertz.
-     */
-    private fun smooth(measured: Float): Float {
-        val previous = smoothedFrequency
-        val smoothed = when {
-            previous == null -> measured
-            abs(centsBetween(measured, previous)) > OCTAVE_GUARD_CENTS -> {
-                outlierStreak += 1
-                if (outlierStreak >= OCTAVE_GUARD_STREAK) measured else previous
-            }
-
-            else -> {
-                outlierStreak = 0
-                smoothingAlpha * measured + (1f - smoothingAlpha) * previous
-            }
-        }
-        smoothedFrequency = smoothed
-        return smoothed
+        return PitchFrame(smoother.smooth(frequency))
     }
 
     /** Root mean square of the samples, the silence/level gate. */

@@ -6,6 +6,11 @@
 - Используй форматирование Intelij Idea по стандартным правилам (стиль задан `.editorconfig` в корне; проверка — ktlint со стилем `intellij_idea`).
 - Пиши документацию внутри кода на методы и классы.
 
+## Ветвление
+
+- Каждая фича или фикс — отдельная ветка от `master` (именование: `feature/<name>` или `fix/<name>`, например `fix/issues-4-6-7-11`).
+- Ветка создаётся строго от актуального `master`; перед началом — `git switch master && git pull`.
+
 ## Архитектура
 
 - Kotlin Multiplatform + Compose Multiplatform. Общая логика и UI — в `shared/src/commonMain`; Android-специфика (запись/воспроизведение звука) — в `shared/src/androidMain` через `expect/actual`.
