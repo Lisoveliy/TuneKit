@@ -40,6 +40,8 @@ import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.app_name
+import tunekit.shared.generated.resources.app_site
 import tunekit.shared.generated.resources.settings_language
 import tunekit.shared.generated.resources.settings_language_english
 import tunekit.shared.generated.resources.settings_language_russian
@@ -48,6 +50,7 @@ import tunekit.shared.generated.resources.settings_reset
 import tunekit.shared.generated.resources.settings_reset_confirm
 import tunekit.shared.generated.resources.settings_reset_message
 import tunekit.shared.generated.resources.settings_reset_title
+import tunekit.shared.generated.resources.settings_version
 import tunekit.shared.generated.resources.tuner_cancel
 
 /**
@@ -56,6 +59,7 @@ import tunekit.shared.generated.resources.tuner_cancel
 private val PreviewSettingsUiState = SettingsUiState(
     loaded = true,
     language = AppLanguage.System,
+    version = "1.0",
 )
 
 /**
@@ -95,9 +99,10 @@ internal fun rememberSettingsViewModelOrNull(): SettingsViewModel? {
 }
 
 /**
- * Screen of the application settings: the language selector and the reset
- * action. The language is applied and persisted by [SettingsViewModel];
- * the reset is delegated to the tuner ViewModel, which owns the tuner store.
+ * Screen of the application settings: the language selector, the reset
+ * action and the About section. The language is applied and persisted by
+ * [SettingsViewModel]; the reset is delegated to the tuner ViewModel,
+ * which owns the tuner store.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -130,7 +135,8 @@ fun SettingsScreen(
 
 /**
  * Content of the settings screen rendered from its state: the language
- * selector comes first, the reset action follows below.
+ * selector comes first, the reset action follows below, and the About
+ * section with the application name, version and website closes the list.
  *
  * @param state Current settings state.
  * @param onLanguageSelected Callback invoked when a language is tapped.
@@ -158,6 +164,10 @@ internal fun SettingsContent(
         Spacer(Modifier.height(24.dp))
 
         ResetButton(onClick = onResetRequest)
+
+        Spacer(Modifier.height(32.dp))
+
+        AboutSection(version = state.version)
     }
 }
 
@@ -262,6 +272,47 @@ private fun ResetButton(
             text = resetLabel,
             color = White,
             style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}
+
+/**
+ * About section at the bottom of the settings screen: the application
+ * name, the build version and the project website, centered as one block.
+ *
+ * @param version Version name reported by the platform build; the version
+ * line is hidden when the value is empty.
+ * @param modifier Modifier for the section root.
+ */
+@Composable
+private fun AboutSection(
+    version: String,
+    modifier: Modifier = Modifier,
+) {
+    val appName = stringResource(Res.string.app_name)
+    val site = stringResource(Res.string.app_site)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = appName,
+            color = White,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (version.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(Res.string.settings_version, version),
+                color = Gray,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = site,
+            color = Gray,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
