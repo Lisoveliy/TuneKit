@@ -2,6 +2,16 @@
 <resources>
     <string name="nav_tuner">Tuner</string>
     <string name="settings">Settings</string>
+
+    <!-- Application settings screen -->
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_russian">Русский</string>
+    <string name="settings_reset">Reset to defaults</string>
+    <string name="settings_reset_title">Reset settings?</string>
+    <string name="settings_reset_message">Tuner settings will return to their defaults and custom tunings will be deleted.</string>
+    <string name="settings_reset_confirm">Reset</string>
     <string name="unit_cents">c</string>
     <string name="unit_hz">Hz</string>
     <string name="current_offset">Offset</string>

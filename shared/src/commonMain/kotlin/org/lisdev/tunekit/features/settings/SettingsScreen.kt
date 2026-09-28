@@ -1,0 +1,316 @@
+package org.lisdev.tunekit.features.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.settings.AppLanguage
+import org.lisdev.tunekit.features.tuner.rememberTunerViewModelOrNull
+import org.lisdev.tunekit.ui.theme.DarkGray
+import org.lisdev.tunekit.ui.theme.Gray
+import org.lisdev.tunekit.ui.theme.TuneKitTheme
+import org.lisdev.tunekit.ui.theme.White
+import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.settings_language
+import tunekit.shared.generated.resources.settings_language_english
+import tunekit.shared.generated.resources.settings_language_russian
+import tunekit.shared.generated.resources.settings_language_system
+import tunekit.shared.generated.resources.settings_reset
+import tunekit.shared.generated.resources.settings_reset_confirm
+import tunekit.shared.generated.resources.settings_reset_message
+import tunekit.shared.generated.resources.settings_reset_title
+import tunekit.shared.generated.resources.tuner_cancel
+
+/**
+ * Sample settings state rendered inside Compose previews.
+ */
+private val PreviewSettingsUiState = SettingsUiState(
+    loaded = true,
+    language = AppLanguage.System,
+)
+
+/**
+ * Returns the settings state for the current composition.
+ *
+ * In a regular app environment this instantiates [SettingsViewModel] and
+ * reads its `StateFlow`; the very same ViewModel instance is shared with
+ * [org.lisdev.tunekit.App], which applies the language before the first
+ * localized frame is drawn. Inside a Compose preview (`LocalInspectionMode`
+ * is true) it returns [PreviewSettingsUiState] without touching the
+ * ViewModel, because layoutlib cannot initialize `Dispatchers.Main`.
+ *
+ * @return Current settings UI state.
+ */
+@Composable
+internal fun rememberSettingsUiState(): SettingsUiState {
+    if (LocalInspectionMode.current) {
+        return PreviewSettingsUiState
+    }
+    val viewModel: SettingsViewModel = viewModel()
+    return viewModel.uiState.collectAsState().value
+}
+
+/**
+ * Returns the settings ViewModel for the current composition, or `null`
+ * inside a Compose preview where no ViewModel can be created. Actions
+ * invoked through the returned instance become no-ops in previews.
+ *
+ * @return ViewModel of the settings screen or `null` in previews.
+ */
+@Composable
+internal fun rememberSettingsViewModelOrNull(): SettingsViewModel? {
+    if (LocalInspectionMode.current) {
+        return null
+    }
+    return viewModel()
+}
+
+/**
+ * Screen of the application settings: the language selector and the reset
+ * action. The language is applied and persisted by [SettingsViewModel];
+ * the reset is delegated to the tuner ViewModel, which owns the tuner store.
+ *
+ * @param modifier Modifier for the screen root.
+ */
+@Composable
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+) {
+    val state = rememberSettingsUiState()
+    val viewModel = rememberSettingsViewModelOrNull()
+    val tunerViewModel = rememberTunerViewModelOrNull()
+    var resetDialogVisible by rememberSaveable { mutableStateOf(false) }
+
+    SettingsContent(
+        state = state,
+        onLanguageSelected = { language -> viewModel?.setLanguage(language) },
+        onResetRequest = { resetDialogVisible = true },
+        modifier = modifier,
+    )
+
+    if (resetDialogVisible) {
+        ResetConfirmationDialog(
+            onConfirm = {
+                resetDialogVisible = false
+                tunerViewModel?.resetToDefaults()
+            },
+            onDismiss = { resetDialogVisible = false },
+        )
+    }
+}
+
+/**
+ * Content of the settings screen rendered from its state: the language
+ * selector comes first, the reset action follows below.
+ *
+ * @param state Current settings state.
+ * @param onLanguageSelected Callback invoked when a language is tapped.
+ * @param onResetRequest Callback invoked when the reset button is tapped.
+ * @param modifier Modifier for the content root.
+ */
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    onLanguageSelected: (AppLanguage) -> Unit,
+    onResetRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        LanguageSelector(
+            language = state.language,
+            onLanguageSelected = onLanguageSelected,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        ResetButton(onClick = onResetRequest)
+    }
+}
+
+/**
+ * Language section: a caption followed by a three-option selector with an
+ * underline on the active option, matching the bottom navigation style.
+ *
+ * @param language Currently selected language.
+ * @param onLanguageSelected Callback invoked when an option is tapped.
+ */
+@Composable
+private fun LanguageSelector(
+    language: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit,
+) {
+    val sectionLabel = stringResource(Res.string.settings_language)
+    Text(
+        text = sectionLabel,
+        color = White,
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth()) {
+        LanguageOption(
+            label = stringResource(Res.string.settings_language_system),
+            selected = language == AppLanguage.System,
+            modifier = Modifier.weight(1f),
+            onClick = { onLanguageSelected(AppLanguage.System) },
+        )
+        LanguageOption(
+            label = stringResource(Res.string.settings_language_english),
+            selected = language == AppLanguage.English,
+            modifier = Modifier.weight(1f),
+            onClick = { onLanguageSelected(AppLanguage.English) },
+        )
+        LanguageOption(
+            label = stringResource(Res.string.settings_language_russian),
+            selected = language == AppLanguage.Russian,
+            modifier = Modifier.weight(1f),
+            onClick = { onLanguageSelected(AppLanguage.Russian) },
+        )
+    }
+}
+
+/**
+ * A single option of the language selector.
+ *
+ * @param label Display label of the option.
+ * @param selected Whether the option is active.
+ * @param modifier Modifier for the option root.
+ * @param onClick Callback invoked on tap.
+ */
+@Composable
+private fun LanguageOption(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) White else Gray,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .width(36.dp)
+                .height(2.dp)
+                .background(if (selected) White else Color.Transparent),
+        )
+    }
+}
+
+/**
+ * Full-width reset action button styled after the squared step buttons of
+ * the tuner settings.
+ *
+ * @param onClick Callback invoked on tap.
+ */
+@Composable
+private fun ResetButton(
+    onClick: () -> Unit,
+) {
+    val resetLabel = stringResource(Res.string.settings_reset)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(DarkGray)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = resetLabel,
+            color = White,
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}
+
+/**
+ * Confirmation pop-up of the reset action: explains what is going to be
+ * cleared and lets the user back out.
+ *
+ * @param onConfirm Invoked when the user confirms the reset.
+ * @param onDismiss Invoked when the pop-up is dismissed.
+ */
+@Composable
+private fun ResetConfirmationDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title = stringResource(Res.string.settings_reset_title)
+    val message = stringResource(Res.string.settings_reset_message)
+    val confirmLabel = stringResource(Res.string.settings_reset_confirm)
+    val cancelLabel = stringResource(Res.string.tuner_cancel)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(cancelLabel)
+            }
+        },
+    )
+}
+
+/**
+ * Preview of the settings screen content.
+ */
+@Preview
+@Composable
+private fun SettingsContentPreview() {
+    TuneKitTheme {
+        SettingsContent(
+            state = PreviewSettingsUiState,
+            onLanguageSelected = {},
+            onResetRequest = {},
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}

@@ -1,5 +1,6 @@
 package org.lisdev.tunekit
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,39 +13,82 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import org.lisdev.tunekit.features.settings.SettingsScreen
+import org.lisdev.tunekit.features.settings.rememberSettingsUiState
 import org.lisdev.tunekit.features.tuner.TunerScreen
+import org.lisdev.tunekit.ui.locale.AppEnvironment
 import org.lisdev.tunekit.ui.navigation.Destination
 import org.lisdev.tunekit.ui.navigation.TuneKitBottomBar
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 
 /**
- * Root composable of the application: theming, bottom navigation and the
- * currently selected destination screen.
+ * Root composable of the application: the application language, theming,
+ * bottom navigation and the currently selected destination screen.
+ *
+ * The settings state is read here (not on the settings screen) so that the
+ * stored language is applied to the very first localized frame: until the
+ * store read finishes, no content is drawn at all, which keeps the black
+ * background as the only visible surface instead of flashing a wrong
+ * language.
  */
 @Composable
 @Preview
 fun App() {
-    TuneKitTheme {
-        var currentDestinationId by rememberSaveable { mutableStateOf(Destination.Tuner.id) }
-        val currentDestination = Destination.fromId(currentDestinationId)
+    val settingsState = rememberSettingsUiState()
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                TuneKitBottomBar(
-                    currentDestination = currentDestination,
-                    onDestinationSelected = { currentDestinationId = it.id },
+    // Kept outside the language restart below, so switching the language
+    // never loses the tab the user is on.
+    var currentDestinationId by rememberSaveable { mutableStateOf(Destination.Tuner.id) }
+
+    AppEnvironment(languageTag = settingsState.language.tag) {
+        TuneKitTheme {
+            if (settingsState.loaded) {
+                AppContent(
+                    currentDestinationId = currentDestinationId,
+                    onDestinationSelected = { currentDestinationId = it },
                 )
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                when (currentDestination) {
-                    Destination.Tuner -> TunerScreen()
-                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Scaffold of the application: the bottom navigation bar and the screen of
+ * the selected destination.
+ *
+ * @param currentDestinationId Stable id of the selected destination.
+ * @param onDestinationSelected Callback invoked when a tab is tapped.
+ */
+@Composable
+private fun AppContent(
+    currentDestinationId: String,
+    onDestinationSelected: (String) -> Unit,
+) {
+    val currentDestination = Destination.fromId(currentDestinationId)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            TuneKitBottomBar(
+                currentDestination = currentDestination,
+                onDestinationSelected = { onDestinationSelected(it.id) },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when (currentDestination) {
+                Destination.Tuner -> TunerScreen()
+                Destination.Settings -> SettingsScreen()
             }
         }
     }

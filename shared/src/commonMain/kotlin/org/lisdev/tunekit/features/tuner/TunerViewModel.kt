@@ -382,6 +382,25 @@ class TunerViewModel : ViewModel() {
         requestPersist()
     }
 
+    /**
+     * Restores the factory state of the tool: default settings, preset
+     * tunings only (custom tunings are deleted) and closed overlays. The
+     * microphone permission status is not a setting and is kept as is. The
+     * snapshot is persisted like any other mutation, buffered while the
+     * initial store load is still in flight.
+     */
+    fun resetToDefaults() {
+        applyStateMutation {
+            it.copy(
+                settings = TunerSettings(),
+                tunings = Tuning.presets(),
+                tuningPickerVisible = false,
+                editor = TuningEditorState(),
+            )
+        }
+        requestPersist()
+    }
+
     /** Applies a transformation to the settings kept in the state. */
     private fun updateSettings(transform: (TunerSettings) -> TunerSettings) {
         applyStateMutation { it.copy(settings = transform(it.settings)) }
