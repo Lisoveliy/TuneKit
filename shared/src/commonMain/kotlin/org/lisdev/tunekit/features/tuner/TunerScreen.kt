@@ -258,7 +258,7 @@ fun TunerScreen(
             )
 
             TargetValuesBlock(
-                state = measurement,
+                target = measurement.target,
                 noteFirst = noteFirst,
                 onSwap = { noteFirst = !noteFirst },
                 modifier = Modifier
@@ -268,7 +268,7 @@ fun TunerScreen(
 
             TunerSettingsPanel(
                 state = state,
-                measurement = measurement,
+                target = measurement.target,
                 viewModel = viewModel,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -524,16 +524,18 @@ private fun ScaleSection(
  * the scale above, and glows green together with the marker while the
  * pitch is inside the hit threshold. Tapping the block swaps the order of
  * the two values. When the target has no note (an explicit frequency from
- * the tuning), only the frequency is shown.
+ * the tuning), only the frequency is shown. The block consumes the
+ * slow-changing [TunerTargetState] slice, so the per-frame cents and
+ * frequency updates of the scale never re-execute it.
  *
- * @param state Current measurement state.
+ * @param target Current target slice of the measurement state.
  * @param noteFirst Whether the note is displayed before the frequency.
  * @param onSwap Callback invoked on tap.
  * @param modifier Modifier for the block root.
  */
 @Composable
 private fun TargetValuesBlock(
-    state: TunerMeasurementState,
+    target: TunerTargetState,
     noteFirst: Boolean,
     onSwap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -541,8 +543,8 @@ private fun TargetValuesBlock(
     val swapLabel = stringResource(Res.string.swap_values)
     val targetLabel = stringResource(Res.string.target_note)
     val unitHz = stringResource(Res.string.unit_hz)
-    val frequencyText = formatHertz(state.targetFrequency) + " " + unitHz
-    val noteText = state.targetNote
+    val frequencyText = formatHertz(target.targetFrequency) + " " + unitHz
+    val noteText = target.targetNote
     val hasNote = noteText != null
     val primaryText = if (hasNote && noteFirst) noteText else frequencyText
     val secondaryText = when {
@@ -550,7 +552,7 @@ private fun TargetValuesBlock(
         noteFirst -> frequencyText
         else -> noteText
     }
-    val inTune = state.status == TunerStatus.InTune
+    val inTune = target.status == TunerStatus.InTune
     val primaryColor = if (inTune) AccentGreen else White
     val secondaryColor = if (inTune) AccentGreen.copy(alpha = 0.8f) else Gray
 
@@ -756,7 +758,7 @@ private fun TunerSettingsPanelPreview() {
     TuneKitTheme {
         TunerSettingsPanel(
             state = PreviewTunerUiState,
-            measurement = PreviewTunerMeasurementState,
+            target = PreviewTunerMeasurementState.target,
             viewModel = null,
             modifier = Modifier.fillMaxSize(),
         )
