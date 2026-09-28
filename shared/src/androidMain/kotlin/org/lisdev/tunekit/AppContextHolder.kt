@@ -4,7 +4,8 @@ import android.content.Context
 
 /**
  * Holds the application context for shared-code implementations that need
- * it without Compose-injected dependencies (currently the tuner DataStore).
+ * it without Compose-injected dependencies (currently the tuner and the
+ * application-settings DataStores).
  *
  * Initialized once from [org.lisdev.tunekit.MainActivity] before the first
  * composable is shown; reading [context] before the initialization throws
