@@ -18,8 +18,10 @@ class DestinationTest {
     @Test
     fun destinationsAreInitializedInAppOrder() {
         assertEquals("tuner", Destination.Tuner.id)
-        assertEquals(listOf(Destination.Tuner), Destination.all)
+        assertEquals("settings", Destination.Settings.id)
+        assertEquals(listOf(Destination.Tuner, Destination.Settings), Destination.all)
         assertEquals(Destination.Tuner, Destination.fromId("tuner"))
+        assertEquals(Destination.Settings, Destination.fromId("settings"))
         assertEquals(Destination.Tuner, Destination.fromId("unknown"))
     }
 }

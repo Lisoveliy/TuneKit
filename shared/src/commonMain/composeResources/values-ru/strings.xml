@@ -2,6 +2,16 @@
 <resources>
     <string name="nav_tuner">Тюнер</string>
     <string name="settings">Настройки</string>
+
+    <!-- Application settings screen -->
+    <string name="settings_language">Язык</string>
+    <string name="settings_language_system">Системный</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_russian">Русский</string>
+    <string name="settings_reset">Сбросить настройки</string>
+    <string name="settings_reset_title">Сбросить настройки?</string>
+    <string name="settings_reset_message">Настройки тюнера вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
+    <string name="settings_reset_confirm">Сбросить</string>
     <string name="unit_cents">ц</string>
     <string name="unit_hz">Гц</string>
     <string name="current_offset">Смещение</string>
