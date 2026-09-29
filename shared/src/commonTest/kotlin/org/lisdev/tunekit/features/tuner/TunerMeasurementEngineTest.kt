@@ -103,6 +103,68 @@ class TunerMeasurementEngineTest {
     }
 
     @Test
+    fun faintDecayedTailKeepsTrackingBelowTheGate() {
+        val engine = engine()
+        val cutoff = CHUNK_SIZE * 3
+        val source = SineSource(440f) { sample -> if (sample < cutoff) SINE_AMPLITUDE else TAIL_AMPLITUDE }
+        val frames = mutableListOf<PitchFrame>()
+        repeat(8) { frames += engine.process(source.chunk()) }
+
+        // Six frames: the last two sit entirely in the faint tail, far below
+        // the silence gate, yet the hold keeps them tracked instead of
+        // tearing the smoothing apart.
+        val tail = frames.takeLast(3)
+        for (frame in tail) {
+            val frequency = assertNotNull(frame.frequencyHz, "Faint tail frame must stay tracked")
+            assertEquals(440f, frequency, 440f * TAIL_MAX_RELATIVE_ERROR)
+        }
+    }
+
+    @Test
+    fun faintTailEventuallyExpiresIntoSilence() {
+        val engine = engine()
+        val cutoff = CHUNK_SIZE * 3
+        val source = SineSource(440f) { sample -> if (sample < cutoff) SINE_AMPLITUDE else TAIL_AMPLITUDE }
+        val frames = mutableListOf<PitchFrame>()
+        repeat(8) { frames += engine.process(source.chunk()) }
+        val tail = mutableListOf<PitchFrame>()
+        repeat(HOLD_BUDGET_CHECK) { tail += engine.process(source.chunk()) }
+
+        // After the hold budget the faint frames must drop to silence even
+        // though the sine is still analytically present: the hold is a
+        // grace period, not a permanent amplifier of the gate floor.
+        assertTrue(tail.drop(HEAD_HELD_FRAMES).any { it.frequencyHz == null })
+    }
+
+    @Test
+    fun quietToneTracksOnAFreshEngine() {
+        val engine = engine()
+        val source = SineSource(440f) { QUIET_AMPLITUDE }
+        repeat(3) { engine.process(source.chunk()) }
+        val frame = engine.process(source.chunk()).single().frequencyHz
+
+        // The tone sits between the fixed gate and the stretched gate of a
+        // learned noise floor: on a fresh engine (floor unlearned) it must
+        // be tracked, not gated.
+        val frequency = assertNotNull(frame)
+        assertEquals(440f, frequency, 440f * TAIL_MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun learnedNoiseFloorGatesTheSameQuietToneOut() {
+        val engine = engine()
+        val noise = NoiseSource(AMBIENT_NOISE_AMPLITUDE)
+        repeat(NOISE_LEARN_CHUNKS) { engine.process(noise.chunk()) }
+        val source = SineSource(440f) { QUIET_AMPLITUDE }
+        repeat(3) { engine.process(source.chunk()) }
+        val frame = engine.process(source.chunk()).single().frequencyHz
+
+        // The same quiet tone measured in a scene with a learned noise floor
+        // must be gated: the floor stretched the gate above the tone level.
+        assertNull(frame)
+    }
+
+    @Test
     fun oversizedChunkSlidesWindowByHop() {
         val engine = engine()
         val bigChunk = sine(440f, CHUNK_SIZE * 4)
@@ -119,18 +181,32 @@ class TunerMeasurementEngineTest {
     )
 
     /**
-     * Continuous pure sine fed to the engine chunk by chunk. The phase is
-     * carried across the chunks, so the stream is a single uninterrupted
-     * sine instead of concatenated phase-restarting pieces.
+     * Continuous sine fed to the engine chunk by chunk. The phase is carried
+     * across the chunks, so the stream is a single uninterrupted sine instead
+     * of concatenated phase-restarting pieces; the amplitude may follow an
+     * absolute-sample envelope (a decayed tail below the gate, for example).
      */
-    private class SineSource(private val frequencyHz: Float) {
+    private class SineSource(
+        private val frequencyHz: Float,
+        private val amplitude: (Int) -> Float = { SINE_AMPLITUDE },
+    ) {
 
         /** Absolute index of the next emitted sample. */
         private var nextSample = 0
 
         fun chunk(): FloatArray = FloatArray(CHUNK_SIZE) { index ->
-            SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * (nextSample + index) / SAMPLE_RATE).toFloat()
+            val sample = nextSample + index
+            amplitude(sample) * sin(2.0 * PI * frequencyHz * sample / SAMPLE_RATE).toFloat()
         }.also { nextSample += CHUNK_SIZE }
+    }
+
+    /** Seeded uniform noise fed to the engine, an ambient noise floor. */
+    private class NoiseSource(private val amplitude: Float) {
+
+        /** Deterministic realization shared by all frames. */
+        private val random = kotlin.random.Random(AMBIENT_SEED)
+
+        fun chunk(): FloatArray = FloatArray(CHUNK_SIZE) { (random.nextFloat() * 2f - 1f) * amplitude }
     }
 
     /** A pure sine of the given length in samples. */
@@ -153,6 +229,30 @@ class TunerMeasurementEngineTest {
 
         /** Amplitude of the test sines, far above the silence gate. */
         const val SINE_AMPLITUDE = 0.5f
+
+        /** Amplitude of the faint tail below the gate, ~0.0014 RMS. */
+        const val TAIL_AMPLITUDE = 0.002f
+
+        /** Quiet tone above the fixed gate, below the stretched one. */
+        const val QUIET_AMPLITUDE = 0.0085f
+
+        /** Amplitude of the uniform ambient noise, ~0.004 RMS. */
+        const val AMBIENT_NOISE_AMPLITUDE = 0.00693f
+
+        /** Chunks of ambient noise fed before testing the stretched gate. */
+        const val NOISE_LEARN_CHUNKS = 60
+
+        /** Seed of the ambient noise realization. */
+        const val AMBIENT_SEED = 7
+
+        /** Chunks processed while waiting for the hold budget to expire. */
+        const val HOLD_BUDGET_CHECK = 16
+
+        /** Leading held frames skipped before expecting a null frame. */
+        const val HEAD_HELD_FRAMES = 5
+
+        /** Maximum accepted relative error of a faint tracked pitch. */
+        const val TAIL_MAX_RELATIVE_ERROR = 0.002f
 
         /** Maximum accepted relative error of a tracked pitch. */
         const val MAX_RELATIVE_ERROR = 0.001f

@@ -1,5 +1,8 @@
 package org.lisdev.tunekit.core.dsp
 
+import kotlin.math.ceil
+import kotlin.math.max
+
 /**
  * Platform-independent implementation of the YIN fundamental frequency
  * estimator described by A. de Cheveigné and H. Kawahara in
@@ -8,19 +11,27 @@ package org.lisdev.tunekit.core.dsp
  * The estimator runs the classic four steps of the paper: the difference
  * function, the cumulative mean normalized difference, the absolute
  * threshold picking of the first dip and a parabolic interpolation of the
- * minimum for sub-sample period resolution. The algorithm is pure Kotlin
- * without dependencies on Compose or Android, so it is unit-testable on
- * the JVM and reusable by other targets.
+ * minimum for sub-sample period resolution. When no dip passes the absolute
+ * threshold (typical for faint bass signals whose normalized dips stay
+ * shallow), the estimator falls back to the best local minimum on the lag
+ * grid, gated by [fallbackThreshold] — the strategy suggested by the paper
+ * for exactly this case. The algorithm is pure Kotlin without dependencies
+ * on Compose or Android, so it is unit-testable on the JVM and reusable by
+ * other targets.
  *
  * @param windowSize Number of samples taken from the input for a single
  * analysis; the constant default covers the 21 Hz detection floor at a
  * 44.1 kHz sample rate.
  * @param threshold Absolute threshold of the normalized difference below
  * which a dip is accepted as the period estimate.
+ * @param fallbackThreshold Upper bound of the normalized difference at the
+ * best local minimum; a value above this bound rejects the fallback, since
+ * such a shallow dip more likely belongs to noise than to a tone.
  */
 class Yin(
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
     private val threshold: Float = DEFAULT_THRESHOLD,
+    private val fallbackThreshold: Float = DEFAULT_FALLBACK_THRESHOLD,
 ) {
 
     /**
@@ -42,13 +53,22 @@ class Yin(
         if (window.size < MIN_ANALYSIS_SIZE) return null
 
         val tauMax = window.size / 2
+        val tauMin = max(MIN_SEARCH_LAG, ceil(sampleRate / MAX_FREQUENCY_HZ).toInt())
+        if (tauMin >= tauMax) return null
+
         val difference = differenceFunction(window, tauMax)
         val normalized = cumulativeMeanNormalizedDifference(difference)
-        val tau = absoluteThreshold(normalized)
+        val dip = absoluteThreshold(normalized, tauMin, tauMax)
+        val tau = if (dip >= 0) {
+            dip
+        } else {
+            globalMinimumFallback(normalized, tauMin, tauMax)
+        }
         if (tau < 0) return null
 
         val interpolatedTau = parabolicInterpolation(normalized, tau)
         if (interpolatedTau <= 0f) return null
+        if (hasSubharmonicDip(normalized, interpolatedTau)) return null
 
         val frequency = sampleRate / interpolatedTau
         return frequency.takeIf { it in MIN_FREQUENCY_HZ..MAX_FREQUENCY_HZ }
@@ -94,20 +114,69 @@ class Yin(
     }
 
     /**
-     * Finds the smallest lag at which the normalized difference drops below
-     * [threshold], then follows the dip down to its local minimum, which is
-     * returned as the period candidate. Returns `-1` when no dip is found.
+     * Finds the smallest lag in the `tauMin..tauMax` range at which the
+     * normalized difference drops below [threshold], then follows the dip
+     * down to its local minimum, which is returned as the period candidate.
+     * The dip descent is bounded by [tauMax], so the method never returns a
+     * lag outside the studied range. Returns `-1` when no dip is found.
      */
-    private fun absoluteThreshold(normalized: FloatArray): Int {
-        for (tau in MIN_SEARCH_LAG until normalized.size) {
+    private fun absoluteThreshold(normalized: FloatArray, tauMin: Int, tauMax: Int): Int {
+        for (tau in tauMin until tauMax) {
             if (normalized[tau] >= threshold) continue
             var dip = tau
-            while (dip + 1 < normalized.size && normalized[dip + 1] < normalized[dip]) {
+            while (dip + 1 < tauMax && normalized[dip + 1] < normalized[dip]) {
                 dip++
             }
             return dip
         }
         return -1
+    }
+
+    /**
+     * Fallback of the paper for frames whose dips never reach the absolute
+     * threshold: takes the best strictly local minimum of the normalized
+     * difference on the `tauMin..tauMax` grid. A weak or harmonically rich
+     * bass tone often produces exactly such a shallow global minimum, so
+     * the fallback rescues it instead of rejecting the frame. The accepted
+     * minimum must stay below [fallbackThreshold], otherwise the frame is
+     * treated as noise and the method returns `-1`.
+     */
+    private fun globalMinimumFallback(normalized: FloatArray, tauMin: Int, tauMax: Int): Int {
+        var bestTau = -1
+        var bestValue = Float.MAX_VALUE
+        for (tau in tauMin..tauMax) {
+            if (normalized[tau] >= bestValue) continue
+            if (tau > tauMin && tau < tauMax) {
+                val isStrictLocalMinimum = normalized[tau] < normalized[tau - 1] &&
+                    normalized[tau] < normalized[tau + 1]
+                if (!isStrictLocalMinimum) continue
+            }
+            bestTau = tau
+            bestValue = normalized[tau]
+        }
+        return if (bestTau >= 0 && bestValue < fallbackThreshold) bestTau else -1
+    }
+
+    /**
+     * Rejects a period candidate whose sub-multiple lag dips below the
+     * absolute threshold: a signal that repeats every `tau/m` samples has
+     * its true period at that shorter lag and its fundamental frequency
+     * above the detection ceiling, so returning `m` times lower estimate
+     * would display it at the wrong octave. Musical tones never have a
+     * genuine dip at half the period (the anti-phase halves cancel out to
+     * a large difference), while aliased high tones do.
+     *
+     * @return Whether a threshold-passing dip exists at an integer
+     * fraction of [tau] down to [MIN_SEARCH_LAG].
+     */
+    private fun hasSubharmonicDip(normalized: FloatArray, tau: Float): Boolean {
+        var divisor = 2
+        while (tau / divisor >= MIN_SEARCH_LAG) {
+            val lag = (tau / divisor).toInt()
+            if (normalized[lag] < threshold) return true
+            divisor++
+        }
+        return false
     }
 
     /**
@@ -138,6 +207,12 @@ class Yin(
 
         /** Default absolute threshold of the normalized difference. */
         const val DEFAULT_THRESHOLD = 0.15f
+
+        /**
+         * Default ceiling of the fallback search: the best local minimum is
+         * accepted only below this level, keeping noise frames rejected.
+         */
+        const val DEFAULT_FALLBACK_THRESHOLD = 0.5f
 
         /** Lower bound of the detection range in hertz. */
         const val MIN_FREQUENCY_HZ = 21f

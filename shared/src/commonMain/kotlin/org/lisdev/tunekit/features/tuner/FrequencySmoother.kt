@@ -33,6 +33,9 @@ internal class FrequencySmoother(
     /** Consecutive frames rejected by the octave guard. */
     private var outlierStreak = 0
 
+    /** Whether the smoother currently holds a valid pitch estimate. */
+    val hasPitch: Boolean get() = smoothed != null
+
     /**
      * Smoothes the given frame and returns the smoothed estimate; a `null`
      * frame (silence or unvoiced) resets the state, so a new tone always

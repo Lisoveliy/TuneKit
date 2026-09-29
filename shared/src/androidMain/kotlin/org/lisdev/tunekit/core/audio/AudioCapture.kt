@@ -1,6 +1,8 @@
 package org.lisdev.tunekit.core.audio
 
+import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.CancellationException
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.AppContextHolder
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.jvm.Volatile
@@ -175,6 +178,13 @@ actual class AudioCapture {
     /**
      * Creates an initialized [AudioRecord]; `null` when it is impossible.
      *
+     * Prefers the `UNPROCESSED` source when the device supports it: the
+     * default [MediaRecorder.AudioSource.MIC] stream may run vendor DSP
+     * (noise suppression, speech-tuned AGC and low-frequency roll-off)
+     * that both weakens bass fundamentals and drains faint notes, which
+     * the tuner's analysis does far better without. Devices without the
+     * raw source fall back to the regular `MIC` path unchanged.
+     *
      * Throws [MicrophonePermissionDeniedException] when the runtime
      * `RECORD_AUDIO` permission is not granted: the check runs before the
      * constructor, so the caller can tell the permission denial apart from
@@ -185,6 +195,7 @@ actual class AudioCapture {
         if (!isMicrophonePermissionGranted()) {
             throw MicrophonePermissionDeniedException()
         }
+        createUnprocessedRecord()?.let { return it }
         val minBufferBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -199,6 +210,32 @@ actual class AudioCapture {
             AudioFormat.ENCODING_PCM_16BIT,
             bufferBytes,
         )
+        if (created.state == AudioRecord.STATE_INITIALIZED) return created
+        runCatching { created.release() }
+        return null
+    }
+
+    /**
+     * Tries to open an `UNPROCESSED` record; `null` when the device does
+     * not advertise the raw source or refuses the requested configuration.
+     */
+    private fun createUnprocessedRecord(): AudioRecord? {
+        val manager = AppContextHolder.context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return null
+        val supported = manager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        if (!supported) return null
+        val bufferBytes = CHUNK_FRAMES * BYTES_PER_FRAME * 4
+        val created = AudioRecord.Builder()
+            .setAudioSource(MediaRecorder.AudioSource.UNPROCESSED)
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(bufferBytes)
+            .build()
         if (created.state == AudioRecord.STATE_INITIALIZED) return created
         runCatching { created.release() }
         return null

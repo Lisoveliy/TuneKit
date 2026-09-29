@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.core.dsp
 
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
@@ -49,6 +50,65 @@ class YinTest {
     @Test
     fun detectsA5() {
         assertPitchDetected(880f)
+    }
+
+    @Test
+    fun detectsBassE1Sawtooth() {
+        val samples = sawtooth(BASS_E1_HZ, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
+        val actual = yin.findPitch(samples, SAMPLE_RATE)
+        assertNotNull(actual, "No pitch detected for the E1 sawtooth")
+        assertEquals(BASS_E1_HZ, actual, BASS_E1_HZ * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun detectsToneWithSuppressedFundamental() {
+        val amplitude = 0.5f
+        val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+            val t = index.toFloat() / SAMPLE_RATE
+            val second = 0.3f * sin(2f * PI * 2f * LOW_E2_HZ * t)
+            val third = 0.2f * sin(2f * PI * 3f * LOW_E2_HZ * t)
+            val fourth = 0.1f * sin(2f * PI * 4f * LOW_E2_HZ * t)
+            (amplitude * (second + third + fourth)).toFloat()
+        }
+        val actual = yin.findPitch(samples, SAMPLE_RATE)
+        assertNotNull(actual, "No pitch detected without the fundamental")
+        assertEquals(LOW_E2_HZ, actual, LOW_E2_HZ * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun detectsBassThroughNoise() {
+        val samples = noisySine(LOW_E2_HZ, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE, NOISE_AMPLITUDE)
+        val actual = yin.findPitch(samples, SAMPLE_RATE)
+        assertNotNull(actual, "No pitch detected for the noisy ${LOW_E2_HZ}Hz tone")
+        assertEquals(LOW_E2_HZ, actual, LOW_E2_HZ * NOISY_MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun detectsDecayingTone() {
+        val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+            val t = index.toFloat() / SAMPLE_RATE
+            (SINE_AMPLITUDE * exp(-t / DECAY_TAU_SECONDS) * sin(2.0 * PI * LOW_E2_HZ * t)).toFloat()
+        }
+        val actual = yin.findPitch(samples, SAMPLE_RATE)
+        assertNotNull(actual, "No pitch detected for the decaying tone")
+        assertEquals(LOW_E2_HZ, actual, LOW_E2_HZ * DECAYED_MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun shallowDipIsRescuedByFallback() {
+        // A non-stationary bass frame whose dips never sink below a strict
+        // absolute threshold: the estimator without the fallback rejects it,
+        // while the default one still detects the fundamental.
+        val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+            val t = index.toFloat() / SAMPLE_RATE
+            val modulation = 1f + AM_DEPTH * sin(2.0 * PI * AM_RATE_HZ * t)
+            (SINE_AMPLITUDE * modulation * sin(2.0 * PI * LOW_E2_HZ * t)).toFloat()
+        }
+        val strict = Yin(threshold = STRICT_THRESHOLD, fallbackThreshold = STRICT_THRESHOLD)
+        assertNull(strict.findPitch(samples, SAMPLE_RATE), "Strict YIN must reject the shallow dip")
+        val actual = yin.findPitch(samples, SAMPLE_RATE)
+        assertNotNull(actual, "Default YIN must rescue the frame via the fallback")
+        assertEquals(LOW_E2_HZ, actual, LOW_E2_HZ * NOISY_MAX_RELATIVE_ERROR)
     }
 
     @Test
@@ -115,6 +175,29 @@ class YinTest {
         amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
     }
 
+    /** Naively sampled sawtooth: full harmonic stack over the fundamental. */
+    private fun sawtooth(frequencyHz: Float, sampleRate: Int, length: Int): FloatArray {
+        val period = sampleRate / frequencyHz
+        return FloatArray(length) { index ->
+            (((index % period) / period) * 2f - 1f) * SINE_AMPLITUDE * SAWTOOTH_AMPLITUDE_FACTOR
+        }
+    }
+
+    /** Sine of [frequencyHz] mixed with seeded uniform noise. */
+    private fun noisySine(
+        frequencyHz: Float,
+        sampleRate: Int,
+        length: Int,
+        noiseAmplitude: Float,
+    ): FloatArray {
+        val random = Random(RANDOM_SEED)
+        return FloatArray(length) { index ->
+            val tone = SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * index / sampleRate)
+            val noise = (random.nextFloat() * 2f - 1f) * noiseAmplitude
+            (tone + noise).toFloat()
+        }
+    }
+
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */
         const val SAMPLE_RATE = 44_100
@@ -124,6 +207,30 @@ class YinTest {
 
         /** Seed that fixes the white noise realization of the noise test. */
         const val RANDOM_SEED = 42
+
+        /** E1 tested as a harmonic-rich sawtooth. */
+        const val BASS_E1_HZ = 41.203f
+
+        /** Low E2 used by the weak-signal and fallback tests. */
+        const val LOW_E2_HZ = 82.41f
+
+        /** Amplitude of the noise mixed into the bass tone. */
+        const val NOISE_AMPLITUDE = 0.08f
+
+        /** Decay time constant of the decaying-tone test in seconds. */
+        const val DECAY_TAU_SECONDS = 0.15f
+
+        /** Depth of the amplitude modulation in the fallback test. */
+        const val AM_DEPTH = 0.8f
+
+        /** Rate of the amplitude modulation in hertz. */
+        const val AM_RATE_HZ = 8f
+
+        /** Threshold so strict that the modulated frame never passes it. */
+        const val STRICT_THRESHOLD = 0.01f
+
+        /** Attenuation of the raw sawtooth against the pure sine tests. */
+        const val SAWTOOTH_AMPLITUDE_FACTOR = 0.5f
 
         /** Lower bound of the detection range in hertz. */
         const val DETECTION_FLOOR_HZ = 21f
@@ -142,5 +249,11 @@ class YinTest {
 
         /** Wider tolerance for the detection ceiling estimate. */
         const val CEILING_MAX_RELATIVE_ERROR = 0.004f
+
+        /** Tolerance for the noise-perturbed and fallback estimates. */
+        const val NOISY_MAX_RELATIVE_ERROR = 0.01f
+
+        /** Tolerance for the decaying-tone estimate. */
+        const val DECAYED_MAX_RELATIVE_ERROR = 0.006f
     }
 }
