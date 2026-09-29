@@ -34,6 +34,9 @@ class Yin(
     private val fallbackThreshold: Float = DEFAULT_FALLBACK_THRESHOLD,
 ) {
 
+    /** FFT machinery computing the difference function in `O(N log N)`. */
+    private val fft = Fft(2 * windowSize)
+
     /**
      * Estimates the fundamental frequency of the given samples.
      *
@@ -76,17 +79,31 @@ class Yin(
 
     /**
      * Computes the difference function `d(tau)` of the paper: the sum of
-     * squared frame deltas for lags up to [tauMax].
+     * squared frame deltas for lags up to [tauMax], written as the two
+     * sliding window energies minus twice the FFT-based autocorrelation —
+     * `d(tau) = E(0..W-tau) + E(tau..W) - 2 * r(tau)` — which evaluates in
+     * `O(W log W)` instead of the naive `O(W^2)` summation.
      */
     private fun differenceFunction(samples: FloatArray, tauMax: Int): FloatArray {
+        val size = samples.size
+        var energy = 0.0
+        val prefixEnergy = DoubleArray(size + 1)
+        for (index in 0 until size) {
+            val sample = samples[index].toDouble()
+            energy += sample * sample
+            prefixEnergy[index + 1] = energy
+        }
+        val correlation = DoubleArray(tauMax + 1)
+        fft.correlation(samples, size, tauMax, correlation)
         val difference = FloatArray(tauMax + 1)
-        for (tau in 0..tauMax) {
-            var sum = 0f
-            for (index in 0 until samples.size - tau) {
-                val delta = samples[index] - samples[index + tau]
-                sum += delta * delta
-            }
-            difference[tau] = sum
+        // The FFT leaves a rounding residue on mathematically zero lags
+        // (constant frames); anything below this relative floor is exact
+        // zero, so the cumulative mean stays cleanly null for them.
+        val roundingFloor = energy * ENERGY_FLOOR_FRACTION
+        for (tau in 1..tauMax) {
+            val windowEnergy = prefixEnergy[size - tau] + (energy - prefixEnergy[tau])
+            val delta = windowEnergy - 2.0 * correlation[tau]
+            difference[tau] = if (delta > roundingFloor) delta.toFloat() else 0f
         }
         return difference
     }
@@ -94,8 +111,10 @@ class Yin(
     /**
      * Normalizes the difference function by its cumulative mean so that the
      * values become scale-invariant: `cmnd(tau) = d(tau) * tau / sum(d(1..tau))`
-     * with `cmnd(0) = 1`. The first element is always `1` on a zero sum to
-     * keep constant signals (no periodicity) out of the dip search.
+     * with `cmnd(0) = 1`. Constant signals (no periodicity) carry only the
+     * FFT rounding residue, so the first element — and any frame whose
+     * running sum sits below that residue — stays at `1`, keeping non-zero
+     * constant signals out of the dip search.
      */
     private fun cumulativeMeanNormalizedDifference(difference: FloatArray): FloatArray {
         val normalized = FloatArray(difference.size)
@@ -104,7 +123,7 @@ class Yin(
         var runningSum = 0f
         for (tau in 1 until difference.size) {
             runningSum += difference[tau]
-            normalized[tau] = if (runningSum == 0f) {
+            normalized[tau] = if (runningSum < ROUNDING_FLOOR) {
                 1f
             } else {
                 difference[tau] * tau / runningSum
@@ -199,11 +218,16 @@ class Yin(
     companion object {
         /**
          * Default analysis window in samples. At the 44.1 kHz capture rate
-         * it spans more than two full periods of a 21 Hz signal (100 ms of
-         * audio), so the detection floor is covered with margin for the
-         * lag search.
+         * it spans 250 ms of audio — more than ten full periods of a 41 Hz
+         * bass E1 — so the picking transient of a low string averages out
+         * over the window instead of swinging the estimate sharp, and the
+         * long integration also tightens the sub-sample resolution on the
+         * bottom strings. The FFT-based difference function keeps this
+         * window far cheaper than the old naive one was at a quarter of
+         * the size, and the lag search still covers the 21 Hz detection
+         * floor with margin.
          */
-        const val DEFAULT_WINDOW_SIZE = 4410
+        const val DEFAULT_WINDOW_SIZE = 11025
 
         /** Default absolute threshold of the normalized difference. */
         const val DEFAULT_THRESHOLD = 0.15f
@@ -230,5 +254,20 @@ class Yin(
 
         /** Smallest input accepted for the analysis. */
         private const val MIN_ANALYSIS_SIZE = 4
+
+        /**
+         * Running-sum floor that separates a truly inactive signal (exactly
+         * zero in the naive math, FFT rounding residue in practice) from a
+         * periodic one; below it the frame is treated as constant.
+         */
+        private const val ROUNDING_FLOOR = 1e-10f
+
+        /**
+         * Fraction of the frame energy below which a lag is considered
+         * exactly zero: FFT rounding leaves residues many orders below any
+         * genuine periodic mismatch, so the clamp only kills the noise of
+         * constant frames.
+         */
+        private const val ENERGY_FLOOR_FRACTION = 1e-9
     }
 }
