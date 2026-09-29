@@ -17,4 +17,11 @@ expect class AudioSignal() {
      * still playing, and failures (e.g. no audio hardware) are silent.
      */
     fun playHitBeep()
+
+    /**
+     * Cancels the pending beep playback and releases the platform output
+     * resources. Must be called when the owning scope is cleared; safe to
+     * call multiple times and from any thread.
+     */
+    fun cancel()
 }

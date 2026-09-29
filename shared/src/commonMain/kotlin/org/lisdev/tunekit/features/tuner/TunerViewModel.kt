@@ -18,6 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.audio.AudioCapture
 import org.lisdev.tunekit.core.audio.AudioSignal
+import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.music.PitchTarget
@@ -180,10 +181,12 @@ data class TunerTargetState(
  * [TunerMeasurementEngine], which runs the sliding YIN window, the silence
  * gate and the frequency smoothing on [Dispatchers.Default]; each produced
  * pitch frame is resolved to the target per the active mode (chromatically
- * or against the selected tuning). The pipeline starts only when the
- * microphone permission is granted and keeps polling it otherwise, so a
- * permission granted any moment after the app start brings the real
- * capture up without a process restart.
+ * or against the selected tuning). The pipeline starts only while the app
+ * is visible (reported by the platform entry point through
+ * [setCaptureActive]) and the microphone permission is granted, and keeps
+ * polling the missing condition otherwise, so a permission granted any
+ * moment after the app start brings the real capture up without a process
+ * restart.
  */
 class TunerViewModel : ViewModel() {
 
@@ -202,6 +205,17 @@ class TunerViewModel : ViewModel() {
     /** Capture instance of the currently running attempt; `null` otherwise. */
     @Volatile
     private var capture: AudioCapture? = null
+
+    /**
+     * Whether the capture pipeline is allowed to run: `false` while the app
+     * is not visible (see [setCaptureActive]). Starts deactivated so the
+     * microphone is never opened before the activity lifecycle reports the
+     * first `STARTED` event. Kept volatile so the supervisor loop and the
+     * running collection observe the change without additional
+     * synchronization.
+     */
+    @Volatile
+    private var captureActive = false
 
     /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null
@@ -545,14 +559,22 @@ class TunerViewModel : ViewModel() {
 
     /**
      * Starts the measurement: a long-running attempt loop on
-     * [Dispatchers.Default]. While the microphone permission is not granted
-     * the loop polls it on [PERMISSION_POLL_MS]; once granted it runs the
-     * real capture pipeline and restarts it after a short pause when the
-     * stream ends or a device error occurs.
+     * [Dispatchers.Default]. While the app is not visible (see
+     * [setCaptureActive]) or the microphone permission is not granted the
+     * loop idles, polling the respective condition; once both hold it runs
+     * the real capture pipeline and restarts it after a short pause when
+     * the stream ends or a device error occurs.
      */
     private fun startMeasurement() {
         captureJob = viewModelScope.launch(Dispatchers.Default) {
             while (true) {
+                if (!captureActive) {
+                    // The app is in the background: no capture, polling a
+                    // short interval so the return to the foreground
+                    // resumes the microphone promptly.
+                    delay(PAUSED_POLL_MS)
+                    continue
+                }
                 if (!isMicrophonePermissionGranted()) {
                     delay(PERMISSION_POLL_MS)
                     continue
@@ -561,6 +583,12 @@ class TunerViewModel : ViewModel() {
                     runCaptureLoop()
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: MicrophonePermissionDeniedException) {
+                    // The permission was revoked while capturing: surface
+                    // the denial to the UI and fall back to the permission
+                    // polling branch instead of a hot retry against a
+                    // denied permission.
+                    _uiState.update { it.copy(microphonePermission = MicrophonePermissionStatus.Denied) }
                 } catch (_: Exception) {
                     // Startup or streaming failed (e.g. the microphone was
                     // taken by another app): retry after a short pause.
@@ -569,6 +597,23 @@ class TunerViewModel : ViewModel() {
                     delay(CAPTURE_RESTART_MS)
                 }
             }
+        }
+    }
+
+    /**
+     * Pauses or resumes the capture pipeline per the visibility of the app,
+     * reported by the platform entry point from the activity lifecycle.
+     * Deactivating stops the running capture promptly, releasing the
+     * microphone while the app is hidden; activating lets the idle
+     * supervisor loop resume the capture within [PAUSED_POLL_MS].
+     *
+     * @param active Whether the app is visible and the capture may run.
+     */
+    fun setCaptureActive(active: Boolean) {
+        if (captureActive == active) return
+        captureActive = active
+        if (!active) {
+            capture?.stop()
         }
     }
 
@@ -611,7 +656,23 @@ class TunerViewModel : ViewModel() {
         val instance = AudioCapture()
         capture = instance
         try {
+            if (!captureActive) {
+                // The app left the foreground before the collection began:
+                // don't open the microphone at all and let the supervisor
+                // loop idle until the app is visible again.
+                instance.stop()
+                return
+            }
             instance.start().collect { chunk ->
+                if (!captureActive) {
+                    // The app went to the background mid-stream: stop the
+                    // capture (ending the flow) and drop the remaining
+                    // chunks; the supervisor loop idles until the app is
+                    // visible again.
+                    instance.stop()
+                    instance.recycle(chunk)
+                    return@collect
+                }
                 val frames = engine.process(chunk)
                 instance.recycle(chunk)
                 for (frame in frames) {
@@ -696,6 +757,7 @@ class TunerViewModel : ViewModel() {
     override fun onCleared() {
         captureJob?.cancel()
         capture?.stop()
+        signal.cancel()
         persistJob?.cancel()
         if (storeReady) {
             val state = _uiState.value
@@ -728,6 +790,9 @@ class TunerViewModel : ViewModel() {
     private companion object {
         /** Poll interval of the microphone permission while it is denied. */
         const val PERMISSION_POLL_MS = 2_000L
+
+        /** Poll interval while the app is hidden (capture inactive). */
+        const val PAUSED_POLL_MS = 200L
 
         /** Pause before restarting the capture after a device error. */
         const val CAPTURE_RESTART_MS = 1_000L

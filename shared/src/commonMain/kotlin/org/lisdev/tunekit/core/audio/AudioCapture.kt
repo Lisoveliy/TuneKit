@@ -25,10 +25,18 @@ expect class AudioCapture() {
      * Starts the capture and returns the stream of audio chunks.
      *
      * Collecting the flow blocks the caller while the device produces
-     * chunks, so it must be collected off the main thread. When the capture
-     * cannot be started (missing permission, no microphone, unsupported
-     * format), the flow fails with an exception that the caller can catch
-     * to fall back to alternative measurements.
+     * chunks, so it must be collected off the main thread. Only one
+     * collection of the returned flow may be active at a time; a second
+     * concurrent collection fails.
+     *
+     * When the capture cannot be started, the flow fails with an exception
+     * that the caller can catch to fall back to alternative measurements:
+     *
+     * - [MicrophonePermissionDeniedException] — the runtime microphone
+     *   permission is not granted;
+     * - [IllegalStateException] — a device-level failure (no microphone,
+     *   unsupported format) or a usage violation ([stop] was called before
+     *   the collection, a concurrent collection).
      *
      * @return Cold flow of mono PCM chunks normalized to `-1f..1f`.
      */
@@ -47,6 +55,18 @@ expect class AudioCapture() {
     /**
      * Stops the capture, interrupting the blocking read and releasing the
      * device resources. Safe to call multiple times and from any thread.
+     * After [stop] the instance refuses to start: the next collection of
+     * [start] fails with [IllegalStateException].
      */
     fun stop()
 }
+
+/**
+ * Thrown by [AudioCapture.start] when the capture cannot be started because
+ * the runtime microphone permission is not granted. Lets the caller tell
+ * the permission problem apart from a missing or busy microphone, which
+ * fails with a plain [IllegalStateException] instead.
+ */
+class MicrophonePermissionDeniedException(
+    message: String = "The microphone permission is not granted",
+) : IllegalStateException(message)

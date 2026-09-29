@@ -4,7 +4,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.util.ArrayDeque
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -30,12 +30,35 @@ import kotlin.jvm.Volatile
  * keeping steady-state recording allocation-free; a chunk received from the
  * flow must be copied before it is recycled.
  *
+ * The lifetime of the capture is guarded by a three-state machine
+ * ([CaptureState]): the flow collection enters `RUNNING` from `IDLE` via
+ * `compareAndSet`, so a second simultaneous collection fails fast instead
+ * of overwriting the `record` slot and leaking a stream; [stop] moves the
+ * state to the terminal `STOPPING`, which the read loop observes and which
+ * pre-empts a collection that has not started yet (the stop signal can no
+ * longer be erased by the cold flow body).
+ *
  * The stream is stopped and released once the collection ends, is cancelled
- * or [stop] is called.
+ * or [stop] is called. Starting without the runtime microphone permission
+ * fails with [MicrophonePermissionDeniedException] before any device
+ * allocation; a device-level failure (no microphone, unsupported format)
+ * fails with [IllegalStateException].
  */
 actual class AudioCapture {
 
-    private val stopRequested = AtomicBoolean(false)
+    /** Lifetime state of the single capture session owned by this instance. */
+    private enum class CaptureState {
+        /** No session: a collection may enter [RUNNING]. */
+        IDLE,
+
+        /** A collection is running and owns the [record] slot. */
+        RUNNING,
+
+        /** [stop] was called; terminal, no new session starts. */
+        STOPPING,
+    }
+
+    private val state = AtomicReference(CaptureState.IDLE)
 
     @Volatile
     private var record: AudioRecord? = null
@@ -52,28 +75,40 @@ actual class AudioCapture {
             onUndeliveredElement = { chunk -> returnChunk(chunk) },
         )
         return flow {
-            stopRequested.set(false)
-            val created = createRecord()
-            if (created == null) {
-                throw IllegalStateException("AudioRecord initialization failed")
+            if (!state.compareAndSet(CaptureState.IDLE, CaptureState.RUNNING)) {
+                throw IllegalStateException(
+                    "AudioCapture can only be collected once at a time",
+                )
             }
-            record = created
             try {
-                created.startRecording()
-                coroutineScope {
-                    val reader = launch(Dispatchers.IO) { readLoop(created, chunkChannel) }
-                    try {
-                        for (chunk in chunkChannel) {
-                            emit(chunk)
-                        }
-                    } finally {
-                        reader.cancel()
-                    }
+                val created = createRecord()
+                if (created == null) {
+                    throw IllegalStateException("AudioRecord initialization failed")
                 }
-            } catch (e: CancellationException) {
-                throw e
+                record = created
+                try {
+                    created.startRecording()
+                    coroutineScope {
+                        val reader = launch(Dispatchers.IO) { readLoop(created, chunkChannel) }
+                        try {
+                            for (chunk in chunkChannel) {
+                                emit(chunk)
+                            }
+                        } finally {
+                            reader.cancel()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } finally {
+                    releaseRecord(created)
+                }
             } finally {
-                releaseRecord(created)
+                // RUNNING -> IDLE only: a session ended by stop() stays in
+                // the terminal STOPPING per the contract, while a session
+                // ended by the stream itself or by the consumer remains
+                // reusable.
+                state.compareAndSet(CaptureState.RUNNING, CaptureState.IDLE)
             }
         }
     }
@@ -81,7 +116,11 @@ actual class AudioCapture {
     actual fun recycle(chunk: FloatArray) = returnChunk(chunk)
 
     actual fun stop() {
-        stopRequested.set(true)
+        // STOPPING is terminal for the session: set before starting a new
+        // collection as well, so a stop() racing with the cold flow launch
+        // wins and the collection fails fast instead of capturing anyway.
+        if (state.compareAndSet(CaptureState.IDLE, CaptureState.STOPPING)) return
+        state.compareAndSet(CaptureState.RUNNING, CaptureState.STOPPING)
         // Interrupting the blocking read unblocks the reader coroutine, which
         // exits its loop, closes the channel and ends the flow.
         record?.let { active -> runCatching { active.stop() } }
@@ -92,11 +131,12 @@ actual class AudioCapture {
      * of [CHUNK_FRAMES] frames, converts them to `-1f..1f` floats and offers
      * them to the channel without suspending; a full channel drops the
      * oldest pending chunk, keeping the pipeline latency-bounded. Ends on a
-     * device error, on [stop] or when the coroutine is cancelled.
+     * device error, when the state leaves [CaptureState.RUNNING] ([stop])
+     * or when the coroutine is cancelled.
      */
     private suspend fun readLoop(created: AudioRecord, channel: Channel<FloatArray>) {
         val shortBuffer = ShortArray(CHUNK_FRAMES)
-        while (currentCoroutineContext().isActive && !stopRequested.get()) {
+        while (currentCoroutineContext().isActive && state.get() == CaptureState.RUNNING) {
             val read = created.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
             if (read > 0) {
                 val chunk = obtainChunk()
@@ -132,8 +172,19 @@ actual class AudioCapture {
         synchronized(freeBuffers) { freeBuffers.addLast(chunk) }
     }
 
-    /** Creates an initialized [AudioRecord]; `null` when it is impossible. */
+    /**
+     * Creates an initialized [AudioRecord]; `null` when it is impossible.
+     *
+     * Throws [MicrophonePermissionDeniedException] when the runtime
+     * `RECORD_AUDIO` permission is not granted: the check runs before the
+     * constructor, so the caller can tell the permission denial apart from
+     * a missing microphone ([AudioRecord] hardware problems) and the
+     * platform `SecurityException` never escapes out of the device calls.
+     */
     private fun createRecord(): AudioRecord? {
+        if (!isMicrophonePermissionGranted()) {
+            throw MicrophonePermissionDeniedException()
+        }
         val minBufferBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
