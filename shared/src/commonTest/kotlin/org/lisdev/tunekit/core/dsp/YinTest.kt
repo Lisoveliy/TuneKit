@@ -1,8 +1,6 @@
 package org.lisdev.tunekit.core.dsp
 
-import org.lisdev.tunekit.core.music.centsBetween
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
@@ -10,7 +8,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Tests for the YIN fundamental frequency estimator on synthetic signals
@@ -95,25 +92,6 @@ class YinTest {
         val actual = yin.findPitch(samples, SAMPLE_RATE)
         assertNotNull(actual, "No pitch detected for the decaying tone")
         assertEquals(LOW_E2_HZ, actual, LOW_E2_HZ * DECAYED_MAX_RELATIVE_ERROR)
-    }
-
-    @Test
-    fun attackGlideDampsTowardsTheSettledPitch() {
-        // A plucked low string rings sharp for the first tens of
-        // milliseconds and settles: the estimate integrates the whole
-        // window, so the integrated glide must stay within a few cents of
-        // the settled pitch and run clearly below the bias of the old
-        // short 100 ms window.
-        val longSamples = attackGlide(BASS_E1_HZ, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
-        val longEstimate = assertNotNull(yin.findPitch(longSamples, SAMPLE_RATE))
-        val longCents = abs(centsBetween(longEstimate, BASS_E1_HZ))
-        assertTrue(longCents <= GLIDE_MAX_CENTS, "Attack glide drifted ${longCents}c from the settled pitch")
-
-        val shortYin = Yin(windowSize = LEGACY_WINDOW_SIZE)
-        val shortSamples = attackGlide(BASS_E1_HZ, SAMPLE_RATE, LEGACY_WINDOW_SIZE)
-        val shortEstimate = assertNotNull(shortYin.findPitch(shortSamples, SAMPLE_RATE))
-        val shortCents = abs(centsBetween(shortEstimate, BASS_E1_HZ))
-        assertTrue(longCents < shortCents, "The longer window must damp the glide better")
     }
 
     @Test
@@ -220,25 +198,6 @@ class YinTest {
         }
     }
 
-    /**
-     * Harmonic stack whose instantaneous frequency glides down from
-     * `+30c` to the settled [frequencyHz] with the [ATTACK_GLIDE_TAU] time
-     * constant — a stylized attack of a plucked low string.
-     */
-    private fun attackGlide(frequencyHz: Float, sampleRate: Int, length: Int): FloatArray {
-        var phase = 0.0
-        return FloatArray(length) { index ->
-            val t = index.toFloat() / sampleRate
-            val instant = 2.0 * PI * frequencyHz * (1.0 + ATTACK_GLIDE * exp(-t / ATTACK_GLIDE_TAU_SECONDS))
-            phase += instant / sampleRate
-            var sum = 0.0
-            for (harmonic in 1..5) {
-                sum += (1.0 / harmonic) * sin(harmonic * phase)
-            }
-            (ATTACK_GLIDE_AMPLITUDE * sum).toFloat()
-        }
-    }
-
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */
         const val SAMPLE_RATE = 44_100
@@ -296,20 +255,5 @@ class YinTest {
 
         /** Tolerance for the decaying-tone estimate. */
         const val DECAYED_MAX_RELATIVE_ERROR = 0.006f
-
-        /** Initial pitch glide of the attack model, `+30c`. */
-        const val ATTACK_GLIDE = 0.0174f
-
-        /** Settling time constant of the attack glide in seconds. */
-        const val ATTACK_GLIDE_TAU_SECONDS = 0.03f
-
-        /** Amplitude of the attack-glide test signal. */
-        const val ATTACK_GLIDE_AMPLITUDE = 0.2f
-
-        /** Accepted bias of the settled-window estimate in cents. */
-        const val GLIDE_MAX_CENTS = 5f
-
-        /** Legacy 100 ms window kept as the gliding reference point. */
-        const val LEGACY_WINDOW_SIZE = 4410
     }
 }

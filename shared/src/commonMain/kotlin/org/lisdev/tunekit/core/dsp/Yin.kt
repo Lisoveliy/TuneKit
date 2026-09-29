@@ -218,16 +218,15 @@ class Yin(
     companion object {
         /**
          * Default analysis window in samples. At the 44.1 kHz capture rate
-         * it spans 250 ms of audio — more than ten full periods of a 41 Hz
-         * bass E1 — so the picking transient of a low string averages out
-         * over the window instead of swinging the estimate sharp, and the
-         * long integration also tightens the sub-sample resolution on the
-         * bottom strings. The FFT-based difference function keeps this
-         * window far cheaper than the old naive one was at a quarter of
-         * the size, and the lag search still covers the 21 Hz detection
-         * floor with margin.
+         * it spans 100 ms of audio — two full periods of the 21 Hz
+         * detection floor, leaving margin for the lag search. The window
+         * is deliberately kept short: it bounds both the CPU load of the
+         * continuous 43-frames-per-second analysis and the thermal budget
+         * of the device. The FFT-based difference function makes this
+         * window about six times cheaper than the naive summation that
+         * used to run here, leaving a comfortable headroom.
          */
-        const val DEFAULT_WINDOW_SIZE = 11025
+        const val DEFAULT_WINDOW_SIZE = 4410
 
         /** Default absolute threshold of the normalized difference. */
         const val DEFAULT_THRESHOLD = 0.15f
