@@ -111,10 +111,9 @@ class YinTest {
         sampleRate: Int,
         length: Int,
         amplitude: Float = SINE_AMPLITUDE,
-    ): FloatArray =
-        FloatArray(length) { index ->
-            amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
-        }
+    ): FloatArray = FloatArray(length) { index ->
+        amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
+    }
 
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */

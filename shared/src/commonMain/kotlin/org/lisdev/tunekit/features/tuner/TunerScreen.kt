@@ -305,7 +305,7 @@ fun TunerScreen(
         ) {
             MicrophonePermissionDialog(
                 permanentlyDenied =
-                    permissionStatus == MicrophonePermissionStatus.PermanentlyDenied,
+                permissionStatus == MicrophonePermissionStatus.PermanentlyDenied,
                 onRequest = { MicrophonePermissionBridge.onRequestPermission?.invoke() },
                 onOpenSettings = {
                     permissionDialogDismissed = true

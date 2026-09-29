@@ -116,9 +116,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Whether the runtime `RECORD_AUDIO` permission is granted. */
-    private fun isMicrophonePermissionGranted(): Boolean =
-        checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun isMicrophonePermissionGranted(): Boolean = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
 
     /**
      * Ranks a permission decision into the user-facing status: a plain

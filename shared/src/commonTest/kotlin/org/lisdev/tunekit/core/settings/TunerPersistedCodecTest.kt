@@ -1,14 +1,14 @@
 package org.lisdev.tunekit.core.settings
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Tests of the persisted tuner state codec: domain models must survive an

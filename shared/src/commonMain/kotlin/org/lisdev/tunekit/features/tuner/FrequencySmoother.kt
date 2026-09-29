@@ -1,7 +1,7 @@
 package org.lisdev.tunekit.features.tuner
 
-import kotlin.math.abs
 import org.lisdev.tunekit.core.music.centsBetween
+import kotlin.math.abs
 
 /**
  * Exponential moving average over the raw pitch estimates with an octave

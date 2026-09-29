@@ -554,8 +554,7 @@ class TunerViewModel : ViewModel() {
     }
 
     /** Generates a unique identifier for a newly created custom tuning. */
-    private fun newCustomTuningId(): String =
-        "custom-${Random.nextLong().toString(16)}"
+    private fun newCustomTuningId(): String = "custom-${Random.nextLong().toString(16)}"
 
     /**
      * Starts the measurement: a long-running attempt loop on

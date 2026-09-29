@@ -550,8 +550,7 @@ internal fun StepButton(
  * @return Localized display name.
  */
 @Composable
-internal fun tuningDisplayName(tuning: Tuning): String =
-    tuning.preset?.let { stringResource(tuningPresetNameRes(it)) } ?: tuning.customName
+internal fun tuningDisplayName(tuning: Tuning): String = tuning.preset?.let { stringResource(tuningPresetNameRes(it)) } ?: tuning.customName
 
 /**
  * String resource of the display name of a tuning preset.

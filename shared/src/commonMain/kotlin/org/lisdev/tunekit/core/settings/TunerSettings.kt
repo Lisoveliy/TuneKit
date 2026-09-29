@@ -40,52 +40,53 @@ data class TunerSettings(
      *
      * @param centsOffset Signed deviation in cents.
      */
-    fun isInTune(centsOffset: Float): Boolean =
-        centsOffset >= thresholdMinCents && centsOffset <= thresholdMaxCents
+    fun isInTune(centsOffset: Float): Boolean = centsOffset >= thresholdMinCents && centsOffset <= thresholdMaxCents
 
     /**
      * Increases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].
      */
-    fun increaseA4(): TunerSettings =
-        copy(a4Reference = (a4Reference + A4_STEP).coerceAtMost(A4_MAX))
+    fun increaseA4(): TunerSettings = copy(a4Reference = (a4Reference + A4_STEP).coerceAtMost(A4_MAX))
 
     /**
      * Decreases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].
      */
-    fun decreaseA4(): TunerSettings =
-        copy(a4Reference = (a4Reference - A4_STEP).coerceAtLeast(A4_MIN))
+    fun decreaseA4(): TunerSettings = copy(a4Reference = (a4Reference - A4_STEP).coerceAtLeast(A4_MIN))
 
     /**
      * Increases the lower threshold bound by [THRESHOLD_STEP]; the bound
      * cannot exceed the upper bound or [THRESHOLD_LIMIT].
      */
-    fun increaseMinThreshold(): TunerSettings =
-        copy(thresholdMinCents = (thresholdMinCents + THRESHOLD_STEP)
-            .coerceAtMost(minOf(THRESHOLD_LIMIT, thresholdMaxCents)))
+    fun increaseMinThreshold(): TunerSettings = copy(
+        thresholdMinCents = (thresholdMinCents + THRESHOLD_STEP)
+            .coerceAtMost(minOf(THRESHOLD_LIMIT, thresholdMaxCents)),
+    )
 
     /**
      * Decreases the lower threshold bound by [THRESHOLD_STEP]; the bound
      * cannot go below `-`[THRESHOLD_LIMIT].
      */
-    fun decreaseMinThreshold(): TunerSettings =
-        copy(thresholdMinCents = (thresholdMinCents - THRESHOLD_STEP)
-            .coerceAtLeast(-THRESHOLD_LIMIT))
+    fun decreaseMinThreshold(): TunerSettings = copy(
+        thresholdMinCents = (thresholdMinCents - THRESHOLD_STEP)
+            .coerceAtLeast(-THRESHOLD_LIMIT),
+    )
 
     /**
      * Increases the upper threshold bound by [THRESHOLD_STEP]; the bound
      * cannot exceed [THRESHOLD_LIMIT].
      */
-    fun increaseMaxThreshold(): TunerSettings =
-        copy(thresholdMaxCents = (thresholdMaxCents + THRESHOLD_STEP)
-            .coerceAtMost(THRESHOLD_LIMIT))
+    fun increaseMaxThreshold(): TunerSettings = copy(
+        thresholdMaxCents = (thresholdMaxCents + THRESHOLD_STEP)
+            .coerceAtMost(THRESHOLD_LIMIT),
+    )
 
     /**
      * Decreases the upper threshold bound by [THRESHOLD_STEP]; the bound
      * cannot go below the lower bound or `-`[THRESHOLD_LIMIT].
      */
-    fun decreaseMaxThreshold(): TunerSettings =
-        copy(thresholdMaxCents = (thresholdMaxCents - THRESHOLD_STEP)
-            .coerceAtLeast(maxOf(-THRESHOLD_LIMIT, thresholdMinCents)))
+    fun decreaseMaxThreshold(): TunerSettings = copy(
+        thresholdMaxCents = (thresholdMaxCents - THRESHOLD_STEP)
+            .coerceAtLeast(maxOf(-THRESHOLD_LIMIT, thresholdMinCents)),
+    )
 
     companion object {
         /** Lowest supported A4 reference pitch in hertz. */

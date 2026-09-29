@@ -1,10 +1,10 @@
 package org.lisdev.tunekit.core.music
 
+import org.lisdev.tunekit.core.dsp.Yin
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import org.lisdev.tunekit.core.dsp.Yin
 
 /** Absolute semitone offset of the reference note `A4` counted from `C0`. */
 const val A4_SEMITONE = 57
@@ -55,8 +55,7 @@ fun noteFromSemitone(semitone: Int): Note {
  * @param referenceHz Reference frequency in hertz.
  * @return Signed deviation in cents.
  */
-fun centsBetween(measuredHz: Float, referenceHz: Float): Float =
-    1200f * log2(measuredHz / referenceHz)
+fun centsBetween(measuredHz: Float, referenceHz: Float): Float = 1200f * log2(measuredHz / referenceHz)
 
 /**
  * Result of matching a measured frequency against a musical target.

@@ -17,7 +17,8 @@ enum class AppLanguage(val tag: String?) {
     English(tag = "en"),
 
     /** Russian interface. */
-    Russian(tag = "ru");
+    Russian(tag = "ru"),
+    ;
 
     companion object {
 
@@ -31,8 +32,7 @@ enum class AppLanguage(val tag: String?) {
          * system locale.
          * @return Matching language or [System].
          */
-        fun fromTag(tag: String?): AppLanguage =
-            entries.firstOrNull { it.tag == tag } ?: System
+        fun fromTag(tag: String?): AppLanguage = entries.firstOrNull { it.tag == tag } ?: System
     }
 }
 

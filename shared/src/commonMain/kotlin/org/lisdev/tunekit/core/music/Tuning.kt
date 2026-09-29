@@ -40,8 +40,7 @@ enum class TuningPreset(val id: String) {
          * @param id Identifier stored in settings.
          * @return Matching preset or `null` when the identifier is unknown.
          */
-        fun fromId(id: String): TuningPreset? =
-            entries.firstOrNull { it.id == id }
+        fun fromId(id: String): TuningPreset? = entries.firstOrNull { it.id == id }
 
         /**
          * Notes of the preset in display order, low to high.
@@ -50,33 +49,48 @@ enum class TuningPreset(val id: String) {
          * @return Immutable list of tuning notes.
          */
         fun notesOf(preset: TuningPreset): List<TuningNote> {
-            fun note(symbol: NoteName, octave: Int) =
-                TuningNote.ByNote(Note(symbol, octave))
+            fun note(symbol: NoteName, octave: Int) = TuningNote.ByNote(Note(symbol, octave))
 
             return when (preset) {
                 GUITAR_STANDARD -> listOf(
-                    note(NoteName.E, 2), note(NoteName.A, 2), note(NoteName.D, 3),
-                    note(NoteName.G, 3), note(NoteName.B, 3), note(NoteName.E, 4),
+                    note(NoteName.E, 2),
+                    note(NoteName.A, 2),
+                    note(NoteName.D, 3),
+                    note(NoteName.G, 3),
+                    note(NoteName.B, 3),
+                    note(NoteName.E, 4),
                 )
 
                 DROP_D -> listOf(
-                    note(NoteName.D, 2), note(NoteName.A, 2), note(NoteName.D, 3),
-                    note(NoteName.G, 3), note(NoteName.B, 3), note(NoteName.E, 4),
+                    note(NoteName.D, 2),
+                    note(NoteName.A, 2),
+                    note(NoteName.D, 3),
+                    note(NoteName.G, 3),
+                    note(NoteName.B, 3),
+                    note(NoteName.E, 4),
                 )
 
                 OPEN_G -> listOf(
-                    note(NoteName.D, 2), note(NoteName.G, 2), note(NoteName.D, 3),
-                    note(NoteName.G, 3), note(NoteName.B, 3), note(NoteName.D, 4),
+                    note(NoteName.D, 2),
+                    note(NoteName.G, 2),
+                    note(NoteName.D, 3),
+                    note(NoteName.G, 3),
+                    note(NoteName.B, 3),
+                    note(NoteName.D, 4),
                 )
 
                 BASS_STANDARD -> listOf(
-                    note(NoteName.E, 1), note(NoteName.A, 1),
-                    note(NoteName.D, 2), note(NoteName.G, 2),
+                    note(NoteName.E, 1),
+                    note(NoteName.A, 1),
+                    note(NoteName.D, 2),
+                    note(NoteName.G, 2),
                 )
 
                 UKULELE -> listOf(
-                    note(NoteName.G, 4), note(NoteName.C, 4),
-                    note(NoteName.E, 4), note(NoteName.A, 4),
+                    note(NoteName.G, 4),
+                    note(NoteName.C, 4),
+                    note(NoteName.E, 4),
+                    note(NoteName.A, 4),
                 )
             }
         }
@@ -113,8 +127,7 @@ data class Tuning(
          * @param preset Preset to wrap.
          * @return Tuning with the preset notes and identifier.
          */
-        fun ofPreset(preset: TuningPreset): Tuning =
-            Tuning(id = preset.id, preset = preset, notes = TuningPreset.notesOf(preset))
+        fun ofPreset(preset: TuningPreset): Tuning = Tuning(id = preset.id, preset = preset, notes = TuningPreset.notesOf(preset))
 
         /**
          * All built-in tuning presets.

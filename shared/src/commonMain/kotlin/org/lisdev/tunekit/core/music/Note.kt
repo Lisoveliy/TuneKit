@@ -34,8 +34,7 @@ enum class NoteName(val semitoneOffset: Int, val symbol: String) {
          * @return Pitch class name; throws [NoSuchElementException] when the
          * offset is out of range.
          */
-        fun fromOffset(offset: Int): NoteName =
-            entries.first { it.semitoneOffset == offset }
+        fun fromOffset(offset: Int): NoteName = entries.first { it.semitoneOffset == offset }
     }
 }
 

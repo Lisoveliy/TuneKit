@@ -134,10 +134,9 @@ class TunerMeasurementEngineTest {
     }
 
     /** A pure sine of the given length in samples. */
-    private fun sine(frequencyHz: Float, length: Int): FloatArray =
-        FloatArray(length) { index ->
-            SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * index / SAMPLE_RATE).toFloat()
-        }
+    private fun sine(frequencyHz: Float, length: Int): FloatArray = FloatArray(length) { index ->
+        SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * index / SAMPLE_RATE).toFloat()
+    }
 
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */

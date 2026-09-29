@@ -1,8 +1,8 @@
 package org.lisdev.tunekit.features.tuner
 
+import org.lisdev.tunekit.core.dsp.Yin
 import kotlin.math.exp
 import kotlin.math.sqrt
-import org.lisdev.tunekit.core.dsp.Yin
 
 /**
  * Outcome of analyzing one full window of the captured audio.
