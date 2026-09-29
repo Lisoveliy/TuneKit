@@ -13,6 +13,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.features.tuner.TunerViewModel
@@ -22,6 +27,10 @@ import org.lisdev.tunekit.features.tuner.TunerViewModel
  * contract: every request result and every return to the foreground are
  * reported to the shared [TunerViewModel], so the capture pipeline starts
  * as soon as the permission is granted — even minutes after the app launch.
+ *
+ * The activity also reports the lifecycle visibility of the app to the
+ * ViewModel (see [observeForegroundLifecycle]), so the microphone capture
+ * pauses in the background and resumes in the foreground.
  */
 class MainActivity : ComponentActivity() {
 
@@ -39,14 +48,35 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        AppContextHolder.initialize(applicationContext)
         MicrophonePermissionBridge.onRequestPermission = {
             requestMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
         MicrophonePermissionBridge.onOpenAppSettings = { openAppSettings() }
         requestMicrophonePermissionIfNeeded()
+        observeForegroundLifecycle()
         setContent {
             App()
+        }
+    }
+
+    /**
+     * Keeps the capture pipeline alive only while the app is visible: the
+     * block launched by `repeatOnLifecycle(STARTED)` runs when the activity
+     * reaches the `STARTED` state and is cancelled the moment it drops back
+     * (e.g. the app goes to the background), reporting `false` in the
+     * `finally` so the ViewModel releases the microphone instead of letting
+     * the `AudioRecord` spin on silenced input while hidden.
+     */
+    private fun observeForegroundLifecycle() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                tunerViewModel.setCaptureActive(true)
+                try {
+                    awaitCancellation()
+                } finally {
+                    tunerViewModel.setCaptureActive(false)
+                }
+            }
         }
     }
 
