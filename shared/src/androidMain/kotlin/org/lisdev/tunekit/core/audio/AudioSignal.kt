@@ -101,11 +101,9 @@ actual class AudioSignal {
      * track leaves the playing state, bounded by [RELEASE_TIMEOUT_MS]: the
      * release is driven by the actual playback head instead of a wall-clock
      * estimate, so fast devices release promptly and slow ones get the
-     * bounded timeout instead of a naively wrong delay. The marker
-     * guarantees periodic head updates while the buffer plays.
+     * bounded timeout instead of a naively wrong delay.
      */
     private suspend fun awaitPlaybackEnd(track: AudioTrack, totalFrames: Int) {
-        runCatching { track.setNotificationMarkerPosition((totalFrames - 1).coerceAtLeast(0)) }
         var waitedMs = 0L
         while (waitedMs < RELEASE_TIMEOUT_MS) {
             if (track.playbackHeadPosition >= totalFrames ||

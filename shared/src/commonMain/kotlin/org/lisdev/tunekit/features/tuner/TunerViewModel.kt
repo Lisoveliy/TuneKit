@@ -208,12 +208,14 @@ class TunerViewModel : ViewModel() {
 
     /**
      * Whether the capture pipeline is allowed to run: `false` while the app
-     * is not visible (see [setCaptureActive]). Kept volatile so the
-     * supervisor loop and the running collection observe the change without
-     * additional synchronization.
+     * is not visible (see [setCaptureActive]). Starts deactivated so the
+     * microphone is never opened before the activity lifecycle reports the
+     * first `STARTED` event. Kept volatile so the supervisor loop and the
+     * running collection observe the change without additional
+     * synchronization.
      */
     @Volatile
-    private var captureActive = true
+    private var captureActive = false
 
     /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null

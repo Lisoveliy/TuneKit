@@ -66,6 +66,13 @@ class MainActivity : ComponentActivity() {
      * (e.g. the app goes to the background), reporting `false` in the
      * `finally` so the ViewModel releases the microphone instead of letting
      * the `AudioRecord` spin on silenced input while hidden.
+     *
+     * A configuration change (e.g. rotation) recreates the activity: the
+     * replacement activity reaches `STARTED` and reports `true` before the
+     * old one is destroyed and reports `false` from its cancelled block.
+     * The `isChangingConfigurations` guard drops that stale `false`, which
+     * would otherwise leave the capture paused while the app is in the
+     * foreground.
      */
     private fun observeForegroundLifecycle() {
         lifecycleScope.launch {
@@ -74,7 +81,9 @@ class MainActivity : ComponentActivity() {
                 try {
                     awaitCancellation()
                 } finally {
-                    tunerViewModel.setCaptureActive(false)
+                    if (!isChangingConfigurations) {
+                        tunerViewModel.setCaptureActive(false)
+                    }
                 }
             }
         }

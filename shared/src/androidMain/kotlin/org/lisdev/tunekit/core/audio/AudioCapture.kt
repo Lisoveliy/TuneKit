@@ -104,7 +104,11 @@ actual class AudioCapture {
                     releaseRecord(created)
                 }
             } finally {
-                state.set(CaptureState.IDLE)
+                // RUNNING -> IDLE only: a session ended by stop() stays in
+                // the terminal STOPPING per the contract, while a session
+                // ended by the stream itself or by the consumer remains
+                // reusable.
+                state.compareAndSet(CaptureState.RUNNING, CaptureState.IDLE)
             }
         }
     }
