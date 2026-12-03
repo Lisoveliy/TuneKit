@@ -55,7 +55,8 @@
     <string name="tuner_close">Close</string>
     <string name="tuner_add_tuning">Add tuning</string>
     <string name="tuner_edit">Edit</string>
-    <string name="tuner_tuning_guitar_standard">Guitar Standard</string>
+    <string name="tuner_tuning_guitar_standard">E Standard</string>
+    <string name="tuner_tuning_c_sharp_standard">C# Standard</string>
     <string name="tuner_tuning_drop_d">Drop D</string>
     <string name="tuner_tuning_open_g">Open G</string>
     <string name="tuner_tuning_bass_standard">Bass</string>

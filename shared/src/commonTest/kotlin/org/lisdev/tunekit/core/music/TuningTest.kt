@@ -12,6 +12,7 @@ class TuningTest {
     @Test
     fun presetsHaveExpectedSizes() {
         assertEquals(6, TuningPreset.notesOf(TuningPreset.GUITAR_STANDARD).size)
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.C_SHARP_STANDARD).size)
         assertEquals(6, TuningPreset.notesOf(TuningPreset.DROP_D).size)
         assertEquals(6, TuningPreset.notesOf(TuningPreset.OPEN_G).size)
         assertEquals(4, TuningPreset.notesOf(TuningPreset.BASS_STANDARD).size)
@@ -22,6 +23,14 @@ class TuningTest {
     fun guitarStandardUsesExpectedStrings() {
         val notes = TuningPreset.notesOf(TuningPreset.GUITAR_STANDARD)
         val expected = listOf("E2", "A2", "D3", "G3", "B3", "E4")
+        val actual = notes.map { (it as TuningNote.ByNote).note.label }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun cSharpStandardUsesExpectedStrings() {
+        val notes = TuningPreset.notesOf(TuningPreset.C_SHARP_STANDARD)
+        val expected = listOf("C#2", "F#2", "B2", "E3", "G#3", "C#4")
         val actual = notes.map { (it as TuningNote.ByNote).note.label }
         assertEquals(expected, actual)
     }
@@ -44,6 +53,7 @@ class TuningTest {
     @Test
     fun presetIdRoundTrip() {
         assertEquals(TuningPreset.GUITAR_STANDARD, TuningPreset.fromId("guitar_standard"))
+        assertEquals(TuningPreset.C_SHARP_STANDARD, TuningPreset.fromId("c_sharp_standard"))
         assertEquals(TuningPreset.UKULELE, TuningPreset.fromId("ukulele"))
         assertNull(TuningPreset.fromId("unknown"))
     }
