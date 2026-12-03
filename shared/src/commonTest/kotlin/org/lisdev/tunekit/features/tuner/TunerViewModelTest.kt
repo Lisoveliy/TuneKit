@@ -1,0 +1,140 @@
+package org.lisdev.tunekit.features.tuner
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.lisdev.tunekit.core.audio.HitSignal
+import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.settings.TunerMode
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Tests for [TunerViewModel] with a deterministic measurement source and a
+ * virtual-time dispatcher; no microphone, Android runtime or
+ * `Dispatchers.Main` is involved.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TunerViewModelTest {
+
+    @Test
+    fun appliesPitchFramesFromTheInjectedSource() = runTest {
+        val viewModel = createViewModel(
+            source = MockTunerSource(listOf(PitchFrame(440f))),
+        )
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        val measurement = viewModel.measurement.value
+        assertEquals(TunerStatus.InTune, measurement.status)
+        assertEquals(440f, measurement.currentFrequency)
+        assertEquals("A4", measurement.targetNote)
+        assertEquals(440f, measurement.targetFrequency)
+    }
+
+    @Test
+    fun automaticModeReportsTheTuningNoteIndex() = runTest {
+        val viewModel = createViewModel(
+            source = MockTunerSource(listOf(PitchFrame(110f))),
+        )
+        runCurrent()
+        viewModel.setMode(TunerMode.AutoByTuning)
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        val measurement = viewModel.measurement.value
+        assertEquals("A2", measurement.targetNote)
+        assertEquals(1, measurement.tuningNoteIndex)
+        assertEquals(TunerStatus.InTune, measurement.status)
+    }
+
+    @Test
+    fun silentFrameSwitchesToSilence() = runTest {
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source)
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        source.send(PitchFrame(440f))
+        runCurrent()
+        assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
+
+        source.send(PitchFrame(null))
+        runCurrent()
+        assertEquals(TunerStatus.Silence, viewModel.measurement.value.status)
+    }
+
+    @Test
+    fun beepPlaysOnceWhenEnteringInTune() = runTest {
+        val signal = RecordingSignal()
+        val viewModel = createViewModel(
+            source = MockTunerSource(listOf(PitchFrame(440f), PitchFrame(440f))),
+            signal = signal,
+        )
+        runCurrent()
+        viewModel.setSoundOnHit(true)
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        assertEquals(1, signal.beeps)
+    }
+
+    private fun TestScope.createViewModel(
+        source: TunerMeasurementSource,
+        signal: HitSignal = RecordingSignal(),
+    ): TunerViewModel {
+        val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
+        return TunerViewModel(
+            repository = repository,
+            sourceFactory = { source },
+            signal = signal,
+            permissionGranted = { true },
+            measurementDispatcher = StandardTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+    }
+
+    /** Cold source whose frames are pushed by the test one by one. */
+    private class ControllableTunerSource : TunerMeasurementSource {
+
+        private val channel = Channel<PitchFrame>(Channel.UNLIMITED)
+
+        override fun frames(): Flow<PitchFrame> = channel.receiveAsFlow()
+
+        fun send(frame: PitchFrame) {
+            check(channel.trySend(frame).isSuccess) { "The source was stopped" }
+        }
+
+        override fun stop() {
+            channel.close()
+        }
+    }
+
+    /** [HitSignal] double counting the requested beeps. */
+    private class RecordingSignal : HitSignal {
+
+        var beeps = 0
+            private set
+
+        override fun playHitBeep() {
+            beeps += 1
+        }
+
+        override fun cancel() = Unit
+    }
+}

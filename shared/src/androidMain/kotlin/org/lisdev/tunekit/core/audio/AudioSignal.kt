@@ -26,7 +26,7 @@ import kotlin.math.sin
  * by a wall-clock delay. The playback jobs run in a dedicated [scope]
  * cancelled by [cancel].
  */
-actual class AudioSignal {
+actual class AudioSignal : HitSignal {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -37,7 +37,7 @@ actual class AudioSignal {
     @Volatile
     private var cachedBeep: ShortArray? = null
 
-    actual fun playHitBeep() {
+    actual override fun playHitBeep() {
         // compareAndSet instead of a check-then-act on a Job slot: two
         // concurrent invocations cannot both pass the guard.
         if (!playing.compareAndSet(false, true)) return
@@ -58,7 +58,7 @@ actual class AudioSignal {
         }
     }
 
-    actual fun cancel() {
+    actual override fun cancel() {
         scope.cancel()
     }
 
