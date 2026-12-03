@@ -6,8 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Tests for [PendingStateMutations]: the replay buffer of the tuner
- * ViewModel that preserves user edits made while the persisted store is
+ * Tests for [PendingStateMutations]: the replay buffer of the tuner state
+ * repository that preserves user edits made while the persisted store is
  * still loading.
  */
 class PendingStateMutationsTest {

@@ -72,7 +72,6 @@ import tunekit.shared.generated.resources.tuner_mic_permission_title
 import tunekit.shared.generated.resources.tuner_scale
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -712,30 +711,6 @@ private fun DrawScope.fractionToX(fraction: Float): Float {
 private fun DrawScope.centsToX(cents: Float): Float {
     val fraction = ((cents + SCALE_RANGE_CENTS) / (2f * SCALE_RANGE_CENTS))
     return fractionToX(fraction)
-}
-
-/**
- * Formats cents with an explicit sign for values above zero, e.g. `+7`, `-12`, `0`.
- *
- * @param cents Deviation in cents.
- * @return Formatted string without a unit suffix.
- */
-internal fun formatCents(cents: Float): String {
-    val value = cents.roundToInt()
-    return if (value > 0) "+$value" else "$value"
-}
-
-/**
- * Formats a frequency with one decimal place, e.g. `441.2`.
- *
- * @param hertz Frequency in hertz.
- * @return Formatted string without a unit suffix.
- */
-internal fun formatHertz(hertz: Float): String {
-    val scaled = (hertz * 10f).roundToInt()
-    val whole = scaled / 10
-    val fraction = abs(scaled % 10)
-    return "$whole.$fraction"
 }
 
 /**

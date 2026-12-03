@@ -44,16 +44,8 @@ class TunerMeasurementEngine(
 
     private val extractor = Yin(windowSize)
 
-    private val window = FloatArray(windowSize)
-
-    init {
-        require(hop > 0 && hop < windowSize) {
-            "Hop must fit into the window: hop=$hop, windowSize=$windowSize"
-        }
-    }
-
-    /** Number of valid samples at the tail of [window]. */
-    private var fill = 0
+    /** Sliding window that assembles the analysis frames from PCM chunks. */
+    private val captureWindow = CaptureWindow(windowSize = windowSize, hop = hop)
 
     /** Per-frame EMA factor derived from the frame duration and the tau. */
     private val smoothingAlpha = 1f - exp(-(hop.toFloat() / sampleRate) / smoothingTauSeconds)
@@ -74,30 +66,22 @@ class TunerMeasurementEngine(
      * produce several frames.
      */
     fun process(input: FloatArray): List<PitchFrame> {
-        if (input.isEmpty()) return emptyList()
         val frames = mutableListOf<PitchFrame>()
-        var cursor = 0
-        while (true) {
-            val room = windowSize - fill
-            val take = minOf(room, input.size - cursor)
-            if (take > 0) {
-                input.copyInto(window, fill, cursor, cursor + take)
-                cursor += take
-                fill += take
-            }
-            if (fill < windowSize) return frames
-            frames += analyze()
-            window.copyInto(window, 0, hop, windowSize)
-            fill = windowSize - hop
+        captureWindow.appendChunk(input) { window ->
+            frames += analyze(window)
         }
+        return frames
     }
 
     /**
      * Analyzes the current full window: silent and unvoiced frames return
      * a `null` frame and reset the smoothing state, so a new tone always
      * starts from a fresh estimate instead of drifting from the old one.
+     *
+     * @param window Full analysis window owned by [CaptureWindow]; it must
+     * not be retained by this function.
      */
-    private fun analyze(): PitchFrame {
+    private fun analyze(window: FloatArray): PitchFrame {
         val frequency = if (rms(window) < silenceRmsThreshold) {
             null
         } else {
