@@ -27,6 +27,7 @@ sealed interface TuningNote {
  */
 enum class TuningPreset(val id: String) {
     GUITAR_STANDARD("guitar_standard"),
+    C_SHARP_STANDARD("c_sharp_standard"),
     DROP_D("drop_d"),
     OPEN_G("open_g"),
     BASS_STANDARD("bass_standard"),
@@ -59,6 +60,15 @@ enum class TuningPreset(val id: String) {
                     note(NoteName.G, 3),
                     note(NoteName.B, 3),
                     note(NoteName.E, 4),
+                )
+
+                C_SHARP_STANDARD -> listOf(
+                    note(NoteName.C_SHARP, 2),
+                    note(NoteName.F_SHARP, 2),
+                    note(NoteName.B, 2),
+                    note(NoteName.E, 3),
+                    note(NoteName.G_SHARP, 3),
+                    note(NoteName.C_SHARP, 4),
                 )
 
                 DROP_D -> listOf(

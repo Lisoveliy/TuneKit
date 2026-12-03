@@ -57,6 +57,7 @@ import tunekit.shared.generated.resources.tuner_threshold_min
 import tunekit.shared.generated.resources.tuner_threshold_value
 import tunekit.shared.generated.resources.tuner_tuning
 import tunekit.shared.generated.resources.tuner_tuning_bass_standard
+import tunekit.shared.generated.resources.tuner_tuning_c_sharp_standard
 import tunekit.shared.generated.resources.tuner_tuning_drop_d
 import tunekit.shared.generated.resources.tuner_tuning_guitar_standard
 import tunekit.shared.generated.resources.tuner_tuning_open_g
@@ -561,6 +562,7 @@ internal fun tuningDisplayName(tuning: Tuning): String = tuning.preset?.let { st
 @Composable
 internal fun tuningPresetNameRes(preset: TuningPreset): StringResource = when (preset) {
     TuningPreset.GUITAR_STANDARD -> Res.string.tuner_tuning_guitar_standard
+    TuningPreset.C_SHARP_STANDARD -> Res.string.tuner_tuning_c_sharp_standard
     TuningPreset.DROP_D -> Res.string.tuner_tuning_drop_d
     TuningPreset.OPEN_G -> Res.string.tuner_tuning_open_g
     TuningPreset.BASS_STANDARD -> Res.string.tuner_tuning_bass_standard

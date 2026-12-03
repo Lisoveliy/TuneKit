@@ -55,7 +55,8 @@
     <string name="tuner_close">Закрыть</string>
     <string name="tuner_add_tuning">Добавить строй</string>
     <string name="tuner_edit">Изменить</string>
-    <string name="tuner_tuning_guitar_standard">Гитара (Standard)</string>
+    <string name="tuner_tuning_guitar_standard">Гитара (E Standard)</string>
+    <string name="tuner_tuning_c_sharp_standard">Гитара (C# Standard)</string>
     <string name="tuner_tuning_drop_d">Drop D</string>
     <string name="tuner_tuning_open_g">Open G</string>
     <string name="tuner_tuning_bass_standard">Бас</string>
