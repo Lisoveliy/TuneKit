@@ -53,6 +53,7 @@ class TunerViewModel internal constructor(
     private val permissionGranted: () -> Boolean,
     private val measurementDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val externalScope: CoroutineScope? = null,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
 
     /**
@@ -415,7 +416,7 @@ class TunerViewModel internal constructor(
         val trailPoint = TunerTrailPoint(
             cents = resolved.target.centsOffset,
             inTune = resolved.status == TunerStatus.InTune,
-            mark = TimeSource.Monotonic.markNow(),
+            mark = timeSource.markNow(),
         )
         _measurement.update {
             it.copy(

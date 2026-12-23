@@ -289,8 +289,10 @@ internal class TuningRepository(
 }
 
 /**
- * Trailing debounce of the settings writes: rapid user input, such as
- * holding a stepper button, is coalesced into a single store save.
+ * Trailing debounce of the settings writes: rapid repeated changes, such as
+ * several stepper taps, are coalesced into a single store save. An abrupt
+ * process termination inside the window can lose the last edit; the regular
+ * ViewModel clear path calls [TuningRepository.flush] to cover normal exits.
  */
 internal const val PERSIST_DEBOUNCE_MS = 300L
 

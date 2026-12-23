@@ -14,6 +14,9 @@ import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /**
  * Tests for [TunerViewModel] with a deterministic measurement source and a
@@ -99,6 +102,30 @@ class TunerViewModelTest {
     }
 
     @Test
+    fun trailDropsExpiredPointsBeforeAppending() = runTest {
+        val clock = TestTimeSource()
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source, timeSource = clock)
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        source.send(PitchFrame(440f))
+        runCurrent()
+        assertEquals(1, viewModel.measurement.value.trail.size)
+
+        clock += TunerTrail.MAX_AGE + 1.seconds
+        source.send(PitchFrame(442f))
+        runCurrent()
+
+        val measurement = viewModel.measurement.value
+        assertEquals(1, measurement.trail.size)
+        assertEquals(measurement.centsOffset, measurement.trail.single().cents)
+    }
+
+    @Test
     fun beepPlaysOnceWhenEnteringInTune() = runTest {
         val signal = RecordingSignal()
         val viewModel = createViewModel(
@@ -118,6 +145,7 @@ class TunerViewModelTest {
     private fun TestScope.createViewModel(
         source: TunerMeasurementSource,
         signal: HitSignal = RecordingSignal(),
+        timeSource: TimeSource = TimeSource.Monotonic,
     ): TunerViewModel {
         val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
         return TunerViewModel(
@@ -127,6 +155,7 @@ class TunerViewModelTest {
             permissionGranted = { true },
             measurementDispatcher = StandardTestDispatcher(testScheduler),
             externalScope = backgroundScope,
+            timeSource = timeSource,
         )
     }
 
