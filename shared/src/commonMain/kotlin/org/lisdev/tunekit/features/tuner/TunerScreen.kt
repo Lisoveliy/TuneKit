@@ -228,25 +228,24 @@ fun TunerScreen(
     }
     val onA4Step: (Int) -> Unit = remember(viewModel) {
         { step ->
-            if (step > 0) viewModel?.increaseA4() else viewModel?.decreaseA4()
+            when (step) {
+                1 -> viewModel?.increaseA4()
+                -1 -> viewModel?.decreaseA4()
+            }
         }
     }
     val onThresholdStep: (ThresholdBound, Int) -> Unit = remember(viewModel) {
         { bound, step ->
-            when (bound) {
-                ThresholdBound.Min ->
-                    if (step > 0) {
-                        viewModel?.increaseMinThreshold()
-                    } else {
-                        viewModel?.decreaseMinThreshold()
-                    }
+            when (step) {
+                1 -> when (bound) {
+                    ThresholdBound.Min -> viewModel?.increaseMinThreshold()
+                    ThresholdBound.Max -> viewModel?.increaseMaxThreshold()
+                }
 
-                ThresholdBound.Max ->
-                    if (step > 0) {
-                        viewModel?.increaseMaxThreshold()
-                    } else {
-                        viewModel?.decreaseMaxThreshold()
-                    }
+                -1 -> when (bound) {
+                    ThresholdBound.Min -> viewModel?.decreaseMinThreshold()
+                    ThresholdBound.Max -> viewModel?.decreaseMaxThreshold()
+                }
             }
         }
     }
