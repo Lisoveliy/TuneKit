@@ -13,6 +13,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Tests for [TunerViewModel] with a deterministic measurement source and a
@@ -38,6 +39,9 @@ class TunerViewModelTest {
         assertEquals(440f, measurement.currentFrequency)
         assertEquals("A4", measurement.targetNote)
         assertEquals(440f, measurement.targetFrequency)
+        assertEquals(1, measurement.trail.size)
+        assertEquals(measurement.centsOffset, measurement.trail.single().cents)
+        assertTrue(measurement.trail.single().inTune)
     }
 
     @Test
@@ -74,7 +78,24 @@ class TunerViewModelTest {
 
         source.send(PitchFrame(null))
         runCurrent()
-        assertEquals(TunerStatus.Silence, viewModel.measurement.value.status)
+
+        val measurement = viewModel.measurement.value
+        assertEquals(TunerStatus.Silence, measurement.status)
+        assertEquals(1, measurement.trail.size)
+    }
+
+    @Test
+    fun trailIsCappedAtTheRetentionLimit() = runTest {
+        val viewModel = createViewModel(
+            source = MockTunerSource(List(150) { PitchFrame(440f) }),
+        )
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        assertEquals(TunerTrail.MAX_POINTS, viewModel.measurement.value.trail.size)
     }
 
     @Test

@@ -125,6 +125,25 @@ private sealed interface EntryPickerTarget {
 }
 
 /**
+ * Builds stable and unique LazyColumn keys for the editor notes.
+ *
+ * Notes are value objects without identifiers, so duplicate entries are
+ * disambiguated by their occurrence index while the value part keeps the
+ * surviving rows matched across insertions and removals.
+ *
+ * @param notes Current draft notes.
+ * @return One key per note, in the same order.
+ */
+private fun tuningNoteKeys(notes: List<TuningNote>): List<String> {
+    val occurrences = mutableMapOf<TuningNote, Int>()
+    return notes.map { note ->
+        val occurrence = occurrences.getOrDefault(note, 0)
+        occurrences[note] = occurrence + 1
+        "$note#$occurrence"
+    }
+}
+
+/**
  * Content of the tuning editor overlay.
  *
  * @param editor Draft state of the tuning being edited.
@@ -162,6 +181,7 @@ internal fun TuningEditorContent(
     val noNotesLabel = stringResource(Res.string.tuner_no_notes)
     val unitHz = stringResource(Res.string.unit_hz)
     val canSave = editor.name.isNotBlank() && editor.notes.isNotEmpty()
+    val noteKeys = remember(editor.notes) { tuningNoteKeys(editor.notes) }
 
     Column(
         Modifier
@@ -237,7 +257,7 @@ internal fun TuningEditorContent(
                     )
                 }
             }
-            itemsIndexed(editor.notes) { index, entry ->
+            itemsIndexed(editor.notes, key = { index, _ -> noteKeys[index] }) { index, entry ->
                 EditorNoteRow(
                     label = tuningNoteLabel(entry, unitHz),
                     editDescription = stringResource(Res.string.tuner_edit_note),

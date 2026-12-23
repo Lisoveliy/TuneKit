@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,9 +26,10 @@ import kotlin.random.Random
  * measurement-independent UI state.
  *
  * The repository owns the persistence gate: settings and custom tunings are
- * restored from [TunerStore] once at start and saved on every persistent
- * change. Edits made before the initial load finishes are buffered and
- * replayed over the loaded snapshot, so early user actions are never lost.
+ * restored from [TunerStore] once at start and saved on persistent changes
+ * after a short trailing debounce. Edits made before the initial load
+ * finishes are buffered and replayed over the loaded snapshot, so early
+ * user actions are never lost.
  * A failed load permanently disables saves, so the in-memory defaults can
  * never overwrite a possibly intact stored document.
  *
@@ -268,20 +270,29 @@ internal class TuningRepository(
     }
 
     /**
-     * Schedules saving the current settings and custom tunings on
-     * [persistScope]; an in-flight save is cancelled so the latest state
-     * always wins. Does nothing while the gate is closed and never throws:
-     * the store resolves its own failures to a no-op.
+     * Schedules a debounced save of the current settings and custom tunings
+     * on [persistScope]. Every new request resets the [PERSIST_DEBOUNCE_MS]
+     * timer, so rapid repeated changes, such as tapping a stepper button
+     * several times, produce one write instead of a write per step; the
+     * latest state always wins. Does nothing while the gate is closed and
+     * never throws: the store resolves its own failures to a no-op.
      */
     private fun requestPersist() {
         if (!gate.canPersist) return
         persistJob?.cancel()
-        val state = _state.value
         persistJob = persistScope.launch {
+            delay(PERSIST_DEBOUNCE_MS)
+            val state = _state.value
             store.save(state.settings, state.customTunings())
         }
     }
 }
+
+/**
+ * Trailing debounce of the settings writes: rapid user input, such as
+ * holding a stepper button, is coalesced into a single store save.
+ */
+internal const val PERSIST_DEBOUNCE_MS = 300L
 
 /** Custom tunings of the state in display order; presets are not stored. */
 private fun TunerUiState.customTunings(): List<Tuning> = tunings.filterNot { it.isPreset }

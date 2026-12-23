@@ -186,15 +186,18 @@ actual class AudioCapture {
             throw MicrophonePermissionDeniedException()
         }
         val minBufferBytes = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
+            AudioFormatSpec.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
         )
         if (minBufferBytes <= 0) return null
-        val bufferBytes = maxOf(minBufferBytes * 2, CHUNK_FRAMES * BYTES_PER_FRAME * 4)
+        val bufferBytes = maxOf(
+            minBufferBytes * 2,
+            CHUNK_FRAMES * AudioFormatSpec.BYTES_PER_FRAME * 4,
+        )
         val created = AudioRecord(
             MediaRecorder.AudioSource.MIC,
-            SAMPLE_RATE,
+            AudioFormatSpec.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
             bufferBytes,
@@ -212,13 +215,11 @@ actual class AudioCapture {
     }
 
     private companion object {
-        /** Capture sample rate in hertz, mono per the tuner specification. */
-        const val SAMPLE_RATE = 44_100
-
         /**
-         * Frames per emitted chunk: ~11.6 ms of audio at [SAMPLE_RATE].
-         * Small chunks keep the analysis window full of fresh samples
-         * without adding a multi-frame capture delay.
+         * Frames per emitted chunk: ~11.6 ms of audio at
+         * [AudioFormatSpec.SAMPLE_RATE]. Small chunks keep the analysis
+         * window full of fresh samples without adding a multi-frame
+         * capture delay.
          */
         const val CHUNK_FRAMES = 512
 
@@ -228,9 +229,6 @@ actual class AudioCapture {
          * grows, bounding the capture-to-analysis latency.
          */
         const val CHUNK_CHANNEL_CAPACITY = 4
-
-        /** Bytes per 16-bit PCM frame. */
-        const val BYTES_PER_FRAME = 2
 
         /** Scale converting 16-bit PCM samples to `-1f..1f` floats. */
         const val FULL_SCALE = 32768f
