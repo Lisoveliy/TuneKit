@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,11 +42,16 @@ import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
+import org.lisdev.tunekit.core.music.TUNING_NOTE_OCTAVE_RANGE
 import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.symbol_close
+import tunekit.shared.generated.resources.symbol_minus
+import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_add_note
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_close
@@ -114,7 +121,7 @@ internal fun TuningEditorOverlay(
 }
 
 /**
- * The entry picker is opened in three situations: adding a new note and
+ * The entry picker is opened in two situations: adding a new note and
  * editing an existing note.
  */
 private sealed interface EntryPickerTarget {
@@ -124,6 +131,12 @@ private sealed interface EntryPickerTarget {
     /** The note at the given index is being edited. */
     data class Edit(val index: Int, val current: TuningNote) : EntryPickerTarget
 }
+
+/** Saved picker key meaning that the picker is closed. */
+private const val PICKER_NONE = -2
+
+/** Saved picker key meaning that a new note is being added. */
+private const val PICKER_ADD = -1
 
 /**
  * Builds stable and unique LazyColumn keys for the editor notes.
@@ -169,7 +182,7 @@ internal fun TuningEditorContent(
     onSave: () -> Unit,
     onDeleteTuning: (String) -> Unit,
 ) {
-    var picker by remember { mutableStateOf<EntryPickerTarget?>(null) }
+    var pickerKey by rememberSaveable { mutableStateOf(PICKER_NONE) }
 
     val title = stringResource(
         if (editor.tuningId == null) Res.string.tuner_new_tuning else Res.string.tuner_edit_tuning,
@@ -263,7 +276,7 @@ internal fun TuningEditorContent(
                     label = tuningNoteLabel(entry, unitHz),
                     editDescription = stringResource(Res.string.tuner_edit_note),
                     deleteDescription = stringResource(Res.string.tuner_delete_note),
-                    onEdit = { picker = EntryPickerTarget.Edit(index, entry) },
+                    onEdit = { pickerKey = index },
                     onRemove = { onRemoveNote(index) },
                 )
             }
@@ -291,22 +304,31 @@ internal fun TuningEditorContent(
                 color = White,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier
-                    .clickable(onClick = { picker = EntryPickerTarget.Add })
+                    .clickable(onClick = { pickerKey = PICKER_ADD })
                     .padding(8.dp),
             )
         }
     }
 
+    val picker = when (pickerKey) {
+        PICKER_NONE -> null
+
+        PICKER_ADD -> EntryPickerTarget.Add
+
+        else -> editor.notes.getOrNull(pickerKey)?.let { note ->
+            EntryPickerTarget.Edit(pickerKey, note)
+        }
+    }
     picker?.let { target ->
         EntryPickerOverlay(
             target = target,
-            onDismiss = { picker = null },
+            onDismiss = { pickerKey = PICKER_NONE },
             onConfirm = { entry ->
                 when (target) {
                     EntryPickerTarget.Add -> onAddNote(entry)
                     is EntryPickerTarget.Edit -> onReplaceNote(target.index, entry)
                 }
-                picker = null
+                pickerKey = PICKER_NONE
             },
         )
     }
@@ -330,6 +352,7 @@ private fun EditorNoteRow(
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val closeSymbol = stringResource(Res.string.symbol_close)
     Row(
         Modifier
             .fillMaxWidth()
@@ -344,7 +367,7 @@ private fun EditorNoteRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "✕",
+            text = closeSymbol,
             color = Gray,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier
@@ -408,6 +431,26 @@ private data class EntryPickerState(
         get() = parseFrequencyInput(frequencyText)
 }
 
+/** Saves the entry picker draft across configuration changes. */
+private val EntryPickerStateSaver = listSaver<EntryPickerState, Any>(
+    save = { state ->
+        listOf(
+            state.byFrequency,
+            state.noteName.name,
+            state.octave,
+            state.frequencyText,
+        )
+    },
+    restore = { values ->
+        EntryPickerState(
+            byFrequency = values[0] as Boolean,
+            noteName = NoteName.entries.firstOrNull { it.name == values[1] } ?: NoteName.A,
+            octave = values[2] as Int,
+            frequencyText = values[3] as String,
+        )
+    },
+)
+
 /**
  * Initials the picker state from the edited target entry.
  *
@@ -443,7 +486,9 @@ private fun EntryPickerContent(
     onDismiss: () -> Unit,
     onConfirm: (TuningNote) -> Unit,
 ) {
-    var state by remember(target) { mutableStateOf(initialPickerState(target)) }
+    var state by rememberSaveable(target, stateSaver = EntryPickerStateSaver) {
+        mutableStateOf(initialPickerState(target))
+    }
 
     val title = stringResource(
         if (target is EntryPickerTarget.Edit) Res.string.tuner_edit_note else Res.string.tuner_add_note,
@@ -453,6 +498,8 @@ private fun EntryPickerContent(
     val frequencyLabel = stringResource(Res.string.tuner_frequency)
     val octaveLabel = stringResource(Res.string.tuner_octave)
     val okLabel = stringResource(Res.string.tuner_ok)
+    val minusSymbol = stringResource(Res.string.symbol_minus)
+    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unitHz = stringResource(Res.string.unit_hz)
     val frequencyRangeError = stringResource(
         Res.string.tuner_frequency_range_error,
@@ -490,18 +537,22 @@ private fun EntryPickerContent(
             )
         }
 
-        Row(Modifier.fillMaxWidth()) {
-            EntryTypeOption(
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            UnderlinedTab(
                 label = noteLabel,
                 selected = !state.byFrequency,
-                modifier = Modifier.weight(1f),
                 onClick = { state = state.copy(byFrequency = false) },
+                modifier = Modifier.weight(1f),
             )
-            EntryTypeOption(
+            UnderlinedTab(
                 label = frequencyLabel,
                 selected = state.byFrequency,
-                modifier = Modifier.weight(1f),
                 onClick = { state = state.copy(byFrequency = true) },
+                modifier = Modifier.weight(1f),
             )
         }
 
@@ -557,8 +608,8 @@ private fun EntryPickerContent(
                 )
                 Spacer(Modifier.weight(1f))
                 StepButton(
-                    symbol = "−",
-                    enabled = state.octave > 0,
+                    symbol = minusSymbol,
+                    enabled = state.octave > TUNING_NOTE_OCTAVE_RANGE.first,
                     onClick = { state = state.copy(octave = state.octave - 1) },
                 )
                 Text(
@@ -569,8 +620,8 @@ private fun EntryPickerContent(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 StepButton(
-                    symbol = "+",
-                    enabled = state.octave < 8,
+                    symbol = plusSymbol,
+                    enabled = state.octave < TUNING_NOTE_OCTAVE_RANGE.last,
                     onClick = { state = state.copy(octave = state.octave + 1) },
                 )
             }
@@ -607,42 +658,6 @@ private fun EntryPickerContent(
                     .padding(8.dp),
             )
         }
-    }
-}
-
-/**
- * A single option of the note/frequency input type selector.
- *
- * @param label Display label of the option.
- * @param selected Whether the option is active.
- * @param modifier Modifier for the option root.
- * @param onClick Callback invoked on tap.
- */
-@Composable
-private fun EntryTypeOption(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) White else Gray,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .height(2.dp)
-                .width(36.dp)
-                .background(if (selected) White else Color.Transparent),
-        )
     }
 }
 

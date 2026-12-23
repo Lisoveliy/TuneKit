@@ -10,7 +10,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.music.SEMITONES_PER_OCTAVE
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
+import org.lisdev.tunekit.core.music.TUNING_NOTE_OCTAVE_RANGE
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -24,7 +26,7 @@ import org.lisdev.tunekit.core.music.noteFromSemitone
  * enum stay compatible with documents written by older versions.
  */
 @Serializable
-data class TunerSettingsDto(
+internal data class TunerSettingsDto(
     val mode: String = TunerMode.Chromatic.name,
     val soundOnHit: Boolean = false,
     val a4Reference: Float = TunerSettings.DEFAULT_A4,
@@ -39,7 +41,7 @@ data class TunerSettingsDto(
  * exactly one of the two fields set.
  */
 @Serializable
-data class TuningNoteDto(
+internal data class TuningNoteDto(
     val semitone: Int? = null,
     val frequencyHz: Float? = null,
 )
@@ -49,7 +51,7 @@ data class TuningNoteDto(
  * ordered entries. Presets are not stored; they ship with the code.
  */
 @Serializable
-data class CustomTuningDto(
+internal data class CustomTuningDto(
     val id: String = "",
     val name: String = "",
     val notes: List<TuningNoteDto> = emptyList(),
@@ -272,9 +274,9 @@ private fun CustomTuningDto.toTuning(): Tuning? {
 
 /**
  * Converts a decoded tuning entry into the domain model; `null` when the
- * entry carries neither a valid note (semitones of the `0..8` octaves) nor
- * a finite frequency inside the detection range of the tuner (see
- * [TUNING_NOTE_FREQUENCY_RANGE_HZ]).
+ * entry carries neither a valid note (an octave from
+ * [TUNING_NOTE_OCTAVE_RANGE]) nor a finite frequency inside the detection
+ * range of the tuner (see [TUNING_NOTE_FREQUENCY_RANGE_HZ]).
  */
 private fun TuningNoteDto.toNote(): TuningNote? {
     val semitone = semitone
@@ -289,5 +291,9 @@ private fun TuningNoteDto.toNote(): TuningNote? {
     return null
 }
 
-/** Semitones supported by the tuning editor: notes of octaves `0..8`. */
-private val NOTE_SEMITONE_RANGE = 0..107
+/** Semitones covered by the octaves supported by the tuning editor. */
+private val NOTE_SEMITONE_RANGE = TUNING_NOTE_OCTAVE_RANGE.let { octaves ->
+    val first = octaves.first * SEMITONES_PER_OCTAVE
+    val last = (octaves.last + 1) * SEMITONES_PER_OCTAVE - 1
+    first..last
+}

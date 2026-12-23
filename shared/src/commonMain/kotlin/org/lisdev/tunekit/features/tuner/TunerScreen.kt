@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +53,7 @@ import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -215,6 +217,42 @@ fun TunerScreen(
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val permissionStatus = state.microphonePermission
 
+    // Bound once per ViewModel instance so the settings panel keeps its
+    // arguments stable and skips recomposition on the per-frame measurement
+    // updates.
+    val onModeSelected: (TunerMode) -> Unit = remember(viewModel) {
+        { mode -> viewModel?.setMode(mode) }
+    }
+    val onSoundChanged: (Boolean) -> Unit = remember(viewModel) {
+        { enabled -> viewModel?.setSoundOnHit(enabled) }
+    }
+    val onA4Step: (Int) -> Unit = remember(viewModel) {
+        { step ->
+            when (step) {
+                1 -> viewModel?.increaseA4()
+                -1 -> viewModel?.decreaseA4()
+            }
+        }
+    }
+    val onThresholdStep: (ThresholdBound, Int) -> Unit = remember(viewModel) {
+        { bound, step ->
+            when (step) {
+                1 -> when (bound) {
+                    ThresholdBound.Min -> viewModel?.increaseMinThreshold()
+                    ThresholdBound.Max -> viewModel?.increaseMaxThreshold()
+                }
+
+                -1 -> when (bound) {
+                    ThresholdBound.Min -> viewModel?.decreaseMinThreshold()
+                    ThresholdBound.Max -> viewModel?.decreaseMaxThreshold()
+                }
+            }
+        }
+    }
+    val onOpenPicker: () -> Unit = remember(viewModel) {
+        { viewModel?.setTuningPickerVisible(true) }
+    }
+
     // A new platform decision about the permission re-shows the pop-up
     // (e.g. after flipping between a plain and a permanent denial).
     LaunchedEffect(permissionStatus) {
@@ -243,7 +281,11 @@ fun TunerScreen(
             TunerSettingsPanel(
                 state = state,
                 target = measurement.target,
-                viewModel = viewModel,
+                onModeSelected = onModeSelected,
+                onSoundChanged = onSoundChanged,
+                onA4Step = onA4Step,
+                onThresholdStep = onThresholdStep,
+                onOpenPicker = onOpenPicker,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -395,9 +437,11 @@ private fun ScaleSection(
     val frequencyLabel = stringResource(Res.string.current_frequency)
     val scaleLabel = stringResource(Res.string.tuner_scale)
 
-    BoxWithConstraints(modifier = modifier) {
-        val widthPx = constraints.maxWidth.toFloat()
+    var widthPx by remember { mutableIntStateOf(0) }
 
+    Box(
+        modifier = modifier.onSizeChanged { widthPx = it.width },
+    ) {
         Column(Modifier.fillMaxWidth()) {
             Canvas(
                 modifier = Modifier
@@ -429,11 +473,17 @@ private fun ScaleSection(
 
             // Half of the widest line plus an edge padding: the block is
             // clamped so it always stays fully inside the screen even when
-            // the marker sits at the very edge of the scale.
+            // the marker sits at the very edge of the scale. Before the first
+            // layout pass the width is unknown, so the block stays centered.
             val halfBlockWidth = maxOf(offsetTextWidth, frequencyTextWidth) / 2f +
                 with(LocalDensity.current) { 8.dp.toPx() }
-            val blockCenterX = (markerPosition * widthPx)
-                .coerceIn(halfBlockWidth, widthPx - halfBlockWidth)
+            val width = widthPx.toFloat()
+            val blockCenterX = if (width > 0f) {
+                val maxCenterX = (width - halfBlockWidth).coerceAtLeast(halfBlockWidth)
+                (markerPosition * width).coerceIn(halfBlockWidth, maxCenterX)
+            } else {
+                0f
+            }
 
             Box(
                 modifier = Modifier
@@ -445,7 +495,7 @@ private fun ScaleSection(
                         .align(Alignment.TopCenter)
                         .offset {
                             IntOffset(
-                                x = (blockCenterX - widthPx / 2f).roundToInt(),
+                                x = (blockCenterX - width / 2f).roundToInt(),
                                 y = 0,
                             )
                         }
@@ -559,7 +609,10 @@ private fun TargetValuesBlock(
 
 /**
  * Computes the horizontal position of the marker as a fraction of the scale
- * width. The marker snaps to the center while the pitch is inside the threshold.
+ * width. The marker snaps to the center while the pitch is inside the
+ * threshold, whereas the trail points keep their actual cents position (see
+ * [TunerTrailPoint]), so the trail may sit off-center under a snapped
+ * marker.
  *
  * @param state Current measurement state.
  * @return Marker position in the `0f..1f` range.
@@ -689,7 +742,11 @@ private fun TunerSettingsPanelPreview() {
         TunerSettingsPanel(
             state = PreviewTunerUiState,
             target = PreviewTunerMeasurementState.target,
-            viewModel = null,
+            onModeSelected = {},
+            onSoundChanged = {},
+            onA4Step = {},
+            onThresholdStep = { _, _ -> },
+            onOpenPicker = {},
             modifier = Modifier.fillMaxSize(),
         )
     }

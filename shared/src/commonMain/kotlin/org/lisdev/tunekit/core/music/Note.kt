@@ -4,6 +4,12 @@ package org.lisdev.tunekit.core.music
 const val SEMITONES_PER_OCTAVE = 12
 
 /**
+ * Octaves of scientific pitch notation supported by the tuning editor and
+ * the persistence codec for note-based tuning entries.
+ */
+val TUNING_NOTE_OCTAVE_RANGE: IntRange = 0..8
+
+/**
  * Name of a chromatic pitch class. Enharmonic spellings are not used:
  * accidentals are always sharps.
  *

@@ -19,7 +19,7 @@ import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.settings.TunerLoadResult
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.settings.TunerStore
-import kotlin.random.Random
+import kotlin.uuid.Uuid
 
 /**
  * State holder of the tuner settings, tunings, editor draft and the
@@ -44,7 +44,7 @@ import kotlin.random.Random
 internal class TuningRepository(
     private val store: TunerStore,
     private val persistScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val newTuningId: () -> String = { "custom-${Random.nextLong().toString(16)}" },
+    private val newTuningId: () -> String = { "custom-${Uuid.random()}" },
 ) {
 
     private val _state = MutableStateFlow(TunerUiState())

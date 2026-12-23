@@ -3,9 +3,11 @@ package org.lisdev.tunekit.features.tuner
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.audio.HitSignal
@@ -123,6 +125,44 @@ class TunerViewModelTest {
         val measurement = viewModel.measurement.value
         assertEquals(1, measurement.trail.size)
         assertEquals(measurement.centsOffset, measurement.trail.single().cents)
+    }
+
+    @Test
+    fun retriesAfterDeviceStartupFailure() = runTest {
+        var attempts = 0
+        val viewModel = TunerViewModel(
+            repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope),
+            sourceFactory = {
+                attempts += 1
+                if (attempts == 1) {
+                    object : TunerMeasurementSource {
+                        override fun frames(): Flow<PitchFrame> = flow {
+                            throw IllegalStateException("AudioRecord initialization failed")
+                        }
+
+                        override fun stop() = Unit
+                    }
+                } else {
+                    MockTunerSource(listOf(PitchFrame(440f)))
+                }
+            },
+            signal = RecordingSignal(),
+            permissionGranted = { true },
+            measurementDispatcher = StandardTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+        assertEquals(1, attempts)
+
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(2, attempts)
+        assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
     }
 
     @Test

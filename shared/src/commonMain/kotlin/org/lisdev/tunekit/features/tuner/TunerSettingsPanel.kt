@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -36,11 +38,14 @@ import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.symbol_minus
+import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_a4
 import tunekit.shared.generated.resources.tuner_a4_reference
 import tunekit.shared.generated.resources.tuner_decrease
@@ -49,6 +54,7 @@ import tunekit.shared.generated.resources.tuner_mode_auto
 import tunekit.shared.generated.resources.tuner_mode_chromatic
 import tunekit.shared.generated.resources.tuner_sound
 import tunekit.shared.generated.resources.tuner_status_in_tune
+import tunekit.shared.generated.resources.tuner_status_line
 import tunekit.shared.generated.resources.tuner_status_silence
 import tunekit.shared.generated.resources.tuner_status_tracking
 import tunekit.shared.generated.resources.tuner_threshold
@@ -67,6 +73,18 @@ import tunekit.shared.generated.resources.unit_hz
 import kotlin.math.roundToInt
 
 /**
+ * Bounds of the hit threshold whose steppers are shown in the settings
+ * panel.
+ */
+internal enum class ThresholdBound {
+    /** Lower (minimum) bound of the in-tune range. */
+    Min,
+
+    /** Upper (maximum) bound of the in-tune range. */
+    Max,
+}
+
+/**
  * Scrollable settings panel of the tuner shown below the target values
  * block: the mode selector comes first, then the sound toggle and the A4
  * calibration, then the tuning selector and finally the threshold
@@ -79,14 +97,24 @@ import kotlin.math.roundToInt
  *
  * @param state Current settings state (settings, tunings, overlays).
  * @param target Current target slice (status, target, tuning note index).
- * @param viewModel Tuner ViewModel receiving the actions; `null` in previews.
+ * @param onModeSelected Callback invoked with the selected resolution mode.
+ * @param onSoundChanged Callback invoked with the new beep-on-hit state.
+ * @param onA4Step Callback invoked with the A4 reference step: `+1` to
+ * increase, `-1` to decrease.
+ * @param onThresholdStep Callback invoked with a threshold bound and its
+ * step: `+1` to increase, `-1` to decrease.
+ * @param onOpenPicker Callback invoked when the tuning selector is tapped.
  * @param modifier Modifier for the panel root.
  */
 @Composable
 internal fun TunerSettingsPanel(
     state: TunerUiState,
     target: TunerTargetState,
-    viewModel: TunerViewModel?,
+    onModeSelected: (TunerMode) -> Unit,
+    onSoundChanged: (Boolean) -> Unit,
+    onA4Step: (Int) -> Unit,
+    onThresholdStep: (ThresholdBound, Int) -> Unit,
+    onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -96,19 +124,19 @@ internal fun TunerSettingsPanel(
     ) {
         ModeSelector(
             mode = state.settings.mode,
-            onModeSelected = { mode -> viewModel?.setMode(mode) },
+            onModeSelected = onModeSelected,
         )
 
         Spacer(Modifier.height(12.dp))
 
         SoundToggle(
             enabled = state.settings.soundOnHit,
-            onToggle = { viewModel?.setSoundOnHit(it) },
+            onToggle = onSoundChanged,
         )
 
         A4Calibration(
             settings = state.settings,
-            viewModel = viewModel,
+            onStep = onA4Step,
         )
 
         Spacer(Modifier.height(16.dp))
@@ -116,14 +144,14 @@ internal fun TunerSettingsPanel(
         TuningSelector(
             state = state,
             target = target,
-            viewModel = viewModel,
+            onOpenPicker = onOpenPicker,
         )
 
         Spacer(Modifier.height(16.dp))
 
         ThresholdBlock(
             settings = state.settings,
-            viewModel = viewModel,
+            onStep = onThresholdStep,
         )
 
         Spacer(Modifier.height(12.dp))
@@ -144,54 +172,22 @@ private fun ModeSelector(
 ) {
     val chromaticLabel = stringResource(Res.string.tuner_mode_chromatic)
     val autoLabel = stringResource(Res.string.tuner_mode_auto)
-    Row(Modifier.fillMaxWidth()) {
-        ModeOption(
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        UnderlinedTab(
             label = chromaticLabel,
             selected = mode == TunerMode.Chromatic,
-            modifier = Modifier.weight(1f),
             onClick = { onModeSelected(TunerMode.Chromatic) },
+            modifier = Modifier.weight(1f),
         )
-        ModeOption(
+        UnderlinedTab(
             label = autoLabel,
             selected = mode == TunerMode.AutoByTuning,
-            modifier = Modifier.weight(1f),
             onClick = { onModeSelected(TunerMode.AutoByTuning) },
-        )
-    }
-}
-
-/**
- * A single option of the mode selector.
- *
- * @param label Display label of the option.
- * @param selected Whether the option is active.
- * @param modifier Modifier for the option root.
- * @param onClick Callback invoked on tap.
- */
-@Composable
-private fun ModeOption(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) White else Gray,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .width(36.dp)
-                .height(2.dp)
-                .background(if (selected) White else Color.Transparent),
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -209,7 +205,13 @@ private fun SoundToggle(
 ) {
     val soundLabel = stringResource(Res.string.tuner_sound)
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = enabled,
+                role = Role.Switch,
+                onValueChange = onToggle,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -220,7 +222,7 @@ private fun SoundToggle(
         Spacer(Modifier.weight(1f))
         Switch(
             checked = enabled,
-            onCheckedChange = onToggle,
+            onCheckedChange = null,
         )
     }
 }
@@ -230,17 +232,20 @@ private fun SoundToggle(
  * minus/plus step buttons.
  *
  * @param settings Current tuner settings.
- * @param viewModel Tuner ViewModel receiving the actions.
+ * @param onStep Callback invoked with the A4 reference step: `+1` to
+ * increase, `-1` to decrease.
  */
 @Composable
 private fun A4Calibration(
     settings: TunerSettings,
-    viewModel: TunerViewModel?,
+    onStep: (Int) -> Unit,
 ) {
     val a4Label = stringResource(Res.string.tuner_a4)
     val a4Description = stringResource(Res.string.tuner_a4_reference)
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
+    val minusSymbol = stringResource(Res.string.symbol_minus)
+    val plusSymbol = stringResource(Res.string.symbol_plus)
     Row(
         Modifier
             .fillMaxWidth()
@@ -255,10 +260,10 @@ private fun A4Calibration(
         )
         Spacer(Modifier.weight(1f))
         StepButton(
-            symbol = "−",
+            symbol = minusSymbol,
             description = decreaseLabel,
             enabled = settings.a4Reference > TunerSettings.A4_MIN,
-            onClick = { viewModel?.decreaseA4() },
+            onClick = { onStep(-1) },
         )
         Text(
             text = "${settings.a4Reference.roundToInt()} " +
@@ -269,10 +274,10 @@ private fun A4Calibration(
             modifier = Modifier.widthIn(min = 72.dp),
         )
         StepButton(
-            symbol = "+",
+            symbol = plusSymbol,
             description = increaseLabel,
             enabled = settings.a4Reference < TunerSettings.A4_MAX,
-            onClick = { viewModel?.increaseA4() },
+            onClick = { onStep(1) },
         )
     }
 }
@@ -286,13 +291,13 @@ private fun A4Calibration(
  *
  * @param state Current settings state.
  * @param target Current target slice of the measurement state.
- * @param viewModel Tuner ViewModel receiving the actions.
+ * @param onOpenPicker Callback invoked when the row is tapped.
  */
 @Composable
 private fun TuningSelector(
     state: TunerUiState,
     target: TunerTargetState,
-    viewModel: TunerViewModel?,
+    onOpenPicker: () -> Unit,
 ) {
     val settings = state.settings
     val active = settings.mode == TunerMode.AutoByTuning
@@ -301,7 +306,7 @@ private fun TuningSelector(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { viewModel?.setTuningPickerVisible(true) }
+            .clickable(onClick = onOpenPicker)
             .padding(vertical = 8.dp),
     ) {
         Row(
@@ -360,7 +365,7 @@ private fun tuningStatusText(target: TunerTargetState): String {
     )
     val targetText = target.targetNote
         ?: formatHertz(target.targetFrequency) + " " + stringResource(Res.string.unit_hz)
-    return "$targetText · $statusWord"
+    return stringResource(Res.string.tuner_status_line, targetText, statusWord)
 }
 
 /**
@@ -409,12 +414,13 @@ private fun TuningNotesRow(
  * (max) bounds of the in-tune range in cents.
  *
  * @param settings Current tuner settings.
- * @param viewModel Tuner ViewModel receiving the actions.
+ * @param onStep Callback invoked with a threshold bound and its step: `+1`
+ * to increase, `-1` to decrease.
  */
 @Composable
 private fun ThresholdBlock(
     settings: TunerSettings,
-    viewModel: TunerViewModel?,
+    onStep: (ThresholdBound, Int) -> Unit,
 ) {
     val thresholdLabel = stringResource(Res.string.tuner_threshold)
     val minLabel = stringResource(Res.string.tuner_threshold_min)
@@ -428,18 +434,18 @@ private fun ThresholdBlock(
         ThresholdRow(
             label = minLabel,
             value = settings.thresholdMinCents,
-            onDecrease = { viewModel?.decreaseMinThreshold() },
+            onDecrease = { onStep(ThresholdBound.Min, -1) },
             decreaseEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
-            onIncrease = { viewModel?.increaseMinThreshold() },
+            onIncrease = { onStep(ThresholdBound.Min, 1) },
             increaseEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
             modifier = Modifier.padding(top = 8.dp),
         )
         ThresholdRow(
             label = maxLabel,
             value = settings.thresholdMaxCents,
-            onDecrease = { viewModel?.decreaseMaxThreshold() },
+            onDecrease = { onStep(ThresholdBound.Max, -1) },
             decreaseEnabled = settings.thresholdMaxCents > settings.thresholdMinCents,
-            onIncrease = { viewModel?.increaseMaxThreshold() },
+            onIncrease = { onStep(ThresholdBound.Max, 1) },
             increaseEnabled = settings.thresholdMaxCents < TunerSettings.THRESHOLD_LIMIT,
         )
     }
@@ -468,6 +474,8 @@ private fun ThresholdRow(
 ) {
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
+    val minusSymbol = stringResource(Res.string.symbol_minus)
+    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unit = stringResource(Res.string.unit_cents)
     Row(
         modifier = modifier
@@ -483,7 +491,7 @@ private fun ThresholdRow(
         )
         Spacer(Modifier.weight(1f))
         StepButton(
-            symbol = "−",
+            symbol = minusSymbol,
             description = decreaseLabel,
             enabled = decreaseEnabled,
             onClick = onDecrease,
@@ -496,7 +504,7 @@ private fun ThresholdRow(
             modifier = Modifier.widthIn(min = 64.dp),
         )
         StepButton(
-            symbol = "+",
+            symbol = plusSymbol,
             description = increaseLabel,
             enabled = increaseEnabled,
             onClick = onIncrease,

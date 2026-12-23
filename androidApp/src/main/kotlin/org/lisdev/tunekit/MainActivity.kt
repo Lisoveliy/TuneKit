@@ -145,6 +145,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Compose preview of the whole application rendered by the Android Studio
+ * preview tooling.
+ */
 @Preview
 @Composable
 fun AppAndroidPreview() {
