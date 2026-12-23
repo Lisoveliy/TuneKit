@@ -393,7 +393,7 @@ private fun ScaleSection(
     textMeasurer: TextMeasurer,
     modifier: Modifier = Modifier,
 ) {
-    val inTune = state.status == TunerStatus.InTune
+    val inTune = state.isInTuneLit
     val trail = state.trail
 
     // Frame ticker that invalidates the draw phase so the trail can fade.
@@ -557,7 +557,7 @@ private fun TargetValuesBlock(
         noteFirst -> frequencyText
         else -> noteText
     }
-    val inTune = target.status == TunerStatus.InTune
+    val inTune = target.isInTuneLit
     val primaryColor = if (inTune) AccentGreen else White
     val secondaryColor = if (inTune) AccentGreen.copy(alpha = 0.8f) else Gray
 
@@ -618,7 +618,7 @@ private fun TargetValuesBlock(
  * @return Marker position in the `0f..1f` range.
  */
 private fun markerFraction(state: TunerMeasurementState): Float {
-    if (state.status == TunerStatus.InTune) return 0.5f
+    if (state.isInTuneLit) return 0.5f
     return ((state.centsOffset + SCALE_RANGE_CENTS) / (2f * SCALE_RANGE_CENTS))
         .coerceIn(0f, 1f)
 }
@@ -639,7 +639,7 @@ private fun DrawScope.drawTunerScale(
     markerFraction: Float,
 ) {
     val midY = size.height / 2f
-    val inTune = state.status == TunerStatus.InTune
+    val inTune = state.isInTuneLit
     val markerColor = if (inTune) AccentGreen else White
 
     // Thin ticks every 10 cents; zero is occupied by the target line.

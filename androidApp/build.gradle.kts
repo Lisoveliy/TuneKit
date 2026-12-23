@@ -5,6 +5,26 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+val appVersionBase = "v0.1.0"
+val gitCommitHash = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("").ifEmpty { "unknown" }
+val gitDirty = runCatching {
+    providers.exec {
+        commandLine("git", "status", "--porcelain")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().isNotBlank()
+}.getOrDefault(false)
+val appVersionName = buildString {
+    append(appVersionBase)
+    append('-')
+    append(gitCommitHash)
+    if (gitDirty) append("-dirty")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_11
@@ -19,6 +39,15 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
 
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val variantOutput = output as? com.android.build.api.variant.impl.VariantOutputImpl ?: return@forEach
+            variantOutput.outputFileName.set("TuneKit-$appVersionName-${variant.name}.apk")
+        }
+    }
+}
+
 android {
     namespace = "org.lisdev.tunekit"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -28,7 +57,7 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "1.0"
+        versionName = appVersionName
     }
     packaging {
         resources {

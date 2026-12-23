@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Tests for the YIN fundamental frequency estimator on synthetic signals
@@ -89,6 +90,126 @@ class YinTest {
         assertNull(yin.findPitch(samples, SAMPLE_RATE))
     }
 
+    @Test
+    fun estimateReportsAcceptedDipDiagnostics() {
+        val samples = sine(440f, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
+        val estimate = assertNotNull(yin.findEstimate(samples, SAMPLE_RATE))
+        val frequency = assertNotNull(estimate.frequencyHz)
+        assertEquals(440f, frequency, 440f * MAX_RELATIVE_ERROR)
+        assertTrue(estimate.tau > 0)
+        val dip = assertNotNull(estimate.dipValue)
+        assertTrue(dip < Yin.DEFAULT_THRESHOLD)
+        assertEquals(dip, estimate.minNormalizedDifference)
+        assertEquals(estimate.tau, estimate.minNormalizedTau)
+    }
+
+    @Test
+    fun estimateReportsNoDipDiagnosticsOnNoise() {
+        val random = Random(RANDOM_SEED)
+        val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { random.nextFloat() * 2f - 1f }
+        val estimate = assertNotNull(yin.findEstimate(samples, SAMPLE_RATE))
+        assertNull(estimate.frequencyHz)
+        assertEquals(-1, estimate.tau)
+        assertNull(estimate.dipValue)
+        assertTrue(estimate.minNormalizedDifference >= Yin.DEFAULT_THRESHOLD)
+        assertTrue(estimate.minNormalizedTau in 2..Yin.DEFAULT_WINDOW_SIZE / 2)
+    }
+
+    @Test
+    fun continuationFindsTrackedPitchWhenPrimaryDipMisses() {
+        val noisy = noisySine(440f)
+        val strict = Yin(threshold = 0.001f)
+        val estimate = assertNotNull(
+            strict.findEstimate(
+                samples = noisy,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = 440f,
+                continuationThreshold = 0.5f,
+            ),
+        )
+        assertNull(estimate.frequencyHz)
+        val continuation = assertNotNull(estimate.continuationFrequencyHz)
+        assertEquals(440f, continuation, 440f * 0.01f)
+        assertTrue(assertNotNull(estimate.continuationDipValue) < 0.5f)
+    }
+
+    @Test
+    fun continuationRejectsExpectedPitchAbsentFromSignal() {
+        val noisy = noisySine(440f)
+        val strict = Yin(threshold = 0.001f)
+        val estimate = assertNotNull(
+            strict.findEstimate(
+                samples = noisy,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = 330f,
+                continuationThreshold = 0.1f,
+            ),
+        )
+        assertNull(estimate.frequencyHz)
+        assertNull(estimate.continuationFrequencyHz)
+    }
+
+    @Test
+    fun continuationAcceptsWeakFundamentalWhenOddSupportIsLow() {
+        val samples = harmonicTone(
+            fundamentalHz = TRACKED_HZ,
+            fundamentalAmplitude = 0.05f,
+            secondHarmonicAmplitude = 0.5f,
+        )
+        val estimate = assertNotNull(
+            yin.findEstimate(
+                samples = samples,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = TRACKED_HZ,
+            ),
+        )
+        val continuation = assertNotNull(estimate.continuationFrequencyHz)
+        assertEquals(TRACKED_HZ, continuation, TRACKED_HZ * MAX_RELATIVE_ERROR)
+        val oddSupport = assertNotNull(estimate.continuationSupport)
+        assertTrue(oddSupport < 0.40f, "Expected low odd support, got $oddSupport")
+        assertTrue(assertNotNull(estimate.continuationFundamentalSupport) >= Yin.CONTINUATION_FUNDAMENTAL_RATIO)
+    }
+
+    @Test
+    fun continuationRejectsHigherHarmonicTones() {
+        for (multiple in HIGHER_HARMONICS) {
+            val frequency = TRACKED_HZ * multiple
+            val samples = sine(frequency, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
+            val estimate = assertNotNull(
+                yin.findEstimate(
+                    samples = samples,
+                    sampleRate = SAMPLE_RATE,
+                    continuationFrequencyHz = TRACKED_HZ,
+                ),
+            )
+            assertNull(
+                estimate.continuationFrequencyHz,
+                "Continuation locked onto ${multiple}x tone",
+            )
+            val detected = assertNotNull(estimate.frequencyHz, "Primary missed ${multiple}x tone")
+            assertEquals(frequency, detected, frequency * CEILING_MAX_RELATIVE_ERROR)
+        }
+    }
+
+    /** A tone with a weak fundamental and a strong second harmonic. */
+    private fun harmonicTone(
+        fundamentalHz: Float,
+        fundamentalAmplitude: Float,
+        secondHarmonicAmplitude: Float,
+    ): FloatArray = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+        val phase = 2.0 * PI * fundamentalHz * index / SAMPLE_RATE
+        (fundamentalAmplitude * sin(phase) + secondHarmonicAmplitude * sin(2.0 * phase)).toFloat()
+    }
+
+    /** A 440 Hz-like tone of the given frequency buried in fixed-seed noise. */
+    private fun noisySine(frequencyHz: Float): FloatArray {
+        val random = Random(RANDOM_SEED)
+        val tone = sine(frequencyHz, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE, amplitude = 0.4f)
+        return FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+            tone[index] + (random.nextFloat() * 2f - 1f) * 0.05f
+        }
+    }
+
     /**
      * Feeds the estimator with a pure sine at [expectedHz] and asserts the
      * estimate stays within the given relative tolerance of the expected
@@ -146,6 +267,12 @@ class YinTest {
 
         /** Maximum accepted relative error of the pitch estimate. */
         const val MAX_RELATIVE_ERROR = 0.001f
+
+        /** Pitch of the tracked note in continuation tests. */
+        const val TRACKED_HZ = 440f
+
+        /** Higher multiples of [TRACKED_HZ] that must not be mistaken for it. */
+        val HIGHER_HARMONICS = intArrayOf(2, 3, 4, 5)
 
         /** Wider tolerance for the detection ceiling estimate. */
         const val CEILING_MAX_RELATIVE_ERROR = 0.004f

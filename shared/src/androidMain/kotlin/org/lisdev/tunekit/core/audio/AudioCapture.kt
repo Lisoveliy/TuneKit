@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.core.telemetry.DebugAudioRecorder
+import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.jvm.Volatile
 
@@ -67,12 +70,16 @@ actual class AudioCapture {
     private val freeBuffers = ArrayDeque<FloatArray>()
 
     actual fun start(): Flow<FloatArray> {
+        val stats = CaptureStats()
         // Dropped chunks (oldest on overflow, leftovers on close) are
         // reclaimed by the channel itself, so no buffer can slip through.
         val chunkChannel = Channel<FloatArray>(
             capacity = CHUNK_CHANNEL_CAPACITY,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
-            onUndeliveredElement = { chunk -> returnChunk(chunk) },
+            onUndeliveredElement = { chunk ->
+                stats.dropped.incrementAndGet()
+                returnChunk(chunk)
+            },
         )
         return flow {
             if (!state.compareAndSet(CaptureState.IDLE, CaptureState.RUNNING)) {
@@ -86,12 +93,23 @@ actual class AudioCapture {
                     throw IllegalStateException("AudioRecord initialization failed")
                 }
                 record = created
+                DebugTelemetry.log("audio") {
+                    "start sampleRate=${AudioFormatSpec.SAMPLE_RATE} chunk=$CHUNK_FRAMES " +
+                        "channelCapacity=$CHUNK_CHANNEL_CAPACITY " +
+                        "bufferFrames=${created.bufferSizeInFrames}"
+                }
+                val startedAtNanos = System.nanoTime()
+                val pcmDump = DebugAudioRecorder()
                 try {
                     created.startRecording()
+                    pcmDump.start()
                     coroutineScope {
-                        val reader = launch(Dispatchers.IO) { readLoop(created, chunkChannel) }
+                        val reader = launch(Dispatchers.IO) {
+                            readLoop(created, chunkChannel, stats, startedAtNanos, pcmDump)
+                        }
                         try {
                             for (chunk in chunkChannel) {
+                                stats.delivered.incrementAndGet()
                                 emit(chunk)
                             }
                         } finally {
@@ -101,7 +119,14 @@ actual class AudioCapture {
                 } catch (e: CancellationException) {
                     throw e
                 } finally {
+                    pcmDump.close()
                     releaseRecord(created)
+                    val wallMs = (System.nanoTime() - startedAtNanos) / NANOS_PER_MILLI
+                    DebugTelemetry.log("audio") {
+                        "session_end chunks=${stats.readChunks.get()} frames=${stats.frames.get()} " +
+                            "dropped=${stats.dropped.get()} delivered=${stats.delivered.get()} " +
+                            "wallMs=$wallMs"
+                    }
                 }
             } finally {
                 // RUNNING -> IDLE only: a session ended by stop() stays in
@@ -116,11 +141,16 @@ actual class AudioCapture {
     actual fun recycle(chunk: FloatArray) = returnChunk(chunk)
 
     actual fun stop() {
+        val previous = state.get()
         // STOPPING is terminal for the session: set before starting a new
         // collection as well, so a stop() racing with the cold flow launch
         // wins and the collection fails fast instead of capturing anyway.
-        if (state.compareAndSet(CaptureState.IDLE, CaptureState.STOPPING)) return
+        if (state.compareAndSet(CaptureState.IDLE, CaptureState.STOPPING)) {
+            DebugTelemetry.log("audio") { "stop previous=$previous" }
+            return
+        }
         state.compareAndSet(CaptureState.RUNNING, CaptureState.STOPPING)
+        DebugTelemetry.log("audio") { "stop previous=$previous" }
         // Interrupting the blocking read unblocks the reader coroutine, which
         // exits its loop, closes the channel and ends the flow.
         record?.let { active -> runCatching { active.stop() } }
@@ -134,11 +164,21 @@ actual class AudioCapture {
      * device error, when the state leaves [CaptureState.RUNNING] ([stop])
      * or when the coroutine is cancelled.
      */
-    private suspend fun readLoop(created: AudioRecord, channel: Channel<FloatArray>) {
+    private suspend fun readLoop(
+        created: AudioRecord,
+        channel: Channel<FloatArray>,
+        stats: CaptureStats,
+        startedAtNanos: Long,
+        pcmDump: DebugAudioRecorder,
+    ) {
         val shortBuffer = ShortArray(CHUNK_FRAMES)
+        var lastStatsAtNanos = System.nanoTime()
         while (currentCoroutineContext().isActive && state.get() == CaptureState.RUNNING) {
             val read = created.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
             if (read > 0) {
+                stats.readChunks.incrementAndGet()
+                stats.frames.addAndGet(read.toLong())
+                pcmDump.write(shortBuffer, read)
                 val chunk = obtainChunk()
                 for (index in 0 until read) {
                     chunk[index] = shortBuffer[index] / FULL_SCALE
@@ -151,14 +191,51 @@ actual class AudioCapture {
                     // buffer here since no consumer will get it.
                     returnChunk(chunk)
                 }
+                val now = System.nanoTime()
+                if (now - lastStatsAtNanos >= STATS_PERIOD_NANOS) {
+                    lastStatsAtNanos = now
+                    logStats(stats, startedAtNanos, now)
+                }
             } else if (read < 0) {
                 // A negative read is a device error; the stream ends.
+                DebugTelemetry.log("audio") { "read_error code=$read state=${state.get()}" }
                 break
             } else {
                 delay(NO_DATA_PAUSE_MS)
             }
         }
         channel.close()
+    }
+
+    /**
+     * Emits a compact capture health line: wall clock versus captured audio
+     * time exposes a stalled device, while the dropped/delivered counters
+     * show whether the analysis consumer falls behind the real-time input.
+     */
+    private fun logStats(stats: CaptureStats, startedAtNanos: Long, nowNanos: Long) {
+        val wallMs = (nowNanos - startedAtNanos) / NANOS_PER_MILLI
+        val frames = stats.frames.get()
+        val audioMs = frames * 1_000L / AudioFormatSpec.SAMPLE_RATE
+        DebugTelemetry.log("audio") {
+            "stats wallMs=$wallMs audioMs=$audioMs chunks=${stats.readChunks.get()} " +
+                "dropped=${stats.dropped.get()} delivered=${stats.delivered.get()} state=${state.get()}"
+        }
+    }
+
+    /** Counters of one capture session used by debug telemetry. */
+    private class CaptureStats {
+
+        /** Chunks returned by [AudioRecord.read]. */
+        val readChunks = AtomicLong()
+
+        /** Captured PCM frames across all chunks. */
+        val frames = AtomicLong()
+
+        /** Chunks dropped before reaching the consumer. */
+        val dropped = AtomicLong()
+
+        /** Chunks delivered to the flow consumer. */
+        val delivered = AtomicLong()
     }
 
     /** Takes a pooled chunk buffer or allocates a fresh one. */
@@ -190,7 +267,10 @@ actual class AudioCapture {
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
         )
-        if (minBufferBytes <= 0) return null
+        if (minBufferBytes <= 0) {
+            DebugTelemetry.log("audio") { "init_failed minBufferBytes=$minBufferBytes" }
+            return null
+        }
         val bufferBytes = maxOf(
             minBufferBytes * 2,
             CHUNK_FRAMES * AudioFormatSpec.BYTES_PER_FRAME * 4,
@@ -203,6 +283,9 @@ actual class AudioCapture {
             bufferBytes,
         )
         if (created.state == AudioRecord.STATE_INITIALIZED) return created
+        DebugTelemetry.log("audio") {
+            "init_failed state=${created.state} minBufferBytes=$minBufferBytes bufferBytes=$bufferBytes"
+        }
         runCatching { created.release() }
         return null
     }
@@ -235,5 +318,11 @@ actual class AudioCapture {
 
         /** Pause between reads that return no data yet, milliseconds. */
         const val NO_DATA_PAUSE_MS = 2L
+
+        /** Period of the capture health telemetry lines, nanoseconds. */
+        const val STATS_PERIOD_NANOS = 1_000_000_000L
+
+        /** Nanoseconds in one millisecond. */
+        const val NANOS_PER_MILLI = 1_000_000L
     }
 }

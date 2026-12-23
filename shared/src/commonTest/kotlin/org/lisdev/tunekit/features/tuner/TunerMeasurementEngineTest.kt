@@ -94,12 +94,28 @@ class TunerMeasurementEngineTest {
         val engine = engine()
         val source = SineSource(440f)
         repeat(3) { engine.process(source.chunk()) }
-        repeat(2) { engine.process(FloatArray(CHUNK_SIZE)) }
+        repeat(SILENCE_CHUNKS) { engine.process(FloatArray(CHUNK_SIZE)) }
         val newTone = engine.process(SineSource(880f).chunk()).single().frequencyHz!!
 
         // After silence the smoother starts from a fresh estimate instead of
         // dragging the 880 Hz tone down towards the remembered 440 Hz.
         assertEquals(880f, newTone, 880f * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun briefLossHoldsLastPitchThenGoesSilent() {
+        val engine = engine()
+        val source = SineSource(440f)
+        repeat(4) { engine.process(source.chunk()) }
+
+        val firstHold = assertNotNull(engine.process(FloatArray(CHUNK_SIZE)).single().frequencyHz)
+        val secondHold = assertNotNull(engine.process(FloatArray(CHUNK_SIZE)).single().frequencyHz)
+        assertEquals(440f, firstHold, 440f * MAX_RELATIVE_ERROR)
+        assertEquals(440f, secondHold, 440f * MAX_RELATIVE_ERROR)
+
+        val tail = mutableListOf<PitchFrame>()
+        repeat(SILENCE_CHUNKS) { tail += engine.process(FloatArray(CHUNK_SIZE)) }
+        assertTrue(tail.last().frequencyHz == null, "Hold must expire into silence")
     }
 
     @Test
@@ -110,6 +126,108 @@ class TunerMeasurementEngineTest {
 
         // One analysis per hop: (4096 − 2048) / 1024 + 1 = 3 frames.
         assertEquals(3, frames.size)
+    }
+
+    @Test
+    fun acquiresNewNoteThreeTimesHigher() {
+        val engine = engine()
+        val lower = SineSource(110f)
+        repeat(5) { engine.process(lower.chunk()) }
+        val higher = SineSource(330f)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(6) { frames += engine.process(higher.chunk()) }
+        val last = assertNotNull(frames.last().frequencyHz)
+        assertEquals(330f, last, 330f * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun downwardPitchChangesAcquireWithoutHold() {
+        for (factor in DOWNWARD_FACTORS) {
+            val engine = engine()
+            val high = SineSource(TRACKED_HIGH_HZ)
+            repeat(5) { engine.process(high.chunk()) }
+            val expected = TRACKED_HIGH_HZ * factor
+            val low = SineSource(expected)
+            val frames = mutableListOf<PitchFrame>()
+            repeat(4) { frames += engine.process(low.chunk()) }
+            val last = assertNotNull(frames.last().frequencyHz)
+            assertEquals(expected, last, expected * MAX_RELATIVE_ERROR)
+        }
+    }
+
+    @Test
+    fun subIdleSubharmonicDoesNotReplaceTrackedPitch() {
+        val engine = engine()
+        val tone = SineSource(440f)
+        repeat(5) { engine.process(tone.chunk()) }
+        val subharmonic = SineSource(220f, amplitude = SUB_IDLE_HUM_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(15) { frames += engine.process(subharmonic.chunk()) }
+
+        assertNull(frames.last().frequencyHz, "Sub-idle subharmonic must expire to silence")
+        assertTrue(
+            frames.none { frame -> frame.frequencyHz?.let { abs(it - 220f) < 1f } == true },
+            "Engine acquired sub-idle subharmonic: $frames",
+        )
+    }
+
+    @Test
+    fun softToneAboveIdleGateIsAcquired() {
+        val engine = engine()
+        val source = SineSource(92.5f, amplitude = SOFT_TONE_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(6) { frames += engine.process(source.chunk()) }
+
+        val frequency = assertNotNull(frames.last().frequencyHz)
+        assertEquals(92.5f, frequency, 92.5f * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun tonalFloorBelowIdleGateDoesNotReplaceTrackedPitch() {
+        val engine = engine()
+        val tone = SineSource(440f)
+        repeat(5) { engine.process(tone.chunk()) }
+        val hum = SineSource(50f, amplitude = SUB_IDLE_HUM_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(15) { frames += engine.process(hum.chunk()) }
+
+        assertNull(frames.last().frequencyHz, "Sub-idle tonal floor must expire to silence")
+        assertTrue(
+            frames.none { frame -> frame.frequencyHz?.let { abs(it - 50f) < 1f } == true },
+            "Engine acquired sub-idle 50 Hz hum: $frames",
+        )
+    }
+
+    @Test
+    fun quietToneBelowIdleGateStaysSilent() {
+        val engine = engine()
+        val source = SineSource(440f, amplitude = QUIET_TAIL_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(6) { frames += engine.process(source.chunk()) }
+
+        // RMS of the quiet sine (~0.0021) is above the tracking gate but
+        // below the idle gate: with no note tracked yet the engine must not
+        // open the analyzer on room-level signal.
+        assertEquals(5, frames.size)
+        for (frame in frames) {
+            assertNull(frame.frequencyHz)
+        }
+    }
+
+    @Test
+    fun quietTailStaysTrackedAfterLoudTone() {
+        val engine = engine()
+        val source = SineSource(440f)
+        repeat(4) { engine.process(source.chunk()) }
+
+        source.amplitude = QUIET_TAIL_AMPLITUDE
+        engine.process(source.chunk())
+        val tail = assertNotNull(engine.process(source.chunk()).single().frequencyHz)
+
+        // The full quiet window (~0.0021 RMS) sits below the idle gate but
+        // above the tracking gate: the decaying note must keep tracking
+        // instead of being cut off by the silence gate.
+        assertEquals(440f, tail, 440f * MAX_RELATIVE_ERROR)
     }
 
     /** Creates the engine with the compact window used by the tests. */
@@ -123,13 +241,16 @@ class TunerMeasurementEngineTest {
      * carried across the chunks, so the stream is a single uninterrupted
      * sine instead of concatenated phase-restarting pieces.
      */
-    private class SineSource(private val frequencyHz: Float) {
+    private class SineSource(
+        private val frequencyHz: Float,
+        var amplitude: Float = SINE_AMPLITUDE,
+    ) {
 
         /** Absolute index of the next emitted sample. */
         private var nextSample = 0
 
         fun chunk(): FloatArray = FloatArray(CHUNK_SIZE) { index ->
-            SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * (nextSample + index) / SAMPLE_RATE).toFloat()
+            amplitude * sin(2.0 * PI * frequencyHz * (nextSample + index) / SAMPLE_RATE).toFloat()
         }.also { nextSample += CHUNK_SIZE }
     }
 
@@ -153,6 +274,30 @@ class TunerMeasurementEngineTest {
 
         /** Amplitude of the test sines, far above the silence gate. */
         const val SINE_AMPLITUDE = 0.5f
+
+        /**
+         * Amplitude of the decaying tail: its RMS (~0.0021) is below the
+         * idle silence gate (0.003) but above the tracking gate (0.0004).
+         */
+        const val QUIET_TAIL_AMPLITUDE = 0.003f
+
+        /** Amplitude of the sub-idle hum; RMS is roughly 0.0021. */
+        const val SUB_IDLE_HUM_AMPLITUDE = 0.003f
+
+        /**
+         * Amplitude of a soft plucked low string; its RMS (~0.0042) is
+         * above the idle gate but well below normal loud notes.
+         */
+        const val SOFT_TONE_AMPLITUDE = 0.006f
+
+        /** High note of the downward transition test in hertz. */
+        const val TRACKED_HIGH_HZ = 880f
+
+        /** Downward ratios that used to be rejected through the hold. */
+        val DOWNWARD_FACTORS = floatArrayOf(0.5f, 1f / 3f, 0.25f)
+
+        /** Enough silent chunks to expire the hold and reset the smoothing. */
+        const val SILENCE_CHUNKS = 10
 
         /** Maximum accepted relative error of a tracked pitch. */
         const val MAX_RELATIVE_ERROR = 0.001f

@@ -326,17 +326,18 @@ private fun TuningSelector(
             )
         }
         if (active) {
+            val inTune = target.isInTuneLit
             TuningNotesRow(
                 tuning = state.selectedTuning,
                 selectedIndex = target.tuningNoteIndex,
-                inTune = target.status == TunerStatus.InTune,
+                inTune = inTune,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
             Text(
                 text = tuningStatusText(target),
-                color = if (target.status == TunerStatus.InTune) AccentGreen else Gray,
+                color = if (inTune) AccentGreen else Gray,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.End,
                 modifier = Modifier
@@ -371,12 +372,14 @@ private fun tuningStatusText(target: TunerTargetState): String {
 /**
  * All notes of the selected tuning shown as a wrapping row of labels; the
  * entry the tuner is currently resolving against is highlighted in white,
- * and in green while the pitch is inside the hit threshold, while the
- * remaining notes stay gray. `null` tunings (none selected) render nothing.
+ * and in green while the In-Tune highlight is lit (including the latched
+ * state), while the remaining notes stay gray. `null` tunings render
+ * nothing.
  *
  * @param tuning Tuning whose notes are listed; `null` renders nothing.
  * @param selectedIndex Index of the current target within [tuning.notes].
- * @param inTune Whether the current pitch is inside the hit threshold.
+ * @param inTune Whether the selected note should be lit as In-Tune,
+ * including the latched highlight after the signal stops.
  * @param modifier Modifier for the row root.
  */
 @Composable

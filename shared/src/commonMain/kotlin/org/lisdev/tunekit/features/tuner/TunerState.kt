@@ -136,6 +136,9 @@ data class TunerUiState(
  * @property trail Recent marker positions retained for the fading trail.
  * Points keep their actual cents deviation even while the marker snaps to
  * the center inside the threshold (see [TunerTrailPoint]).
+ * @property inTuneLatched Whether the green In-Tune highlight stays lit
+ * after the signal disappeared: set when the last measured pitch was
+ * In-Tune and cleared as soon as a new pitch frame leaves the threshold.
  */
 @Immutable
 data class TunerMeasurementState(
@@ -146,7 +149,16 @@ data class TunerMeasurementState(
     val status: TunerStatus = TunerStatus.Silence,
     val tuningNoteIndex: Int? = null,
     val trail: PersistentList<TunerTrailPoint> = persistentListOf(),
+    val inTuneLatched: Boolean = false,
 ) {
+
+    /**
+     * Whether the scale and marker should be rendered green: either the
+     * current status is [TunerStatus.InTune] or the latched highlight keeps
+     * the last In-Tune reading visible after the sound stopped.
+     */
+    val isInTuneLit: Boolean
+        get() = status == TunerStatus.InTune || (status == TunerStatus.Silence && inTuneLatched)
 
     /**
      * Slow-changing slice of this measurement: everything a composable needs
@@ -158,6 +170,7 @@ data class TunerMeasurementState(
             targetNote = targetNote,
             targetFrequency = targetFrequency,
             tuningNoteIndex = tuningNoteIndex,
+            inTuneLatched = inTuneLatched,
         )
 }
 
@@ -179,6 +192,8 @@ data class TunerMeasurementState(
  * @property tuningNoteIndex Index of the current target within the notes
  * of the selected tuning; `null` outside the automatic mode or when no
  * tuning entry matches.
+ * @property inTuneLatched Whether the last In-Tune highlight survives the
+ * loss of the signal (see [TunerMeasurementState.inTuneLatched]).
  */
 @Immutable
 data class TunerTargetState(
@@ -186,4 +201,10 @@ data class TunerTargetState(
     val targetNote: String? = "A4",
     val targetFrequency: Float = 440f,
     val tuningNoteIndex: Int? = null,
-)
+    val inTuneLatched: Boolean = false,
+) {
+
+    /** Whether the target block should be rendered green. */
+    val isInTuneLit: Boolean
+        get() = status == TunerStatus.InTune || (status == TunerStatus.Silence && inTuneLatched)
+}
