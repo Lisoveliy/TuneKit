@@ -84,7 +84,9 @@ internal class TuningRepository(
         val restored = when (result) {
             is TunerLoadResult.Loaded -> current.copy(
                 settings = result.state.settings,
-                tunings = Tuning.presets() + result.state.customTunings,
+                tunings = Tuning.presets() + result.state.customTunings.filterNot {
+                    it.isPreset || TuningPreset.fromId(it.id) != null
+                },
             )
 
             TunerLoadResult.Empty, TunerLoadResult.Error -> current
@@ -138,12 +140,14 @@ internal class TuningRepository(
 
     /**
      * Closes the tuning list and opens the editor with the contents of the
-     * given custom tuning.
+     * given custom tuning. Built-in presets cannot be edited: a preset
+     * identifier leaves the state unchanged.
      *
      * @param tuningId Identifier of the custom tuning to edit.
      */
     fun editTuning(tuningId: String) {
         val tuning = _state.value.tunings.firstOrNull { it.id == tuningId } ?: return
+        if (tuning.isPreset || TuningPreset.fromId(tuningId) != null) return
         _state.update {
             it.copy(
                 tuningPickerVisible = false,
@@ -202,7 +206,7 @@ internal class TuningRepository(
     /**
      * Saves the editor draft: updates the existing custom tuning or, when
      * creating, appends a new tuning and selects it. A draft with an empty
-     * name or without notes is discarded.
+     * name, without notes or targeting a built-in preset is discarded.
      */
     fun saveTuningEditor() {
         val saved = _state.value.editor.toTuning(newTuningId) ?: return
@@ -212,11 +216,15 @@ internal class TuningRepository(
     /**
      * Deletes a custom tuning and closes the editor. When the deleted
      * tuning was selected, the selection falls back to the guitar standard
-     * preset.
+     * preset. Built-in presets cannot be deleted: a preset identifier
+     * leaves the state unchanged.
      *
      * @param tuningId Identifier of the tuning to delete.
      */
     fun deleteTuning(tuningId: String) {
+        if (TuningPreset.fromId(tuningId) != null) return
+        val existing = _state.value.tunings.firstOrNull { it.id == tuningId }
+        if (existing?.isPreset == true) return
         mutatePersistent { it.withDeletedTuning(tuningId) }
     }
 

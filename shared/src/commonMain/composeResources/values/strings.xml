@@ -76,6 +76,7 @@
     <string name="tuner_no_notes">No notes yet</string>
     <string name="tuner_note">Note</string>
     <string name="tuner_frequency">Frequency</string>
+    <string name="tuner_frequency_range_error">Enter a value from %1$s to %2$s Hz</string>
     <string name="tuner_octave">Octave</string>
     <string name="tuner_ok">OK</string>
 </resources>

@@ -53,6 +53,7 @@ import tunekit.shared.generated.resources.tuner_delete_tuning
 import tunekit.shared.generated.resources.tuner_edit_note
 import tunekit.shared.generated.resources.tuner_edit_tuning
 import tunekit.shared.generated.resources.tuner_frequency
+import tunekit.shared.generated.resources.tuner_frequency_range_error
 import tunekit.shared.generated.resources.tuner_new_tuning
 import tunekit.shared.generated.resources.tuner_no_notes
 import tunekit.shared.generated.resources.tuner_note
@@ -404,7 +405,7 @@ private data class EntryPickerState(
      * tuner (see [TUNING_NOTE_FREQUENCY_RANGE_HZ]); `null` when invalid.
      */
     val frequency: Float?
-        get() = frequencyText.toFloatOrNull()?.takeIf { it in TUNING_NOTE_FREQUENCY_RANGE_HZ }
+        get() = parseFrequencyInput(frequencyText)
 }
 
 /**
@@ -424,7 +425,7 @@ private fun initialPickerState(target: EntryPickerTarget): EntryPickerState = wh
 
         is TuningNote.ByFrequency -> EntryPickerState(
             byFrequency = true,
-            frequencyText = formatHertz(current.frequency),
+            frequencyText = frequencyInputText(current.frequency),
         )
     }
 }
@@ -453,6 +454,12 @@ private fun EntryPickerContent(
     val octaveLabel = stringResource(Res.string.tuner_octave)
     val okLabel = stringResource(Res.string.tuner_ok)
     val unitHz = stringResource(Res.string.unit_hz)
+    val frequencyRangeError = stringResource(
+        Res.string.tuner_frequency_range_error,
+        formatHertz(TUNING_NOTE_FREQUENCY_RANGE_HZ.start),
+        formatHertz(TUNING_NOTE_FREQUENCY_RANGE_HZ.endInclusive),
+    )
+    val showFrequencyError = state.byFrequency && state.frequencyText.isNotBlank() && state.frequency == null
     val confirmEnabled = !state.byFrequency || state.frequency != null
 
     Column(
@@ -502,12 +509,18 @@ private fun EntryPickerContent(
             OutlinedTextField(
                 value = state.frequencyText,
                 onValueChange = { raw ->
-                    val filtered = raw.filter { it.isDigit() || it == '.' }
-                    if (filtered.count { it == '.' } <= 1) {
-                        state = state.copy(frequencyText = filtered.take(7))
+                    val filtered = filterFrequencyInput(raw)
+                    if (filtered != null) {
+                        state = state.copy(frequencyText = filtered)
                     }
                 },
                 label = { Text(unitHz) },
+                isError = showFrequencyError,
+                supportingText = if (showFrequencyError) {
+                    { Text(frequencyRangeError) }
+                } else {
+                    null
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 colors = TextFieldDefaults.colors(

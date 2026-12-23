@@ -16,6 +16,11 @@ enum class TunerMode {
 /**
  * Persistent settings of the tuner tool.
  *
+ * The threshold bounds are kept ordered ([thresholdMinCents] must not
+ * exceed [thresholdMaxCents]); constructing the settings with inverted
+ * bounds throws [IllegalArgumentException], so [isInTune] can never
+ * silently reject every measurement.
+ *
  * @property mode Target resolution mode.
  * @property soundOnHit Whether a short beep is played when entering the
  * in-tune status.
@@ -35,6 +40,12 @@ data class TunerSettings(
     val thresholdMaxCents: Float = DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
 ) {
+    init {
+        require(thresholdMinCents <= thresholdMaxCents) {
+            "Threshold lower bound $thresholdMinCents must not exceed upper bound $thresholdMaxCents"
+        }
+    }
+
     /**
      * Whether the given cents deviation is inside the hit threshold.
      *

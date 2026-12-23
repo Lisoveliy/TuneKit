@@ -63,6 +63,20 @@ class TunerStateMutationsTest {
     }
 
     @Test
+    fun presetDraftIsDiscarded() {
+        val draft = TuningEditorState(
+            visible = true,
+            tuningId = TuningPreset.GUITAR_STANDARD.id,
+            name = "Override",
+            notes = draftNotes,
+        )
+        var idRequests = 0
+
+        assertNull(draft.toTuning { idRequests += 1; "custom-new" })
+        assertEquals(0, idRequests)
+    }
+
+    @Test
     fun noteMutationsIgnoreOutOfRangeIndexes() {
         val draft = TuningEditorState(visible = true, notes = draftNotes)
         val replacement = TuningNote.ByFrequency(123f)
@@ -105,6 +119,42 @@ class TunerStateMutationsTest {
 
         assertEquals(state.tunings.size, updated.tunings.size)
         assertSame(replacement, updated.tunings.first { it.id == existing.id })
+    }
+
+    @Test
+    fun savingAPresetIsIgnored() {
+        val state = TunerUiState(
+            editor = TuningEditorState(
+                visible = true,
+                tuningId = TuningPreset.GUITAR_STANDARD.id,
+                name = "Override",
+                notes = draftNotes,
+            ),
+        )
+        val replacement = Tuning(
+            id = TuningPreset.GUITAR_STANDARD.id,
+            customName = "Override",
+            notes = draftNotes,
+        )
+
+        val updated = state.withSavedTuning(replacement)
+
+        assertEquals(state, updated)
+        assertEquals(Tuning.presets(), updated.tunings)
+    }
+
+    @Test
+    fun deletingAPresetIsIgnored() {
+        val state = TunerUiState(
+            settings = TunerSettings(selectedTuningId = TuningPreset.GUITAR_STANDARD.id),
+            tunings = Tuning.presets(),
+            editor = TuningEditorState(visible = true),
+        )
+
+        val updated = state.withDeletedTuning(TuningPreset.GUITAR_STANDARD.id)
+
+        assertEquals(state, updated)
+        assertTrue(updated.tunings.any { it.id == TuningPreset.GUITAR_STANDARD.id && it.isPreset })
     }
 
     @Test

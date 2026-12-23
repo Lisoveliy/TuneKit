@@ -2,6 +2,7 @@ package org.lisdev.tunekit.core.settings
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -65,5 +66,20 @@ class TunerSettingsTest {
         settings = TunerSettings(thresholdMaxCents = 50f)
         settings = settings.increaseMaxThreshold()
         assertEquals(TunerSettings.THRESHOLD_LIMIT, settings.thresholdMaxCents)
+    }
+
+    @Test
+    fun invertedThresholdsAreRejected() {
+        assertFailsWith<IllegalArgumentException> {
+            TunerSettings(thresholdMinCents = 10f, thresholdMaxCents = -10f)
+        }
+    }
+
+    @Test
+    fun equalThresholdsAreAllowed() {
+        val settings = TunerSettings(thresholdMinCents = 5f, thresholdMaxCents = 5f)
+
+        assertTrue(settings.isInTune(5f))
+        assertFalse(settings.isInTune(5.01f))
     }
 }
