@@ -59,7 +59,7 @@ import tunekit.shared.generated.resources.tuner_cancel
 private val PreviewSettingsUiState = SettingsUiState(
     loaded = true,
     language = AppLanguage.System,
-    version = "1.0",
+    version = "v0.1.0-ee242ab",
 )
 
 /**

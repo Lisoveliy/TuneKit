@@ -32,9 +32,12 @@ import kotlin.math.sqrt
  * enough period.
  * @property continuationDipValue Normalized difference at the continuation
  * dip, or `null` when no continuation pitch was found.
- * @property continuationSupport Normalized spectral support of the expected
- * continuation pitch (sum of its first odd harmonics divided by the frame
- * RMS), or `null` when no continuation pitch was requested.
+ * @property continuationSupport Normalized odd harmonic support of the
+ * expected continuation pitch (sum of its 1x, 3x and 5x magnitudes divided
+ * by the frame RMS), or `null` when no continuation pitch was requested.
+ * @property continuationFundamentalSupport Normalized magnitude of the
+ * expected fundamental (1x) divided by the frame RMS, or `null` when no
+ * continuation pitch was requested.
  */
 data class YinEstimate(
     val frequencyHz: Float?,
@@ -47,6 +50,7 @@ data class YinEstimate(
     val continuationFrequencyHz: Float? = null,
     val continuationDipValue: Float? = null,
     val continuationSupport: Float? = null,
+    val continuationFundamentalSupport: Float? = null,
 )
 
 /**
@@ -64,11 +68,12 @@ data class YinEstimate(
  * When the caller supplies an expected continuation pitch (the pitch
  * currently being tracked), the search examines a narrow lag band around
  * that pitch first. The band is accepted only when its normalized
- * difference is confident and the window still carries the odd harmonics of
- * the expected fundamental: a pure tone an octave higher is periodic at the
- * expected lag too, but lacks those odd harmonics, so it is not mistaken for
- * the tracked note. Without a confident continuation the classic full search
- * runs and a new note can be acquired.
+ * difference is confident and the window still carries the expected
+ * fundamental together with its odd harmonics: a pure tone an octave
+ * higher is periodic at the expected lag too, while a tone three or five
+ * times higher could masquerade as one of the expected odd harmonics if the
+ * fundamental were not checked. Without a confident continuation the
+ * classic full search runs and a new note can be acquired.
  *
  * The algorithm is pure Kotlin without dependencies on Compose or Android,
  * so it is unit-testable on the JVM and reusable by other targets.
@@ -150,8 +155,11 @@ class Yin(
             continuationBand(it, sampleRate, tauMax, continuationToleranceCents)
         }
         val expectedSupport = continuationFrequencyHz?.let {
-            oddHarmonicSupport(samples, size, sampleRate, it)
+            pitchSupport(samples, size, sampleRate, it)
         }
+        val expectedOddSupport = expectedSupport?.odd
+        val expectedFundamentalSupport = expectedSupport?.fundamental
+        val expectedPitchSupported = hasPitchSupport(expectedOddSupport, expectedFundamentalSupport)
 
         normalizedDifference[0] = 1f
         var runningSum = 0f
@@ -194,7 +202,7 @@ class Yin(
                 if (tau >= bandScanEnd) {
                     val bandAccepted = bandBestTau >= 0 &&
                         bandBestValue < continuationThreshold &&
-                        (expectedSupport ?: 0f) >= CONTINUATION_ODD_HARMONIC_RATIO
+                        expectedPitchSupported
                     if (bandAccepted || primaryDone) break
                 }
             } else if (primaryDone) {
@@ -205,7 +213,7 @@ class Yin(
         val bandAccepted = band != null &&
             bandBestTau >= 0 &&
             bandBestValue < continuationThreshold &&
-            (expectedSupport ?: 0f) >= CONTINUATION_ODD_HARMONIC_RATIO
+            expectedPitchSupported
         if (bandAccepted) {
             val interpolated = parabolicInterpolation(bandBestTau, tauMax)
             if (interpolated > 0f) {
@@ -221,7 +229,8 @@ class Yin(
                         minNormalizedTau = minTau,
                         continuationFrequencyHz = frequency,
                         continuationDipValue = bandBestValue,
-                        continuationSupport = expectedSupport,
+                        continuationSupport = expectedOddSupport,
+                        continuationFundamentalSupport = expectedFundamentalSupport,
                     )
                 }
             }
@@ -239,7 +248,8 @@ class Yin(
                     candidateFrequencyHz = null,
                     minNormalizedDifference = dipValue,
                     minNormalizedTau = primaryDip,
-                    continuationSupport = expectedSupport,
+                    continuationSupport = expectedOddSupport,
+                    continuationFundamentalSupport = expectedFundamentalSupport,
                 )
             }
             val frequency = sampleRate / interpolated
@@ -251,7 +261,8 @@ class Yin(
                 candidateFrequencyHz = frequency,
                 minNormalizedDifference = dipValue,
                 minNormalizedTau = primaryDip,
-                continuationSupport = expectedSupport,
+                continuationSupport = expectedOddSupport,
+                continuationFundamentalSupport = expectedFundamentalSupport,
             )
         }
 
@@ -263,7 +274,8 @@ class Yin(
             candidateFrequencyHz = null,
             minNormalizedDifference = minValue,
             minNormalizedTau = minTau,
-            continuationSupport = expectedSupport,
+            continuationSupport = expectedOddSupport,
+            continuationFundamentalSupport = expectedFundamentalSupport,
         )
     }
 
@@ -289,32 +301,37 @@ class Yin(
 
     /**
      * Spectral support of [baseFrequencyHz]: the sum of Hann-windowed
-     * Goertzel magnitudes at its first odd harmonics (1x, 3x, 5x), divided
-     * by the frame RMS. A genuine note of the expected pitch has strong odd
-     * harmonics, whereas a pure tone an octave higher has none at these
-     * frequencies.
+     * Goertzel magnitudes at its first odd harmonics (1x, 3x, 5x) and the
+     * magnitude of its fundamental (1x) alone, both divided by the frame
+     * RMS. The odd sum confirms harmonic content of the expected note, while
+     * the fundamental magnitude separates it from a note three or five
+     * times higher whose fundamental lands on one of the expected odd
+     * harmonics.
      */
-    private fun oddHarmonicSupport(
+    private fun pitchSupport(
         samples: FloatArray,
         size: Int,
         sampleRate: Int,
         baseFrequencyHz: Float,
-    ): Float {
+    ): PitchSupport? {
         var energy = 0.0
         for (index in 0 until size) {
             val sample = samples[index].toDouble()
             energy += sample * sample
         }
         val rms = sqrt(energy / size)
-        if (rms <= 0.0) return 0f
-        var sum = 0.0
+        if (rms <= 0.0) return null
+        var oddSum = 0.0
+        var fundamental = 0.0
         for (harmonic in ODD_HARMONICS) {
             val frequency = baseFrequencyHz * harmonic
             if (frequency < sampleRate / 2f) {
-                sum += spectralMagnitude(samples, size, sampleRate, frequency)
+                val magnitude = spectralMagnitude(samples, size, sampleRate, frequency)
+                oddSum += magnitude
+                if (harmonic == 1f) fundamental = magnitude
             }
         }
-        return (sum / rms).toFloat()
+        return PitchSupport(odd = (oddSum / rms).toFloat(), fundamental = (fundamental / rms).toFloat())
     }
 
     /** Hann-windowed Goertzel magnitude of one frequency in the frame. */
@@ -369,6 +386,14 @@ class Yin(
      */
     private data class LagBand(val lagMin: Int, val lagMax: Int)
 
+    /**
+     * Normalized spectral metrics of an expected pitch.
+     *
+     * @property odd Sum of the 1x, 3x and 5x magnitudes divided by RMS.
+     * @property fundamental Magnitude of the 1x fundamental divided by RMS.
+     */
+    private data class PitchSupport(val odd: Float, val fundamental: Float)
+
     companion object {
         /**
          * Default analysis window in samples. At the 44.1 kHz capture rate
@@ -397,6 +422,29 @@ class Yin(
          * same period multiple and low-level noise blips.
          */
         const val CONTINUATION_ODD_HARMONIC_RATIO = 0.40f
+
+        /**
+         * Minimum normalized magnitude of the expected fundamental (1x) for
+         * accepting a continuation dip or treating the tracked note as
+         * present. Sits below the weakest observed guitar fundamental while
+         * rejecting tones at 2x, 3x or 5x whose energy lies on a higher
+         * harmonic of the expected pitch.
+         */
+        const val CONTINUATION_FUNDAMENTAL_RATIO = 0.02f
+
+        /**
+         * Whether the normalized odd support and fundamental magnitude
+         * confirm that the expected pitch is actually present in the frame.
+         *
+         * @param oddSupport Sum of the expected odd harmonic magnitudes
+         * divided by RMS, or `null` when no continuation was requested.
+         * @param fundamentalSupport Magnitude of the expected fundamental
+         * divided by RMS, or `null` when no continuation was requested.
+         * @return `true` when both metrics reach their continuation thresholds.
+         */
+        fun hasPitchSupport(oddSupport: Float?, fundamentalSupport: Float?): Boolean =
+            (oddSupport ?: 0f) >= CONTINUATION_ODD_HARMONIC_RATIO &&
+                (fundamentalSupport ?: 0f) >= CONTINUATION_FUNDAMENTAL_RATIO
 
         /** Lower bound of the detection range in hertz. */
         const val MIN_FREQUENCY_HZ = 21f

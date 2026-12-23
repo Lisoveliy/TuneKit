@@ -71,12 +71,12 @@ internal class DebugAudioRecorder {
      */
     @Synchronized
     fun write(samples: ShortArray, length: Int) {
-        val output = stream ?: return
         if (length <= 0) return
         if (bytesWritten >= MAX_BYTES) {
-            closeLocked()
+            finishLocked()
             return
         }
+        val output = stream ?: return
         val count = minOf(length, samples.size)
         val byteCount = count * 2
         if (byteBuffer.size < byteCount) byteBuffer = ByteArray(byteCount)
@@ -92,21 +92,26 @@ internal class DebugAudioRecorder {
     /** Flushes and closes the dump, logging the number of captured bytes. */
     @Synchronized
     fun close() {
+        finishLocked()
+    }
+
+    /**
+     * Closes the active stream and resets the session state, logging the
+     * dump path and byte count before they are cleared. Calling it again
+     * when no dump is active is a no-op.
+     */
+    private fun finishLocked() {
+        val output = stream ?: return
         val wrote = bytesWritten
         val path = target?.absolutePath ?: "-"
-        closeLocked()
+        stream = null
+        target = null
+        bytesWritten = 0L
+        runCatching { output.flush() }
+        runCatching { output.close() }
         if (wrote > 0L) {
             DebugTelemetry.log("audio") { "pcm_dump_end path=$path bytes=$wrote" }
         }
-    }
-
-    /** Closes the stream and resets the session state. */
-    private fun closeLocked() {
-        val output = stream ?: return
-        stream = null
-        target = null
-        runCatching { output.flush() }
-        runCatching { output.close() }
     }
 
     private companion object {

@@ -28,17 +28,20 @@ data class PitchFrame(val frequencyHz: Float?)
  * [FrequencySmoother]).
  *
  * While a pitch is tracked, YIN first checks a narrow band around the
- * tracked frequency and verifies the odd harmonic support of that pitch,
- * which keeps a decaying note through noisy frames and rejects subharmonic
- * or octave errors. If the band does not hold, the full search acquires a
- * new note, except for candidates that are a subharmonic of the tracked
- * pitch or a harmonic of a note that is still spectrally present.
+ * tracked frequency and verifies the fundamental and odd harmonic support
+ * of that pitch, which keeps a decaying note through noisy frames and
+ * rejects subharmonic or octave errors. If the band does not hold, the full
+ * search acquires a new note, except for candidates that are a subharmonic
+ * of the tracked pitch or a harmonic of a note that is still spectrally
+ * present.
  *
  * The silence gate is hysteretic: while a pitch is tracked the lower
- * [trackingRmsThreshold] keeps the decaying tail in analysis, while idle
- * frames stay behind [silenceRmsThreshold] so background noise never loads
- * the analyzer. A short hold bridges brief losses before silence is
- * reported.
+ * [trackingRmsThreshold] keeps the decaying tail in analysis, but below the
+ * idle [silenceRmsThreshold] only the tracked pitch itself (a continuation
+ * or a primary estimate near it) may be accepted, so tonal background noise
+ * cannot acquire a new note and keep the tracker alive. Idle frames stay
+ * behind [silenceRmsThreshold] so background noise never loads the analyzer.
+ * A short hold bridges brief losses before silence is reported.
  *
  * The engine is pure Kotlin (no Android, no coroutines): the caller pushes
  * chunks with [process] and consumes the returned [PitchFrame]s, which
@@ -49,9 +52,10 @@ data class PitchFrame(val frequencyHz: Float?)
  * covering the detection floor.
  * @param hop Sliding window hop in samples; defines the frame rate.
  * @param smoothingTauSeconds Time constant of the pitch EMA in seconds.
- * @param silenceRmsThreshold RMS gate used while idle: windows below this
- * level are treated as silence and never reach YIN, keeping background noise
- * from loading the analyzer.
+ * @param silenceRmsThreshold RMS gate used while idle and for acquiring a
+ * new pitch while tracking: windows below this level stay silent unless a
+ * tracked pitch is still present in them, keeping background noise from
+ * loading the analyzer or replacing the tracked note.
  * @param trackingRmsThreshold Lower RMS gate used while a pitch is being
  * tracked: the decaying tail of a plucked note stays above it long after it
  * crossed the idle gate, so the note is not dropped while YIN still sees a
@@ -131,9 +135,11 @@ class TunerMeasurementEngine(
      * Analyzes the current full window. The gate is evaluated on the raw
      * level; while tracking, the extractor first looks near the tracked
      * pitch and only falls back to the full search for a genuinely new note.
-     * Below-gate or unresolved frames are held for up to
-     * [maxHoldFrames] frames before the pitch is dropped and the smoothing
-     * state is reset.
+     * Below the idle gate a tracked note may only be continued (or confirmed
+     * by a primary estimate near the tracked pitch), while a distant new
+     * pitch requires the idle gate. Below-gate or unresolved frames are held
+     * for up to [maxHoldFrames] frames before the pitch is dropped and the
+     * smoothing state is reset.
      *
      * @param window Full analysis window owned by [CaptureWindow]; it must
      * not be retained by this function.
@@ -141,6 +147,7 @@ class TunerMeasurementEngine(
     private fun analyze(window: FloatArray): PitchFrame {
         val started = timeSource.markNow()
         val level = rms(window)
+        val belowIdleGate = level < silenceRmsThreshold
         val gateThreshold = if (tracking) trackingRmsThreshold else silenceRmsThreshold
         val gated = level < gateThreshold
         val expected = if (tracking) lastTrackedHz else null
@@ -156,14 +163,20 @@ class TunerMeasurementEngine(
         val primary = estimate?.frequencyHz
         val continuation = estimate?.continuationFrequencyHz
         val expectedSupport = estimate?.continuationSupport
+        val expectedFundamentalSupport = estimate?.continuationFundamentalSupport
+        val expectedPitchPresent = Yin.hasPitchSupport(expectedSupport, expectedFundamentalSupport)
         val harmonicRejected = primary != null &&
             expected != null &&
             continuation == null &&
-            isHarmonicMismatch(primary, expected, expectedSupport)
+            isHarmonicMismatch(primary, expected, expectedPitchPresent)
+        val nearTracked = primary != null && expected != null && isNearTrackedPitch(primary, expected)
+        val primaryAccepted = primary != null &&
+            !harmonicRejected &&
+            (!tracking || !belowIdleGate || nearTracked)
         val rawFrequency = when {
             continuation != null -> continuation
-            harmonicRejected -> null
-            else -> primary
+            primaryAccepted -> primary
+            else -> null
         }
         val smoothed: Float?
         val gate: String
@@ -188,6 +201,7 @@ class TunerMeasurementEngine(
                 gated -> "silence"
                 estimate == null -> "invalid"
                 harmonicRejected -> "harmonic"
+                primary != null && !primaryAccepted -> "below_idle"
                 estimate.tau < 0 -> "nodip"
                 else -> "range"
             }
@@ -198,7 +212,8 @@ class TunerMeasurementEngine(
             DebugTelemetry.log("engine") {
                 "f=$frameCount gate=$gate rms=$level tau=${estimate?.tau ?: "-"} " +
                     "conf=${estimate?.dipValue ?: "-"} contConf=${estimate?.continuationDipValue ?: "-"} " +
-                    "sup=${expectedSupport ?: "-"} best=${estimate?.minNormalizedDifference ?: "-"} " +
+                    "sup=${expectedSupport ?: "-"} fund=${expectedFundamentalSupport ?: "-"} " +
+                    "best=${estimate?.minNormalizedDifference ?: "-"} " +
                     "bestTau=${estimate?.minNormalizedTau ?: "-"} " +
                     "cand=${estimate?.candidateFrequencyHz ?: "-"} raw=${rawFrequency ?: "-"} " +
                     "out=${smoothed ?: "-"} trk=$tracking hold=$holdFrames " +
@@ -211,23 +226,30 @@ class TunerMeasurementEngine(
     /**
      * Whether [measured] is harmonically related to the tracked [reference]
      * and therefore likely a YIN subharmonic/octave error rather than a new
-     * note. A subharmonic of the tracked pitch is always rejected; a
-     * harmonic is rejected only while the tracked pitch still has strong
-     * odd harmonic support in the spectrum, so a genuine octave change
-     * after the old note faded is still acquired.
+     * note. A subharmonic of the tracked pitch is always rejected; a harmonic
+     * is rejected only while the tracked pitch is still spectrally present
+     * (fundamental and odd harmonics), so a genuine change to a higher note
+     * after the old one faded is still acquired.
      */
     private fun isHarmonicMismatch(
         measured: Float,
         reference: Float,
-        expectedSupport: Float?,
+        expectedPitchPresent: Boolean,
     ): Boolean {
         val ratio = measured / reference
         if (SUBHARMONIC_RATIOS.any { abs(ratio / it - 1f) <= HARMONIC_TOLERANCE }) return true
         if (HARMONIC_RATIOS.any { abs(ratio / it - 1f) <= HARMONIC_TOLERANCE }) {
-            return (expectedSupport ?: 0f) >= Yin.CONTINUATION_ODD_HARMONIC_RATIO
+            return expectedPitchPresent
         }
         return false
     }
+
+    /**
+     * Whether [measured] is close enough to the tracked [reference] to be
+     * the same decaying note below the idle gate.
+     */
+    private fun isNearTrackedPitch(measured: Float, reference: Float): Boolean =
+        abs(measured / reference - 1f) <= NEAR_TRACKED_TOLERANCE
 
     /** Root mean square of the samples, the silence/level gate input. */
     private fun rms(samples: FloatArray): Float {
@@ -258,9 +280,11 @@ class TunerMeasurementEngine(
         /**
          * Idle RMS gate: windows below this level are treated as silence and
          * the analyzer is not invoked, so the background noise floor never
-         * loads YIN.
+         * loads YIN. Sits above the observed room noise floor and below the
+         * quietest soft plucked low guitar strings (soft F#2 reaches roughly
+         * 0.003-0.0047 RMS).
          */
-        const val SILENCE_RMS_THRESHOLD = 0.005f
+        const val SILENCE_RMS_THRESHOLD = 0.003f
 
         /**
          * Tracking RMS gate: while a pitch is being followed, the decaying
@@ -290,6 +314,12 @@ class TunerMeasurementEngine(
 
         /** Relative tolerance of the harmonic ratio check (about 100 cents). */
         private const val HARMONIC_TOLERANCE = 0.06f
+
+        /**
+         * Relative tolerance for treating a primary estimate below the idle
+         * gate as the still-decaying tracked pitch (about ±100 cents).
+         */
+        private const val NEAR_TRACKED_TOLERANCE = 0.06f
 
         /** Frequency ratios treated as a subharmonic of the tracked note. */
         private val SUBHARMONIC_RATIOS = floatArrayOf(0.25f, 1f / 3f, 0.5f)

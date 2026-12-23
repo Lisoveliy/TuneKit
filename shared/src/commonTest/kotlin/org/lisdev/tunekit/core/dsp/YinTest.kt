@@ -149,6 +149,27 @@ class YinTest {
         assertNull(estimate.continuationFrequencyHz)
     }
 
+    @Test
+    fun continuationRejectsHigherHarmonicTones() {
+        for (multiple in HIGHER_HARMONICS) {
+            val frequency = TRACKED_HZ * multiple
+            val samples = sine(frequency, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
+            val estimate = assertNotNull(
+                yin.findEstimate(
+                    samples = samples,
+                    sampleRate = SAMPLE_RATE,
+                    continuationFrequencyHz = TRACKED_HZ,
+                ),
+            )
+            assertNull(
+                estimate.continuationFrequencyHz,
+                "Continuation locked onto ${multiple}x tone",
+            )
+            val detected = assertNotNull(estimate.frequencyHz, "Primary missed ${multiple}x tone")
+            assertEquals(frequency, detected, frequency * CEILING_MAX_RELATIVE_ERROR)
+        }
+    }
+
     /** A 440 Hz-like tone of the given frequency buried in fixed-seed noise. */
     private fun noisySine(frequencyHz: Float): FloatArray {
         val random = Random(RANDOM_SEED)
@@ -215,6 +236,12 @@ class YinTest {
 
         /** Maximum accepted relative error of the pitch estimate. */
         const val MAX_RELATIVE_ERROR = 0.001f
+
+        /** Pitch of the tracked note in continuation tests. */
+        const val TRACKED_HZ = 440f
+
+        /** Higher multiples of [TRACKED_HZ] that must not be mistaken for it. */
+        val HIGHER_HARMONICS = intArrayOf(2, 3, 4, 5)
 
         /** Wider tolerance for the detection ceiling estimate. */
         const val CEILING_MAX_RELATIVE_ERROR = 0.004f
