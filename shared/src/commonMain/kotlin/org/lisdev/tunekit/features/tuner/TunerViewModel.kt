@@ -332,9 +332,11 @@ class TunerViewModel internal constructor(
                     // polling branch instead of a hot retry against a
                     // denied permission.
                     repository.setMicrophonePermission(MicrophonePermissionStatus.Denied)
-                } catch (_: Exception) {
-                    // Startup or streaming failed (e.g. the microphone was
-                    // taken by another app): retry after a short pause.
+                } catch (_: IllegalStateException) {
+                    // Device-level startup or streaming failure (e.g. the
+                    // microphone is taken by another app): retry after a
+                    // short pause. Other exceptions are programming errors
+                    // and are not swallowed by the retry loop.
                 }
                 if (isActive) {
                     delay(CAPTURE_RESTART_MS)

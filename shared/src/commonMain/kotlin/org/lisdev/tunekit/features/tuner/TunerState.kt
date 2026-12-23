@@ -46,6 +46,11 @@ internal object TunerTrail {
  * A single historical sample of the marker position used to draw the fading
  * trail.
  *
+ * Points store the actual cents deviation at the moment of the sample, not
+ * the snapped marker position: while [TunerStatus.InTune] the on-screen
+ * marker snaps to the scale center, whereas the trail keeps its true pitch
+ * position on the scale.
+ *
  * @property cents Deviation in cents at the moment of the sample.
  * @property inTune Whether the sample was taken while inside the hit
  * threshold.
@@ -129,6 +134,8 @@ data class TunerUiState(
  * a tuning (chromatic mode, no tuning selected) or no tuning entry
  * matches. Keeps the value of the last measurement while silent.
  * @property trail Recent marker positions retained for the fading trail.
+ * Points keep their actual cents deviation even while the marker snaps to
+ * the center inside the threshold (see [TunerTrailPoint]).
  */
 @Immutable
 data class TunerMeasurementState(

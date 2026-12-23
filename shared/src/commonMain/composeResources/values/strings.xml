@@ -20,6 +20,10 @@
 
     <string name="unit_cents">c</string>
     <string name="unit_hz">Hz</string>
+    <string name="symbol_minus">−</string>
+    <string name="symbol_plus">+</string>
+    <string name="symbol_close">✕</string>
+    <string name="symbol_separator">·</string>
     <string name="current_offset">Offset</string>
     <string name="current_frequency">Frequency</string>
     <string name="target_note">Target note</string>
@@ -33,7 +37,6 @@
     <string name="tuner_mic_permission_open_settings">Open settings</string>
 
     <!-- Tuner settings panel -->
-    <string name="tuner_mode">Mode</string>
     <string name="tuner_mode_chromatic">Chromatic</string>
     <string name="tuner_mode_auto">Auto</string>
     <string name="tuner_sound">Sound</string>
@@ -45,6 +48,7 @@
     <string name="tuner_status_in_tune">In tune</string>
     <string name="tuner_status_tracking">Tracking</string>
     <string name="tuner_status_silence">Silence</string>
+    <string name="tuner_status_line">%1$s · %2$s</string>
     <string name="tuner_threshold">Threshold</string>
     <string name="tuner_threshold_min">Min</string>
     <string name="tuner_threshold_max">Max</string>
@@ -69,7 +73,6 @@
     <string name="tuner_cancel">Cancel</string>
     <string name="tuner_tuning_name">Name</string>
     <string name="tuner_add_note">Add note</string>
-    <string name="tuner_delete">Delete</string>
     <string name="tuner_delete_tuning">Delete tuning</string>
     <string name="tuner_delete_note">Delete note</string>
     <string name="tuner_edit_note">Edit note</string>

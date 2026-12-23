@@ -20,6 +20,10 @@
 
     <string name="unit_cents">ц</string>
     <string name="unit_hz">Гц</string>
+    <string name="symbol_minus">−</string>
+    <string name="symbol_plus">+</string>
+    <string name="symbol_close">✕</string>
+    <string name="symbol_separator">·</string>
     <string name="current_offset">Смещение</string>
     <string name="current_frequency">Частота</string>
     <string name="target_note">Целевая нота</string>
@@ -33,7 +37,6 @@
     <string name="tuner_mic_permission_open_settings">Открыть настройки</string>
 
     <!-- Tuner settings panel -->
-    <string name="tuner_mode">Режим</string>
     <string name="tuner_mode_chromatic">Хроматический</string>
     <string name="tuner_mode_auto">Авто</string>
     <string name="tuner_sound">Звук</string>
@@ -45,6 +48,7 @@
     <string name="tuner_status_in_tune">В тоне</string>
     <string name="tuner_status_tracking">Отслеживание</string>
     <string name="tuner_status_silence">Тишина</string>
+    <string name="tuner_status_line">%1$s · %2$s</string>
     <string name="tuner_threshold">Порог</string>
     <string name="tuner_threshold_min">Мин</string>
     <string name="tuner_threshold_max">Макс</string>
@@ -69,7 +73,6 @@
     <string name="tuner_cancel">Отмена</string>
     <string name="tuner_tuning_name">Название</string>
     <string name="tuner_add_note">Добавить ноту</string>
-    <string name="tuner_delete">Удалить</string>
     <string name="tuner_delete_tuning">Удалить строй</string>
     <string name="tuner_delete_note">Удалить ноту</string>
     <string name="tuner_edit_note">Изменить ноту</string>

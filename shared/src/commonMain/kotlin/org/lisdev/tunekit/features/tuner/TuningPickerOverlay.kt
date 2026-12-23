@@ -27,6 +27,7 @@ import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.symbol_separator
 import tunekit.shared.generated.resources.tuner_add_tuning
 import tunekit.shared.generated.resources.tuner_close
 import tunekit.shared.generated.resources.tuner_edit
@@ -202,7 +203,8 @@ private fun TuningRow(
     onSelect: () -> Unit,
     onEdit: (() -> Unit)?,
 ) {
-    val summary = tuning.notes.joinToString(" · ") { tuningNoteLabel(it, unitHz) }
+    val separator = stringResource(Res.string.symbol_separator)
+    val summary = tuning.notes.joinToString(" $separator ") { tuningNoteLabel(it, unitHz) }
     Row(
         Modifier
             .fillMaxWidth()
