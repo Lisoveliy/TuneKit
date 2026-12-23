@@ -55,6 +55,32 @@ class RealRecordingTunerTest {
         assertTuningDetected("c2_bass_standard.pcm", BASS_STANDARD_NOTES)
     }
 
+    @Test
+    fun longEStandardDoesNotJumpOctaveUpOnDecayingG3() {
+        assertOctaveJumpAbsent("c2_e_standard.pcm", G4_HZ)
+    }
+
+    @Test
+    fun longCSharpStandardDoesNotJumpOctaveUpOnDecayingCSharp4() {
+        assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ)
+    }
+
+    /**
+     * Checks that a decaying note does not switch to its octave harmonic
+     * while its fundamental is still present.
+     */
+    private fun assertOctaveJumpAbsent(fixture: String, octaveHz: Float) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)))
+        val matching = frames.filter { frame ->
+            val frequency = frame.frequencyHz ?: return@filter false
+            abs(cents(frequency, octaveHz)) <= MAX_CENTS_ERROR
+        }
+        assertTrue(
+            matching.size <= MAX_OCTAVE_ERROR_FRAMES,
+            "$fixture: ${matching.size} frames near $octaveHz Hz (octave jump)",
+        )
+    }
+
     /**
      * Runs the measurement engine over a fixture and checks that every
      * expected note is stably detected inside its trimmed cycle.
@@ -138,6 +164,15 @@ class RealRecordingTunerTest {
 
         /** Minimum number of frames near the expected frequency. */
         const val MIN_MATCHING_FRAMES = 12
+
+        /** Maximum tolerated frames near an unwanted octave harmonic. */
+        const val MAX_OCTAVE_ERROR_FRAMES = 0
+
+        /** G4 frequency in hertz, the octave above G3. */
+        const val G4_HZ = 391.9954f
+
+        /** C#5 frequency in hertz, the octave above C#4. */
+        const val C_SHARP5_HZ = 554.3653f
 
         /** Frets 6 to 1 of a guitar in E Standard. */
         val E_STANDARD_NOTES = listOf(

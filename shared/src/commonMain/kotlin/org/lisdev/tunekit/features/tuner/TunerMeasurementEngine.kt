@@ -28,12 +28,13 @@ data class PitchFrame(val frequencyHz: Float?)
  * [FrequencySmoother]).
  *
  * While a pitch is tracked, YIN first checks a narrow band around the
- * tracked frequency and verifies the fundamental and odd harmonic support
- * of that pitch, which keeps a decaying note through noisy frames and
- * rejects subharmonic or octave errors. If the band does not hold, the full
- * search acquires a new note, except for candidates that are a subharmonic
- * of a tracked pitch that is still spectrally present (or below the idle
- * gate) or a harmonic of a note that is still spectrally present.
+ * tracked frequency and verifies the fundamental support of that pitch
+ * (odd harmonic support stays as a diagnostic), which keeps a decaying note
+ * through noisy frames and rejects subharmonic or octave errors. If the band
+ * does not hold, the full search acquires a new note, except for candidates
+ * that are a subharmonic of a tracked pitch that is still spectrally present
+ * (or below the idle gate) or a harmonic of a note that is still spectrally
+ * present.
  *
  * The silence gate is hysteretic: while a pitch is tracked the lower
  * [trackingRmsThreshold] keeps the decaying tail in analysis, but below the
@@ -164,7 +165,7 @@ class TunerMeasurementEngine(
         val continuation = estimate?.continuationFrequencyHz
         val expectedSupport = estimate?.continuationSupport
         val expectedFundamentalSupport = estimate?.continuationFundamentalSupport
-        val expectedPitchPresent = Yin.hasPitchSupport(expectedSupport, expectedFundamentalSupport)
+        val expectedPitchPresent = Yin.hasFundamentalSupport(expectedFundamentalSupport)
         val harmonicRejected = primary != null &&
             expected != null &&
             continuation == null &&
@@ -230,9 +231,10 @@ class TunerMeasurementEngine(
      * spectrally present or while the level is below the idle gate, where a
      * genuine new note is not acquired anyway; a loud downward interval after
      * the old note faded is therefore accepted without waiting out the hold.
-     * A harmonic is rejected only while the tracked pitch is still spectrally
-     * present (fundamental and odd harmonics), so a genuine change to a
-     * higher note after the old one faded is still acquired.
+     * A harmonic is rejected only while the tracked fundamental is still
+     * spectrally present, so a genuine change to a higher note after the old
+     * one faded is still acquired while octave-up jumps on a decaying note
+     * are suppressed.
      */
     private fun isHarmonicMismatch(
         measured: Float,

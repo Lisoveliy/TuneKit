@@ -34,10 +34,12 @@ import kotlin.math.sqrt
  * dip, or `null` when no continuation pitch was found.
  * @property continuationSupport Normalized odd harmonic support of the
  * expected continuation pitch (sum of its 1x, 3x and 5x magnitudes divided
- * by the frame RMS), or `null` when no continuation pitch was requested.
- * @property continuationFundamentalSupport Normalized magnitude of the
- * expected fundamental (1x) divided by the frame RMS, or `null` when no
+ * by the frame RMS), kept as a diagnostic metric, or `null` when no
  * continuation pitch was requested.
+ * @property continuationFundamentalSupport Normalized magnitude of the
+ * expected fundamental (1x) divided by the frame RMS, used to decide
+ * whether the expected pitch is still present; `null` when no continuation
+ * pitch was requested.
  */
 data class YinEstimate(
     val frequencyHz: Float?,
@@ -69,11 +71,12 @@ data class YinEstimate(
  * currently being tracked), the search examines a narrow lag band around
  * that pitch first. The band is accepted only when its normalized
  * difference is confident and the window still carries the expected
- * fundamental together with its odd harmonics: a pure tone an octave
- * higher is periodic at the expected lag too, while a tone three or five
- * times higher could masquerade as one of the expected odd harmonics if the
- * fundamental were not checked. Without a confident continuation the
- * classic full search runs and a new note can be acquired.
+ * fundamental (1x): a pure tone an octave higher is periodic at the
+ * expected lag too, while a tone three or five times higher puts its energy
+ * on the higher harmonics rather than on the expected fundamental, so both
+ * are rejected without requiring the decaying odd-harmonic sum to stay
+ * above a fixed threshold. Without a confident continuation the classic
+ * full search runs and a new note can be acquired.
  *
  * The algorithm is pure Kotlin without dependencies on Compose or Android,
  * so it is unit-testable on the JVM and reusable by other targets.
@@ -123,9 +126,9 @@ class Yin(
      * intermediate diagnostics of the estimator.
      *
      * Accepting the same inputs as [findPitch], this method can also check a
-     * continuation band around [continuationFrequencyHz] and reports the odd
-     * harmonic support of that expected pitch in
-     * [YinEstimate.continuationSupport].
+     * continuation band around [continuationFrequencyHz] and reports both
+     * the diagnostic odd harmonic support and the gating fundamental support
+     * of that expected pitch in [YinEstimate].
      *
      * @param samples Monophonic PCM signal normalized to `-1f..1f`.
      * @param sampleRate Sample rate of the signal in hertz.
@@ -159,7 +162,7 @@ class Yin(
         }
         val expectedOddSupport = expectedSupport?.odd
         val expectedFundamentalSupport = expectedSupport?.fundamental
-        val expectedPitchSupported = hasPitchSupport(expectedOddSupport, expectedFundamentalSupport)
+        val expectedPitchSupported = hasFundamentalSupport(expectedFundamentalSupport)
 
         normalizedDifference[0] = 1f
         var runningSum = 0f
@@ -303,10 +306,10 @@ class Yin(
      * Spectral support of [baseFrequencyHz]: the sum of Hann-windowed
      * Goertzel magnitudes at its first odd harmonics (1x, 3x, 5x) and the
      * magnitude of its fundamental (1x) alone, both divided by the frame
-     * RMS. The odd sum confirms harmonic content of the expected note, while
-     * the fundamental magnitude separates it from a note three or five
-     * times higher whose fundamental lands on one of the expected odd
-     * harmonics.
+     * RMS. The fundamental magnitude is the continuation gate because it
+     * separates the tracked note from tones an octave or more above, whose
+     * energy lies on higher harmonics; the odd sum stays available as a
+     * diagnostic metric.
      */
     private fun pitchSupport(
         samples: FloatArray,
@@ -417,34 +420,25 @@ class Yin(
         const val CONTINUATION_THRESHOLD = 0.30f
 
         /**
-         * Minimum odd harmonic support of the expected pitch for accepting
-         * a continuation dip; filters out octave-higher notes that share the
-         * same period multiple and low-level noise blips.
-         */
-        const val CONTINUATION_ODD_HARMONIC_RATIO = 0.40f
-
-        /**
          * Minimum normalized magnitude of the expected fundamental (1x) for
          * accepting a continuation dip or treating the tracked note as
          * present. Sits below the weakest observed guitar fundamental while
-         * rejecting tones at 2x, 3x or 5x whose energy lies on a higher
+         * rejecting tones at 2x, 3x, 4x or 5x whose energy lies on a higher
          * harmonic of the expected pitch.
          */
-        const val CONTINUATION_FUNDAMENTAL_RATIO = 0.02f
+        const val CONTINUATION_FUNDAMENTAL_RATIO = 0.01f
 
         /**
-         * Whether the normalized odd support and fundamental magnitude
-         * confirm that the expected pitch is actually present in the frame.
+         * Whether the expected fundamental (1x) is present strongly enough
+         * to treat the tracked pitch as still sounding in the frame.
          *
-         * @param oddSupport Sum of the expected odd harmonic magnitudes
-         * divided by RMS, or `null` when no continuation was requested.
          * @param fundamentalSupport Magnitude of the expected fundamental
          * divided by RMS, or `null` when no continuation was requested.
-         * @return `true` when both metrics reach their continuation thresholds.
+         * @return `true` when the fundamental reaches
+         * [CONTINUATION_FUNDAMENTAL_RATIO].
          */
-        fun hasPitchSupport(oddSupport: Float?, fundamentalSupport: Float?): Boolean =
-            (oddSupport ?: 0f) >= CONTINUATION_ODD_HARMONIC_RATIO &&
-                (fundamentalSupport ?: 0f) >= CONTINUATION_FUNDAMENTAL_RATIO
+        fun hasFundamentalSupport(fundamentalSupport: Float?): Boolean =
+            (fundamentalSupport ?: 0f) >= CONTINUATION_FUNDAMENTAL_RATIO
 
         /** Lower bound of the detection range in hertz. */
         const val MIN_FREQUENCY_HZ = 21f

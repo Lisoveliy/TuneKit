@@ -150,6 +150,27 @@ class YinTest {
     }
 
     @Test
+    fun continuationAcceptsWeakFundamentalWhenOddSupportIsLow() {
+        val samples = harmonicTone(
+            fundamentalHz = TRACKED_HZ,
+            fundamentalAmplitude = 0.05f,
+            secondHarmonicAmplitude = 0.5f,
+        )
+        val estimate = assertNotNull(
+            yin.findEstimate(
+                samples = samples,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = TRACKED_HZ,
+            ),
+        )
+        val continuation = assertNotNull(estimate.continuationFrequencyHz)
+        assertEquals(TRACKED_HZ, continuation, TRACKED_HZ * MAX_RELATIVE_ERROR)
+        val oddSupport = assertNotNull(estimate.continuationSupport)
+        assertTrue(oddSupport < 0.40f, "Expected low odd support, got $oddSupport")
+        assertTrue(assertNotNull(estimate.continuationFundamentalSupport) >= Yin.CONTINUATION_FUNDAMENTAL_RATIO)
+    }
+
+    @Test
     fun continuationRejectsHigherHarmonicTones() {
         for (multiple in HIGHER_HARMONICS) {
             val frequency = TRACKED_HZ * multiple
@@ -168,6 +189,16 @@ class YinTest {
             val detected = assertNotNull(estimate.frequencyHz, "Primary missed ${multiple}x tone")
             assertEquals(frequency, detected, frequency * CEILING_MAX_RELATIVE_ERROR)
         }
+    }
+
+    /** A tone with a weak fundamental and a strong second harmonic. */
+    private fun harmonicTone(
+        fundamentalHz: Float,
+        fundamentalAmplitude: Float,
+        secondHarmonicAmplitude: Float,
+    ): FloatArray = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+        val phase = 2.0 * PI * fundamentalHz * index / SAMPLE_RATE
+        (fundamentalAmplitude * sin(phase) + secondHarmonicAmplitude * sin(2.0 * phase)).toFloat()
     }
 
     /** A 440 Hz-like tone of the given frequency buried in fixed-seed noise. */
