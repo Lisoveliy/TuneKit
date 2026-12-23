@@ -32,8 +32,8 @@ data class PitchFrame(val frequencyHz: Float?)
  * of that pitch, which keeps a decaying note through noisy frames and
  * rejects subharmonic or octave errors. If the band does not hold, the full
  * search acquires a new note, except for candidates that are a subharmonic
- * of the tracked pitch or a harmonic of a note that is still spectrally
- * present.
+ * of a tracked pitch that is still spectrally present (or below the idle
+ * gate) or a harmonic of a note that is still spectrally present.
  *
  * The silence gate is hysteretic: while a pitch is tracked the lower
  * [trackingRmsThreshold] keeps the decaying tail in analysis, but below the
@@ -168,7 +168,7 @@ class TunerMeasurementEngine(
         val harmonicRejected = primary != null &&
             expected != null &&
             continuation == null &&
-            isHarmonicMismatch(primary, expected, expectedPitchPresent)
+            isHarmonicMismatch(primary, expected, expectedPitchPresent, belowIdleGate)
         val nearTracked = primary != null && expected != null && isNearTrackedPitch(primary, expected)
         val primaryAccepted = primary != null &&
             !harmonicRejected &&
@@ -226,18 +226,24 @@ class TunerMeasurementEngine(
     /**
      * Whether [measured] is harmonically related to the tracked [reference]
      * and therefore likely a YIN subharmonic/octave error rather than a new
-     * note. A subharmonic of the tracked pitch is always rejected; a harmonic
-     * is rejected only while the tracked pitch is still spectrally present
-     * (fundamental and odd harmonics), so a genuine change to a higher note
-     * after the old one faded is still acquired.
+     * note. A subharmonic is rejected while the tracked pitch is still
+     * spectrally present or while the level is below the idle gate, where a
+     * genuine new note is not acquired anyway; a loud downward interval after
+     * the old note faded is therefore accepted without waiting out the hold.
+     * A harmonic is rejected only while the tracked pitch is still spectrally
+     * present (fundamental and odd harmonics), so a genuine change to a
+     * higher note after the old one faded is still acquired.
      */
     private fun isHarmonicMismatch(
         measured: Float,
         reference: Float,
         expectedPitchPresent: Boolean,
+        belowIdleGate: Boolean,
     ): Boolean {
         val ratio = measured / reference
-        if (SUBHARMONIC_RATIOS.any { abs(ratio / it - 1f) <= HARMONIC_TOLERANCE }) return true
+        if (SUBHARMONIC_RATIOS.any { abs(ratio / it - 1f) <= HARMONIC_TOLERANCE }) {
+            return expectedPitchPresent || belowIdleGate
+        }
         if (HARMONIC_RATIOS.any { abs(ratio / it - 1f) <= HARMONIC_TOLERANCE }) {
             return expectedPitchPresent
         }

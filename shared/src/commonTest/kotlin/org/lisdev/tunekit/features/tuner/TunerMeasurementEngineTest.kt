@@ -141,6 +141,37 @@ class TunerMeasurementEngineTest {
     }
 
     @Test
+    fun downwardPitchChangesAcquireWithoutHold() {
+        for (factor in DOWNWARD_FACTORS) {
+            val engine = engine()
+            val high = SineSource(TRACKED_HIGH_HZ)
+            repeat(5) { engine.process(high.chunk()) }
+            val expected = TRACKED_HIGH_HZ * factor
+            val low = SineSource(expected)
+            val frames = mutableListOf<PitchFrame>()
+            repeat(4) { frames += engine.process(low.chunk()) }
+            val last = assertNotNull(frames.last().frequencyHz)
+            assertEquals(expected, last, expected * MAX_RELATIVE_ERROR)
+        }
+    }
+
+    @Test
+    fun subIdleSubharmonicDoesNotReplaceTrackedPitch() {
+        val engine = engine()
+        val tone = SineSource(440f)
+        repeat(5) { engine.process(tone.chunk()) }
+        val subharmonic = SineSource(220f, amplitude = SUB_IDLE_HUM_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(15) { frames += engine.process(subharmonic.chunk()) }
+
+        assertNull(frames.last().frequencyHz, "Sub-idle subharmonic must expire to silence")
+        assertTrue(
+            frames.none { frame -> frame.frequencyHz?.let { abs(it - 220f) < 1f } == true },
+            "Engine acquired sub-idle subharmonic: $frames",
+        )
+    }
+
+    @Test
     fun softToneAboveIdleGateIsAcquired() {
         val engine = engine()
         val source = SineSource(92.5f, amplitude = SOFT_TONE_AMPLITUDE)
@@ -258,6 +289,12 @@ class TunerMeasurementEngineTest {
          * above the idle gate but well below normal loud notes.
          */
         const val SOFT_TONE_AMPLITUDE = 0.006f
+
+        /** High note of the downward transition test in hertz. */
+        const val TRACKED_HIGH_HZ = 880f
+
+        /** Downward ratios that used to be rejected through the hold. */
+        val DOWNWARD_FACTORS = floatArrayOf(0.5f, 1f / 3f, 0.25f)
 
         /** Enough silent chunks to expire the hold and reset the smoothing. */
         const val SILENCE_CHUNKS = 10
