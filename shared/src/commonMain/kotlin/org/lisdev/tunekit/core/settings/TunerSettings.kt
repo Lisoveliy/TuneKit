@@ -54,6 +54,18 @@ data class TunerSettings(
     fun isInTune(centsOffset: Float): Boolean = centsOffset >= thresholdMinCents && centsOffset <= thresholdMaxCents
 
     /**
+     * Whether the given cents deviation stays inside the hit threshold
+     * widened by [HYSTERESIS_CENTS] on both sides. Used after the tuner has
+     * already entered InTune, so small measurement jitter near the boundary
+     * does not toggle the green highlight every frame.
+     *
+     * @param centsOffset Signed deviation in cents.
+     */
+    fun isWithinHysteresis(centsOffset: Float): Boolean =
+        centsOffset >= thresholdMinCents - HYSTERESIS_CENTS &&
+            centsOffset <= thresholdMaxCents + HYSTERESIS_CENTS
+
+    /**
      * Increases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].
      */
     fun increaseA4(): TunerSettings = copy(a4Reference = (a4Reference + A4_STEP).coerceAtMost(A4_MAX))
@@ -123,5 +135,8 @@ data class TunerSettings(
 
         /** Default upper bound of the hit threshold in cents. */
         const val DEFAULT_THRESHOLD_MAX = 5f
+
+        /** Extra margin in cents that keeps an already lit InTune stable. */
+        const val HYSTERESIS_CENTS = 1.5f
     }
 }

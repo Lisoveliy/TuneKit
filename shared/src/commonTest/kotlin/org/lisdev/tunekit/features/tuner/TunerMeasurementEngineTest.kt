@@ -94,12 +94,28 @@ class TunerMeasurementEngineTest {
         val engine = engine()
         val source = SineSource(440f)
         repeat(3) { engine.process(source.chunk()) }
-        repeat(2) { engine.process(FloatArray(CHUNK_SIZE)) }
+        repeat(SILENCE_CHUNKS) { engine.process(FloatArray(CHUNK_SIZE)) }
         val newTone = engine.process(SineSource(880f).chunk()).single().frequencyHz!!
 
         // After silence the smoother starts from a fresh estimate instead of
         // dragging the 880 Hz tone down towards the remembered 440 Hz.
         assertEquals(880f, newTone, 880f * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun briefLossHoldsLastPitchThenGoesSilent() {
+        val engine = engine()
+        val source = SineSource(440f)
+        repeat(4) { engine.process(source.chunk()) }
+
+        val firstHold = assertNotNull(engine.process(FloatArray(CHUNK_SIZE)).single().frequencyHz)
+        val secondHold = assertNotNull(engine.process(FloatArray(CHUNK_SIZE)).single().frequencyHz)
+        assertEquals(440f, firstHold, 440f * MAX_RELATIVE_ERROR)
+        assertEquals(440f, secondHold, 440f * MAX_RELATIVE_ERROR)
+
+        val tail = mutableListOf<PitchFrame>()
+        repeat(SILENCE_CHUNKS) { tail += engine.process(FloatArray(CHUNK_SIZE)) }
+        assertTrue(tail.last().frequencyHz == null, "Hold must expire into silence")
     }
 
     @Test
@@ -110,6 +126,38 @@ class TunerMeasurementEngineTest {
 
         // One analysis per hop: (4096 − 2048) / 1024 + 1 = 3 frames.
         assertEquals(3, frames.size)
+    }
+
+    @Test
+    fun quietToneBelowIdleGateStaysSilent() {
+        val engine = engine()
+        val source = SineSource(440f, amplitude = QUIET_TAIL_AMPLITUDE)
+        val frames = mutableListOf<PitchFrame>()
+        repeat(6) { frames += engine.process(source.chunk()) }
+
+        // RMS of the quiet sine (~0.0028) is above the tracking gate but
+        // below the idle gate: with no note tracked yet the engine must not
+        // open the analyzer on room-level signal.
+        assertEquals(5, frames.size)
+        for (frame in frames) {
+            assertNull(frame.frequencyHz)
+        }
+    }
+
+    @Test
+    fun quietTailStaysTrackedAfterLoudTone() {
+        val engine = engine()
+        val source = SineSource(440f)
+        repeat(4) { engine.process(source.chunk()) }
+
+        source.amplitude = QUIET_TAIL_AMPLITUDE
+        engine.process(source.chunk())
+        val tail = assertNotNull(engine.process(source.chunk()).single().frequencyHz)
+
+        // The full quiet window (~0.0028 RMS) sits below the idle gate but
+        // above the tracking gate: the decaying note must keep tracking
+        // instead of being cut off by the silence gate.
+        assertEquals(440f, tail, 440f * MAX_RELATIVE_ERROR)
     }
 
     /** Creates the engine with the compact window used by the tests. */
@@ -123,13 +171,16 @@ class TunerMeasurementEngineTest {
      * carried across the chunks, so the stream is a single uninterrupted
      * sine instead of concatenated phase-restarting pieces.
      */
-    private class SineSource(private val frequencyHz: Float) {
+    private class SineSource(
+        private val frequencyHz: Float,
+        var amplitude: Float = SINE_AMPLITUDE,
+    ) {
 
         /** Absolute index of the next emitted sample. */
         private var nextSample = 0
 
         fun chunk(): FloatArray = FloatArray(CHUNK_SIZE) { index ->
-            SINE_AMPLITUDE * sin(2.0 * PI * frequencyHz * (nextSample + index) / SAMPLE_RATE).toFloat()
+            amplitude * sin(2.0 * PI * frequencyHz * (nextSample + index) / SAMPLE_RATE).toFloat()
         }.also { nextSample += CHUNK_SIZE }
     }
 
@@ -153,6 +204,15 @@ class TunerMeasurementEngineTest {
 
         /** Amplitude of the test sines, far above the silence gate. */
         const val SINE_AMPLITUDE = 0.5f
+
+        /**
+         * Amplitude of the decaying tail: its RMS (~0.0028) is below the
+         * idle silence gate (0.005) but above the tracking gate (0.0004).
+         */
+        const val QUIET_TAIL_AMPLITUDE = 0.004f
+
+        /** Enough silent chunks to expire the hold and reset the smoothing. */
+        const val SILENCE_CHUNKS = 10
 
         /** Maximum accepted relative error of a tracked pitch. */
         const val MAX_RELATIVE_ERROR = 0.001f

@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Tests for the YIN fundamental frequency estimator on synthetic signals
@@ -87,6 +88,74 @@ class YinTest {
     fun frequencyAboveDetectionRangeReturnsNull() {
         val samples = sine(ABOVE_RANGE_HZ, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
         assertNull(yin.findPitch(samples, SAMPLE_RATE))
+    }
+
+    @Test
+    fun estimateReportsAcceptedDipDiagnostics() {
+        val samples = sine(440f, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE)
+        val estimate = assertNotNull(yin.findEstimate(samples, SAMPLE_RATE))
+        val frequency = assertNotNull(estimate.frequencyHz)
+        assertEquals(440f, frequency, 440f * MAX_RELATIVE_ERROR)
+        assertTrue(estimate.tau > 0)
+        val dip = assertNotNull(estimate.dipValue)
+        assertTrue(dip < Yin.DEFAULT_THRESHOLD)
+        assertEquals(dip, estimate.minNormalizedDifference)
+        assertEquals(estimate.tau, estimate.minNormalizedTau)
+    }
+
+    @Test
+    fun estimateReportsNoDipDiagnosticsOnNoise() {
+        val random = Random(RANDOM_SEED)
+        val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE) { random.nextFloat() * 2f - 1f }
+        val estimate = assertNotNull(yin.findEstimate(samples, SAMPLE_RATE))
+        assertNull(estimate.frequencyHz)
+        assertEquals(-1, estimate.tau)
+        assertNull(estimate.dipValue)
+        assertTrue(estimate.minNormalizedDifference >= Yin.DEFAULT_THRESHOLD)
+        assertTrue(estimate.minNormalizedTau in 2..Yin.DEFAULT_WINDOW_SIZE / 2)
+    }
+
+    @Test
+    fun continuationFindsTrackedPitchWhenPrimaryDipMisses() {
+        val noisy = noisySine(440f)
+        val strict = Yin(threshold = 0.001f)
+        val estimate = assertNotNull(
+            strict.findEstimate(
+                samples = noisy,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = 440f,
+                continuationThreshold = 0.5f,
+            ),
+        )
+        assertNull(estimate.frequencyHz)
+        val continuation = assertNotNull(estimate.continuationFrequencyHz)
+        assertEquals(440f, continuation, 440f * 0.01f)
+        assertTrue(assertNotNull(estimate.continuationDipValue) < 0.5f)
+    }
+
+    @Test
+    fun continuationRejectsExpectedPitchAbsentFromSignal() {
+        val noisy = noisySine(440f)
+        val strict = Yin(threshold = 0.001f)
+        val estimate = assertNotNull(
+            strict.findEstimate(
+                samples = noisy,
+                sampleRate = SAMPLE_RATE,
+                continuationFrequencyHz = 330f,
+                continuationThreshold = 0.1f,
+            ),
+        )
+        assertNull(estimate.frequencyHz)
+        assertNull(estimate.continuationFrequencyHz)
+    }
+
+    /** A 440 Hz-like tone of the given frequency buried in fixed-seed noise. */
+    private fun noisySine(frequencyHz: Float): FloatArray {
+        val random = Random(RANDOM_SEED)
+        val tone = sine(frequencyHz, SAMPLE_RATE, Yin.DEFAULT_WINDOW_SIZE, amplitude = 0.4f)
+        return FloatArray(Yin.DEFAULT_WINDOW_SIZE) { index ->
+            tone[index] + (random.nextFloat() * 2f - 1f) * 0.05f
+        }
     }
 
     /**

@@ -87,6 +87,28 @@ class TunerViewModelTest {
         val measurement = viewModel.measurement.value
         assertEquals(TunerStatus.Silence, measurement.status)
         assertEquals(1, measurement.trail.size)
+        // The last reading was In-Tune: the green highlight stays latched
+        // after the sound disappeared.
+        assertTrue(measurement.isInTuneLit)
+    }
+
+    @Test
+    fun silenceAfterTrackingDoesNotLatchInTune() = runTest {
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source)
+        runCurrent()
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        source.send(PitchFrame(460f))
+        runCurrent()
+        assertEquals(TunerStatus.Tracking, viewModel.measurement.value.status)
+
+        source.send(PitchFrame(null))
+        runCurrent()
+        assertEquals(TunerStatus.Silence, viewModel.measurement.value.status)
+        assertTrue(!viewModel.measurement.value.isInTuneLit)
     }
 
     @Test
@@ -180,6 +202,31 @@ class TunerViewModelTest {
         runCurrent()
 
         assertEquals(1, signal.beeps)
+    }
+
+    @Test
+    fun inTuneHoldsThroughSmallOvershootThenLeaves() = runTest {
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source)
+        runCurrent()
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        source.send(PitchFrame(440f))
+        runCurrent()
+        assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
+
+        // +5.9 cents: just outside the default ±5c threshold, inside the
+        // hysteresis margin, so the green state must stay lit.
+        source.send(PitchFrame(441.5f))
+        runCurrent()
+        assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
+
+        // +9.8 cents: beyond threshold + hysteresis, green must clear.
+        source.send(PitchFrame(442.5f))
+        runCurrent()
+        assertEquals(TunerStatus.Tracking, viewModel.measurement.value.status)
     }
 
     private fun TestScope.createViewModel(

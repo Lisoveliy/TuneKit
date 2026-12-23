@@ -23,7 +23,9 @@ import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.createTunerStore
+import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import kotlin.concurrent.Volatile
+import kotlin.math.abs
 import kotlin.time.TimeSource
 
 /**
@@ -269,6 +271,7 @@ class TunerViewModel internal constructor(
     fun setCaptureActive(active: Boolean) {
         if (captureActive == active) return
         captureActive = active
+        DebugTelemetry.log("vm") { "capture_active active=$active" }
         if (!active) {
             source?.stop()
         }
@@ -284,6 +287,7 @@ class TunerViewModel internal constructor(
      */
     fun setMicrophonePermission(status: MicrophonePermissionStatus) {
         repository.setMicrophonePermission(status)
+        DebugTelemetry.log("vm") { "permission status=$status" }
         if (status == MicrophonePermissionStatus.Granted) {
             retryMeasurement()
         }
@@ -331,14 +335,17 @@ class TunerViewModel internal constructor(
                     // the denial to the UI and fall back to the permission
                     // polling branch instead of a hot retry against a
                     // denied permission.
+                    DebugTelemetry.log("vm") { "capture_error permission_denied" }
                     repository.setMicrophonePermission(MicrophonePermissionStatus.Denied)
-                } catch (_: IllegalStateException) {
+                } catch (e: IllegalStateException) {
                     // Device-level startup or streaming failure (e.g. the
                     // microphone is taken by another app): retry after a
                     // short pause. Other exceptions are programming errors
                     // and are not swallowed by the retry loop.
+                    DebugTelemetry.log("vm") { "capture_error device message=${e.message}" }
                 }
                 if (isActive) {
+                    DebugTelemetry.log("vm") { "capture_retry_in_ms=$CAPTURE_RESTART_MS" }
                     delay(CAPTURE_RESTART_MS)
                 }
             }
@@ -355,6 +362,7 @@ class TunerViewModel internal constructor(
     private suspend fun runCaptureLoop() {
         val instance = sourceFactory()
         source = instance
+        DebugTelemetry.log("vm") { "session_start" }
         try {
             if (!captureActive) {
                 // The app left the foreground before the collection began:
@@ -376,6 +384,7 @@ class TunerViewModel internal constructor(
             }
         } finally {
             if (source === instance) source = null
+            DebugTelemetry.log("vm") { "session_end" }
         }
     }
 
@@ -392,8 +401,10 @@ class TunerViewModel internal constructor(
                 it.copy(
                     status = TunerStatus.Silence,
                     trail = pruneTrail(it.trail),
+                    inTuneLatched = it.status == TunerStatus.InTune || it.inTuneLatched,
                 )
             }
+            DebugTelemetry.log("vm") { "frame=silence" }
             return
         }
         applyMeasuredFrequency(frequency, repository.state.value)
@@ -402,10 +413,17 @@ class TunerViewModel internal constructor(
     /**
      * Writes a measured frequency to the measurement state: resolves the
      * target and the tuning note index from the same state snapshot,
-     * derives the status from the in-tune threshold and plays the
-     * confirmation beep when the frame enters the in-tune status and the
-     * sound is enabled. The beep is played asynchronously, without blocking
-     * the measurement loop.
+     * derives the status and plays the confirmation beep when the frame
+     * enters the in-tune status and the sound is enabled.
+     *
+     * In-Tune lights immediately when the frequency enters the threshold;
+     * once lit, the status stays through measurement jitter within the
+     * threshold widened by the hysteresis margin, and resets when the pitch
+     * leaves that zone or the target changes. The beep is played
+     * asynchronously, without blocking the measurement loop.
+     *
+     * @param measured Filtered frequency in hertz.
+     * @param state Current slow-changing tuner state.
      */
     private fun applyMeasuredFrequency(measured: Float, state: TunerUiState) {
         val resolved = resolveTunerTarget(
@@ -413,11 +431,20 @@ class TunerViewModel internal constructor(
             settings = state.settings,
             tuning = state.selectedTuning,
         )
-        val enteredInTune = resolved.status == TunerStatus.InTune &&
-            _measurement.value.status != TunerStatus.InTune
+        val previous = _measurement.value
+        val targetInThreshold = resolved.status == TunerStatus.InTune
+        val sameTarget = previous.targetNote == resolved.target.note?.label &&
+            abs(previous.targetFrequency - resolved.target.frequency) < TARGET_EPSILON_HZ
+        val previousInTune = previous.status == TunerStatus.InTune && sameTarget
+        val hysteresisHit = previousInTune && state.settings.isWithinHysteresis(resolved.target.centsOffset)
+        val status = when {
+            targetInThreshold || hysteresisHit -> TunerStatus.InTune
+            else -> TunerStatus.Tracking
+        }
+        val enteredInTune = status == TunerStatus.InTune && previous.status != TunerStatus.InTune
         val trailPoint = TunerTrailPoint(
             cents = resolved.target.centsOffset,
-            inTune = resolved.status == TunerStatus.InTune,
+            inTune = status == TunerStatus.InTune,
             mark = timeSource.markNow(),
         )
         _measurement.update {
@@ -426,13 +453,20 @@ class TunerViewModel internal constructor(
                 currentFrequency = measured,
                 targetNote = resolved.target.note?.label,
                 targetFrequency = resolved.target.frequency,
-                status = resolved.status,
+                status = status,
                 tuningNoteIndex = resolved.tuningNoteIndex,
                 trail = appendTrailPoint(it.trail, trailPoint),
+                inTuneLatched = status == TunerStatus.InTune,
             )
         }
         if (enteredInTune && state.settings.soundOnHit) {
             signal.playHitBeep()
+        }
+        DebugTelemetry.log("vm") {
+            "freq=$measured cents=${resolved.target.centsOffset} " +
+                "target=${resolved.target.note?.label ?: "-"} targetHz=${resolved.target.frequency} " +
+                "status=$status index=${resolved.tuningNoteIndex ?: "-"} beep=$enteredInTune " +
+                "hyst=$hysteresisHit"
         }
     }
 
@@ -480,6 +514,7 @@ class TunerViewModel internal constructor(
      * outlives the ViewModel, so the write completes after clearing.
      */
     override fun onCleared() {
+        DebugTelemetry.log("vm") { "cleared" }
         captureJob?.cancel()
         source?.stop()
         signal.cancel()
@@ -496,5 +531,8 @@ class TunerViewModel internal constructor(
 
         /** Pause before restarting the capture after a device error. */
         const val CAPTURE_RESTART_MS = 1_000L
+
+        /** Tolerance comparing target frequencies for the same target. */
+        const val TARGET_EPSILON_HZ = 0.01f
     }
 }
