@@ -12,6 +12,12 @@ package org.lisdev.tunekit.core.dsp
  * without dependencies on Compose or Android, so it is unit-testable on
  * the JVM and reusable by other targets.
  *
+ * The hot path reuses a normalized-difference scratch buffer instead of
+ * allocating it on every frame. The instance is therefore not thread-safe:
+ * concurrent [findPitch] calls would overwrite each other's scratch data.
+ * A single instance can still be reused sequentially, which is how the
+ * tuner measurement pipeline uses it.
+ *
  * @param windowSize Number of samples taken from the input for a single
  * analysis; the constant default covers the 21 Hz detection floor at a
  * 44.1 kHz sample rate.
@@ -24,12 +30,19 @@ class Yin(
 ) {
 
     /**
+     * Reused cumulative mean normalized difference buffer, sized for the
+     * largest lag of a full analysis window. Not thread-safe; see the class
+     * documentation.
+     */
+    private val normalizedDifference = FloatArray(windowSize / 2 + 1)
+
+    /**
      * Estimates the fundamental frequency of the given samples.
      *
-     * Only the first [windowSize] samples are analyzed; shorter inputs are
-     * analyzed as they are. Returns `null` when no period dip is found or
-     * when the resulting frequency is outside the supported detection range
-     * of [MIN_FREQUENCY_HZ]..[MAX_FREQUENCY_HZ] hertz.
+     * At most the first [windowSize] samples are analyzed; shorter inputs
+     * are analyzed as they are. Returns `null` when no period dip is found
+     * or when the resulting frequency is outside the supported detection
+     * range of [MIN_FREQUENCY_HZ]..[MAX_FREQUENCY_HZ] hertz.
      *
      * @param samples Monophonic PCM signal normalized to `-1f..1f`.
      * @param sampleRate Sample rate of the signal in hertz.
@@ -38,16 +51,14 @@ class Yin(
      */
     fun findPitch(samples: FloatArray, sampleRate: Int): Float? {
         if (samples.isEmpty() || sampleRate <= 0) return null
-        val window = if (samples.size > windowSize) samples.copyOf(windowSize) else samples
-        if (window.size < MIN_ANALYSIS_SIZE) return null
+        val size = minOf(samples.size, windowSize)
+        if (size < MIN_ANALYSIS_SIZE) return null
 
-        val tauMax = window.size / 2
-        val difference = differenceFunction(window, tauMax)
-        val normalized = cumulativeMeanNormalizedDifference(difference)
-        val tau = absoluteThreshold(normalized)
+        val tauMax = size / 2
+        val tau = findDip(samples, size)
         if (tau < 0) return null
 
-        val interpolatedTau = parabolicInterpolation(normalized, tau)
+        val interpolatedTau = parabolicInterpolation(tau, tauMax)
         if (interpolatedTau <= 0f) return null
 
         val frequency = sampleRate / interpolatedTau
@@ -55,73 +66,59 @@ class Yin(
     }
 
     /**
-     * Computes the difference function `d(tau)` of the paper: the sum of
-     * squared frame deltas for lags up to [tauMax].
+     * Computes the difference function, normalizes it by its cumulative mean
+     * and finds the first dip below [threshold] in a single pass.
+     *
+     * The normalized difference is scale-invariant:
+     * `cmnd(tau) = d(tau) * tau / sum(d(1..tau))` with `cmnd(0) = 1`. The
+     * first element is always `1` on a zero sum to keep constant signals (no
+     * periodicity) out of the dip search. The scan starts at
+     * [MIN_SEARCH_LAG], then follows the first accepted dip down to its local
+     * minimum; the computation stops as soon as the dip starts rising instead
+     * of evaluating the remaining lags.
+     *
+     * @return Lag of the local minimum or `-1` when no dip is found.
      */
-    private fun differenceFunction(samples: FloatArray, tauMax: Int): FloatArray {
-        val difference = FloatArray(tauMax + 1)
-        for (tau in 0..tauMax) {
+    private fun findDip(samples: FloatArray, size: Int): Int {
+        val tauMax = size / 2
+        normalizedDifference[0] = 1f
+        var runningSum = 0f
+        var dip = -1
+        for (tau in 1..tauMax) {
             var sum = 0f
-            for (index in 0 until samples.size - tau) {
+            val limit = size - tau
+            for (index in 0 until limit) {
                 val delta = samples[index] - samples[index + tau]
                 sum += delta * delta
             }
-            difference[tau] = sum
-        }
-        return difference
-    }
-
-    /**
-     * Normalizes the difference function by its cumulative mean so that the
-     * values become scale-invariant: `cmnd(tau) = d(tau) * tau / sum(d(1..tau))`
-     * with `cmnd(0) = 1`. The first element is always `1` on a zero sum to
-     * keep constant signals (no periodicity) out of the dip search.
-     */
-    private fun cumulativeMeanNormalizedDifference(difference: FloatArray): FloatArray {
-        val normalized = FloatArray(difference.size)
-        if (normalized.isEmpty()) return normalized
-        normalized[0] = 1f
-        var runningSum = 0f
-        for (tau in 1 until difference.size) {
-            runningSum += difference[tau]
-            normalized[tau] = if (runningSum == 0f) {
-                1f
+            runningSum += sum
+            val normalized = if (runningSum == 0f) 1f else sum * tau / runningSum
+            normalizedDifference[tau] = normalized
+            if (dip < 0) {
+                if (tau >= MIN_SEARCH_LAG && normalized < threshold) dip = tau
+            } else if (normalized < normalizedDifference[dip]) {
+                dip = tau
             } else {
-                difference[tau] * tau / runningSum
+                return dip
             }
         }
-        return normalized
-    }
-
-    /**
-     * Finds the smallest lag at which the normalized difference drops below
-     * [threshold], then follows the dip down to its local minimum, which is
-     * returned as the period candidate. Returns `-1` when no dip is found.
-     */
-    private fun absoluteThreshold(normalized: FloatArray): Int {
-        for (tau in MIN_SEARCH_LAG until normalized.size) {
-            if (normalized[tau] >= threshold) continue
-            var dip = tau
-            while (dip + 1 < normalized.size && normalized[dip + 1] < normalized[dip]) {
-                dip++
-            }
-            return dip
-        }
-        return -1
+        return dip
     }
 
     /**
      * Refines the discrete period estimate with a parabolic fit through the
      * three samples around the dip, giving sub-sample lag resolution.
      *
+     * @param tau Lag of the dip found by [findDip].
+     * @param tauMax Largest computed lag of the current input.
      * @return Interpolated lag when the three points form a parabola with
      * a unique vertex; the discrete [tau] otherwise.
      */
-    private fun parabolicInterpolation(normalized: FloatArray, tau: Int): Float {
-        if (tau <= 0 || tau >= normalized.size - 1) return tau.toFloat()
-        val left = normalized[tau - 1]
-        val center = normalized[tau]
-        val right = normalized[tau + 1]
+    private fun parabolicInterpolation(tau: Int, tauMax: Int): Float {
+        if (tau <= 0 || tau >= tauMax) return tau.toFloat()
+        val left = normalizedDifference[tau - 1]
+        val center = normalizedDifference[tau]
+        val right = normalizedDifference[tau + 1]
         val denominator = 2f * (2f * center - right - left)
         if (denominator == 0f) return tau.toFloat()
         return tau + (right - left) / denominator

@@ -13,6 +13,10 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /**
  * Tests for [TunerViewModel] with a deterministic measurement source and a
@@ -38,6 +42,9 @@ class TunerViewModelTest {
         assertEquals(440f, measurement.currentFrequency)
         assertEquals("A4", measurement.targetNote)
         assertEquals(440f, measurement.targetFrequency)
+        assertEquals(1, measurement.trail.size)
+        assertEquals(measurement.centsOffset, measurement.trail.single().cents)
+        assertTrue(measurement.trail.single().inTune)
     }
 
     @Test
@@ -74,7 +81,48 @@ class TunerViewModelTest {
 
         source.send(PitchFrame(null))
         runCurrent()
-        assertEquals(TunerStatus.Silence, viewModel.measurement.value.status)
+
+        val measurement = viewModel.measurement.value
+        assertEquals(TunerStatus.Silence, measurement.status)
+        assertEquals(1, measurement.trail.size)
+    }
+
+    @Test
+    fun trailIsCappedAtTheRetentionLimit() = runTest {
+        val viewModel = createViewModel(
+            source = MockTunerSource(List(150) { PitchFrame(440f) }),
+        )
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        assertEquals(TunerTrail.MAX_POINTS, viewModel.measurement.value.trail.size)
+    }
+
+    @Test
+    fun trailDropsExpiredPointsBeforeAppending() = runTest {
+        val clock = TestTimeSource()
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source, timeSource = clock)
+        runCurrent()
+
+        viewModel.setCaptureActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        source.send(PitchFrame(440f))
+        runCurrent()
+        assertEquals(1, viewModel.measurement.value.trail.size)
+
+        clock += TunerTrail.MAX_AGE + 1.seconds
+        source.send(PitchFrame(442f))
+        runCurrent()
+
+        val measurement = viewModel.measurement.value
+        assertEquals(1, measurement.trail.size)
+        assertEquals(measurement.centsOffset, measurement.trail.single().cents)
     }
 
     @Test
@@ -97,6 +145,7 @@ class TunerViewModelTest {
     private fun TestScope.createViewModel(
         source: TunerMeasurementSource,
         signal: HitSignal = RecordingSignal(),
+        timeSource: TimeSource = TimeSource.Monotonic,
     ): TunerViewModel {
         val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
         return TunerViewModel(
@@ -106,6 +155,7 @@ class TunerViewModelTest {
             permissionGranted = { true },
             measurementDispatcher = StandardTestDispatcher(testScheduler),
             externalScope = backgroundScope,
+            timeSource = timeSource,
         )
     }
 

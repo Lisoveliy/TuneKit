@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.tuner
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.music.Note
@@ -64,6 +65,7 @@ class TuningRepositoryTest {
         assertEquals(TunerSettings.DEFAULT_A4, repository.state.value.settings.a4Reference)
 
         repository.load()
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
         runCurrent()
 
         assertEquals(441f, repository.state.value.settings.a4Reference)
@@ -104,6 +106,27 @@ class TuningRepositoryTest {
     }
 
     @Test
+    fun rapidEditsAreCoalescedIntoOneDebouncedSave() = runTest {
+        val store = FakeTunerStore()
+        val repository = TuningRepository(store, persistScope = backgroundScope)
+        repository.load()
+
+        repository.updateSettings { it.copy(a4Reference = 441f) }
+        advanceTimeBy(PERSIST_DEBOUNCE_MS - 1)
+        repository.updateSettings { it.copy(a4Reference = 442f) }
+        advanceTimeBy(PERSIST_DEBOUNCE_MS - 1)
+        runCurrent()
+
+        assertTrue(store.saves.isEmpty())
+
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertEquals(1, store.saves.size)
+        assertEquals(442f, store.saves.single().settings.a4Reference)
+    }
+
+    @Test
     fun savingTheEditorPersistsOnlyCustomTunings() = runTest {
         val store = FakeTunerStore()
         val repository = TuningRepository(store, persistScope = backgroundScope)
@@ -113,6 +136,7 @@ class TuningRepositoryTest {
         repository.updateEditorName("  Custom  ")
         repository.addTuningNote(TuningNote.ByNote(Note(NoteName.D, 2)))
         repository.saveTuningEditor()
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
         runCurrent()
 
         val save = store.saves.last()

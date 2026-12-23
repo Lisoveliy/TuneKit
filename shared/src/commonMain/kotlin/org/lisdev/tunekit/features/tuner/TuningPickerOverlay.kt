@@ -11,10 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,26 @@ internal fun TuningPickerOverlay(
 }
 
 /**
+ * Builds stable and unique LazyColumn keys for the tuning list.
+ *
+ * Custom tuning identifiers are normally unique, but a restored document
+ * may contain duplicates or collide with a preset. Compose rejects repeated
+ * lazy keys, so duplicates are disambiguated by their occurrence index while
+ * keeping the identifier part for normal rows.
+ *
+ * @param tunings Tunings in display order.
+ * @return One key per tuning, in the same order.
+ */
+private fun tuningKeys(tunings: List<Tuning>): List<String> {
+    val occurrences = mutableMapOf<String, Int>()
+    return tunings.map { tuning ->
+        val occurrence = occurrences.getOrDefault(tuning.id, 0)
+        occurrences[tuning.id] = occurrence + 1
+        "${tuning.id}#$occurrence"
+    }
+}
+
+/**
  * Content of the tuning list overlay.
  *
  * @param state Current tuner state.
@@ -92,6 +113,7 @@ internal fun TuningPickerContent(
     val addLabel = stringResource(Res.string.tuner_add_tuning)
     val editLabel = stringResource(Res.string.tuner_edit)
     val unitHz = stringResource(Res.string.unit_hz)
+    val keys = remember(state.tunings) { tuningKeys(state.tunings) }
 
     Column(
         Modifier
@@ -126,7 +148,7 @@ internal fun TuningPickerContent(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            items(state.tunings) { tuning ->
+            itemsIndexed(state.tunings, key = { index, _ -> keys[index] }) { _, tuning ->
                 TuningRow(
                     tuning = tuning,
                     selected = tuning.id == state.settings.selectedTuningId,

@@ -83,11 +83,11 @@ actual class AudioSignal : HitSignal {
         cachedBeep?.let { return it }
         synchronized(this) {
             cachedBeep?.let { return it }
-            val frames = (SAMPLE_RATE * BEEP_DURATION_MS / 1000L).toInt()
+            val frames = (AudioFormatSpec.SAMPLE_RATE * BEEP_DURATION_MS / 1000L).toInt()
             val pcm = beepPcm(
                 frames = frames,
                 frequencyHz = BEEP_FREQUENCY_HZ,
-                sampleRate = SAMPLE_RATE,
+                sampleRate = AudioFormatSpec.SAMPLE_RATE,
                 fadeFrames = FADE_FRAMES,
                 amplitude = AMPLITUDE,
             )
@@ -131,7 +131,7 @@ actual class AudioSignal : HitSignal {
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
         val format = AudioFormat.Builder()
-            .setSampleRate(SAMPLE_RATE)
+            .setSampleRate(AudioFormatSpec.SAMPLE_RATE)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
@@ -140,7 +140,7 @@ actual class AudioSignal : HitSignal {
                 .setAudioAttributes(attributes)
                 .setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(frames * BYTES_PER_FRAME)
+                .setBufferSizeInBytes(frames * AudioFormatSpec.BYTES_PER_FRAME)
                 .build()
         }.getOrNull()
         if (track == null || track.state == AudioTrack.STATE_UNINITIALIZED) {
@@ -157,9 +157,6 @@ actual class AudioSignal : HitSignal {
     }
 
     private companion object {
-        /** Playback sample rate in hertz. */
-        const val SAMPLE_RATE = 44_100
-
         /** Beep frequency of the specification in hertz. */
         const val BEEP_FREQUENCY_HZ = 1000f
 
@@ -181,9 +178,6 @@ actual class AudioSignal : HitSignal {
 
         /** Peak amplitude of the beep; below clipping even with the fades. */
         const val AMPLITUDE = 0.8f
-
-        /** Bytes per 16-bit PCM frame. */
-        const val BYTES_PER_FRAME = 2
     }
 }
 

@@ -1,10 +1,14 @@
 package org.lisdev.tunekit.features.tuner
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerSettings
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 
 /** Measurement status of the tuner matching the states from the specification. */
 enum class TunerStatus {
@@ -17,6 +21,42 @@ enum class TunerStatus {
     /** The measured pitch is inside the hit threshold. */
     InTune,
 }
+
+/**
+ * Retention policy of the marker trail in [TunerMeasurementState].
+ *
+ * The trail is owned by the measurement pipeline rather than the Compose
+ * screen: the ViewModel appends a point per accepted pitch frame and prunes
+ * the expired ones, so the UI only draws the history it receives.
+ */
+internal object TunerTrail {
+
+    /**
+     * Maximum number of trail points kept in memory: about 2.3 s of frames
+     * at the ~43 Hz frame rate, well above [MAX_AGE] but far below the draw
+     * budget of a full trail per frame.
+     */
+    const val MAX_POINTS = 100
+
+    /** Maximum age of a trail point before it is dropped from the list. */
+    val MAX_AGE = 1.5.seconds
+}
+
+/**
+ * A single historical sample of the marker position used to draw the fading
+ * trail.
+ *
+ * @property cents Deviation in cents at the moment of the sample.
+ * @property inTune Whether the sample was taken while inside the hit
+ * threshold.
+ * @property mark Monotonic timestamp of the sample.
+ */
+@Immutable
+data class TunerTrailPoint(
+    val cents: Float,
+    val inTune: Boolean,
+    val mark: TimeMark,
+)
 
 /**
  * Draft state of the tuning editor overlay.
@@ -88,6 +128,7 @@ data class TunerUiState(
  * of the selected tuning; `null` when the target is not resolved against
  * a tuning (chromatic mode, no tuning selected) or no tuning entry
  * matches. Keeps the value of the last measurement while silent.
+ * @property trail Recent marker positions retained for the fading trail.
  */
 @Immutable
 data class TunerMeasurementState(
@@ -97,6 +138,7 @@ data class TunerMeasurementState(
     val targetFrequency: Float = 440f,
     val status: TunerStatus = TunerStatus.Silence,
     val tuningNoteIndex: Int? = null,
+    val trail: PersistentList<TunerTrailPoint> = persistentListOf(),
 ) {
 
     /**

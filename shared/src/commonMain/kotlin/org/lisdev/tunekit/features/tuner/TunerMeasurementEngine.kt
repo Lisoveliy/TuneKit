@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.features.tuner
 
+import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.dsp.Yin
 import kotlin.math.exp
 import kotlin.math.sqrt
@@ -35,7 +36,7 @@ data class PitchFrame(val frequencyHz: Float?)
  * @param silenceRmsThreshold RMS gate: frames below this level are silent.
  */
 class TunerMeasurementEngine(
-    private val sampleRate: Int = SAMPLE_RATE,
+    private val sampleRate: Int = AudioFormatSpec.SAMPLE_RATE,
     private val windowSize: Int = Yin.DEFAULT_WINDOW_SIZE,
     private val hop: Int = ANALYSIS_HOP,
     smoothingTauSeconds: Float = SMOOTHING_TAU_SECONDS,
@@ -100,14 +101,12 @@ class TunerMeasurementEngine(
     }
 
     companion object {
-        /** Capture sample rate of the tuner in hertz. */
-        const val SAMPLE_RATE = 44_100
-
         /**
-         * Sliding window hop in samples: ~23 ms at [SAMPLE_RATE], giving a
-         * frame rate of ~43 Hz. Twice the detection floor of 21 Hz fits
-         * into that rate, and YIN stays far below the audio real-time
-         * budget at ~43 windows per second.
+         * Sliding window hop in samples: ~23 ms at
+         * [AudioFormatSpec.SAMPLE_RATE], giving a frame rate of ~43 Hz.
+         * Twice the detection floor of 21 Hz fits into that rate, and YIN
+         * stays far below the audio real-time budget at ~43 windows per
+         * second.
          */
         const val ANALYSIS_HOP = 1024
 

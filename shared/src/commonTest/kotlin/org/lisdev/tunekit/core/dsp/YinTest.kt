@@ -52,6 +52,13 @@ class YinTest {
     }
 
     @Test
+    fun detectsPitchInShorterThanWindowInput() {
+        val samples = sine(440f, SAMPLE_RATE, length = 1_000)
+        val actual = assertNotNull(yin.findPitch(samples, SAMPLE_RATE))
+        assertEquals(440f, actual, 440f * MAX_RELATIVE_ERROR)
+    }
+
+    @Test
     fun silenceReturnsNull() {
         val samples = FloatArray(Yin.DEFAULT_WINDOW_SIZE)
         assertNull(yin.findPitch(samples, SAMPLE_RATE))

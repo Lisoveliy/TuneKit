@@ -39,14 +39,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.collections.immutable.PersistentList
-import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
@@ -75,9 +73,6 @@ import tunekit.shared.generated.resources.unit_hz
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /** Width of the horizontal scale range in cents (±50 cents). */
 private const val SCALE_RANGE_CENTS = 50f
@@ -91,16 +86,6 @@ private const val MARKER_MOVE_MS = 40
 
 /** Exponential decay time constant of the marker trail alpha. */
 private val TRAIL_DECAY_TAU = 450.milliseconds
-
-/** Maximum age of a trail point before it is removed from the list. */
-private val TRAIL_MAX_AGE = 1.5.seconds
-
-/**
- * Maximum number of trail points kept in memory: about 2.3 s of frames at
- * the ~43 Hz frame rate, well above the [TRAIL_MAX_AGE] retention
- * window but far below the draw budget of a full trail per frame.
- */
-private const val TRAIL_MAX_POINTS = 100
 
 /** Canvas height of the scale section; tight bounds of the scale visuals. */
 private val ScaleCanvasHeight = 200.dp
@@ -206,19 +191,6 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
 }
 
 /**
- * A single historical sample of the marker position used to draw the fading trail.
- *
- * @property cents Deviation in cents at the moment of the sample.
- * @property inTune Whether the sample was taken while inside the hit threshold.
- * @property mark Monotonic timestamp of the sample.
- */
-private data class TrailPoint(
-    val cents: Float,
-    val inTune: Boolean,
-    val mark: TimeMark,
-)
-
-/**
  * Screen of the tuner tool rendered from [TunerUiState].
  *
  * Layout: at the top a full-width scale with vertical ticks and a fixed
@@ -238,6 +210,7 @@ fun TunerScreen(
     val state = rememberTunerUiState()
     val measurement = rememberTunerMeasurementState()
     val viewModel = rememberTunerViewModelOrNull()
+    val textMeasurer = rememberTextMeasurer()
     var noteFirst by rememberSaveable { mutableStateOf(true) }
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val permissionStatus = state.microphonePermission
@@ -253,12 +226,14 @@ fun TunerScreen(
             ScaleSection(
                 state = measurement,
                 paused = state.tuningPickerVisible || state.editor.visible,
+                textMeasurer = textMeasurer,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             TargetValuesBlock(
                 target = measurement.target,
                 noteFirst = noteFirst,
+                textMeasurer = textMeasurer,
                 onSwap = { noteFirst = !noteFirst },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -366,48 +341,29 @@ private fun MicrophonePermissionDialog(
  * @param state Current measurement state.
  * @param paused Whether the scale is fully covered by an overlay and the
  * fade ticker can rest.
+ * @param textMeasurer Shared measurer of the screen's text layouts.
  * @param modifier Modifier for the section root.
  */
 @Composable
 private fun ScaleSection(
     state: TunerMeasurementState,
     paused: Boolean,
+    textMeasurer: TextMeasurer,
     modifier: Modifier = Modifier,
 ) {
     val inTune = state.status == TunerStatus.InTune
-    var trail by remember { mutableStateOf<PersistentList<TrailPoint>>(persistentListOf()) }
+    val trail = state.trail
 
     // Frame ticker that invalidates the draw phase so the trail can fade.
     // It only runs while there are live points to animate: with an empty
     // (or fully expired) trail or under a full-screen overlay the scale
-    // would otherwise redraw ~60 times per second doing nothing.
+    // would otherwise redraw ~60 times per second doing nothing. The
+    // points themselves are produced and pruned by the ViewModel.
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(trail, paused) {
         while (true) {
-            if (paused || trail.isEmpty() || trail.all { it.mark.elapsedNow() > TRAIL_MAX_AGE }) break
+            if (paused || trail.isEmpty() || trail.all { it.mark.elapsedNow() > TunerTrail.MAX_AGE }) break
             withFrameNanos { frame = it }
-        }
-    }
-
-    // Record a new trail point on every measurement update while the
-    // signal is present; expired head points and the size cap are pruned
-    // in place, without copying the whole list.
-    LaunchedEffect(state.centsOffset, state.status, state.targetNote) {
-        if (state.status != TunerStatus.Silence) {
-            var updated = trail
-            var expired = 0
-            for (point in updated) {
-                if (point.mark.elapsedNow() > TRAIL_MAX_AGE) expired += 1 else break
-            }
-            repeat(expired) { updated = updated.removingAt(0) }
-            if (updated.size >= TRAIL_MAX_POINTS) updated = updated.removingAt(0)
-            trail = updated.adding(
-                TrailPoint(
-                    cents = state.centsOffset,
-                    inTune = state.status == TunerStatus.InTune,
-                    mark = TimeSource.Monotonic.markNow(),
-                ),
-            )
         }
     }
 
@@ -459,19 +415,17 @@ private fun ScaleSection(
                 )
             }
 
-            // The displayed strings change on every interpolated frame;
-            // their measured widths are cached per (text, style) because a
-            // fresh text layout per frame would burn UI thread time.
-            val textMeasurer = rememberTextMeasurer()
-            val widthCache = remember { mutableMapOf<TextStyle, MutableMap<String, Float>>() }
-            fun measuredWidth(text: String, style: TextStyle): Float {
-                val byText = widthCache.getOrPut(style) { mutableMapOf() }
-                return byText.getOrPut(text) {
-                    textMeasurer.measure(text = text, style = style).size.width.toFloat()
-                }
+            // The displayed strings change on every interpolated frame; their
+            // measured widths are remembered per (text, style) so unrelated
+            // recompositions reuse the last layout instead of re-measuring.
+            val offsetStyle = MaterialTheme.typography.titleMedium
+            val frequencyStyle = MaterialTheme.typography.bodySmall
+            val offsetTextWidth = remember(offsetText, offsetStyle, textMeasurer) {
+                textMeasurer.measure(text = offsetText, style = offsetStyle).size.width.toFloat()
             }
-            val offsetTextWidth = measuredWidth(offsetText, MaterialTheme.typography.titleMedium)
-            val frequencyTextWidth = measuredWidth(frequencyText, MaterialTheme.typography.bodySmall)
+            val frequencyTextWidth = remember(frequencyText, frequencyStyle, textMeasurer) {
+                textMeasurer.measure(text = frequencyText, style = frequencyStyle).size.width.toFloat()
+            }
 
             // Half of the widest line plus an edge padding: the block is
             // clamped so it always stays fully inside the screen even when
@@ -529,6 +483,7 @@ private fun ScaleSection(
  *
  * @param target Current target slice of the measurement state.
  * @param noteFirst Whether the note is displayed before the frequency.
+ * @param textMeasurer Shared measurer of the screen's text layouts.
  * @param onSwap Callback invoked on tap.
  * @param modifier Modifier for the block root.
  */
@@ -536,6 +491,7 @@ private fun ScaleSection(
 private fun TargetValuesBlock(
     target: TunerTargetState,
     noteFirst: Boolean,
+    textMeasurer: TextMeasurer,
     onSwap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -555,14 +511,13 @@ private fun TargetValuesBlock(
     val primaryColor = if (inTune) AccentGreen else White
     val secondaryColor = if (inTune) AccentGreen.copy(alpha = 0.8f) else Gray
 
-    val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val secondaryWidth = secondaryText?.let {
-        textMeasurer.measure(
-            text = it,
-            style = MaterialTheme.typography.titleSmall,
-        ).size.width
-    } ?: 0
+    val secondaryStyle = MaterialTheme.typography.titleSmall
+    val secondaryWidth = remember(secondaryText, secondaryStyle, textMeasurer) {
+        secondaryText?.let {
+            textMeasurer.measure(text = it, style = secondaryStyle).size.width
+        } ?: 0
+    }
     val description = if (hasNote) {
         "$swapLabel: $targetLabel $noteText $frequencyText"
     } else {
@@ -627,7 +582,7 @@ private fun markerFraction(state: TunerMeasurementState): Float {
  */
 private fun DrawScope.drawTunerScale(
     state: TunerMeasurementState,
-    trail: List<TrailPoint>,
+    trail: List<TunerTrailPoint>,
     markerFraction: Float,
 ) {
     val midY = size.height / 2f
@@ -666,7 +621,7 @@ private fun DrawScope.drawTunerScale(
     // vertically centered), so older points are both dimmer and shorter.
     for (point in trail) {
         val age = point.mark.elapsedNow()
-        if (age > TRAIL_MAX_AGE) continue
+        if (age > TunerTrail.MAX_AGE) continue
         val alpha = exp(-age.inWholeMilliseconds / TRAIL_DECAY_TAU.inWholeMilliseconds.toFloat())
             .coerceIn(0f, 1f)
         if (alpha < 0.02f) continue

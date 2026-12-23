@@ -29,8 +29,8 @@ class TunerMeasurementEngineTest {
         // The first two chunks only fill the window: five frames in total.
         assertEquals(5, frames.size)
         for (frame in frames) {
-            assertNotNull(frame.frequencyHz)
-            assertEquals(440f, frame.frequencyHz!!, 440f * MAX_RELATIVE_ERROR)
+            val frequency = assertNotNull(frame.frequencyHz)
+            assertEquals(440f, frequency, 440f * MAX_RELATIVE_ERROR)
         }
     }
 

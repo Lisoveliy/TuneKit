@@ -2,6 +2,7 @@ package org.lisdev.tunekit.features.tuner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.createTunerStore
 import kotlin.concurrent.Volatile
+import kotlin.time.TimeSource
 
 /**
  * ViewModel of the tuner screen. Exposes the state as two flows: the
@@ -51,6 +53,7 @@ class TunerViewModel internal constructor(
     private val permissionGranted: () -> Boolean,
     private val measurementDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val externalScope: CoroutineScope? = null,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
 
     /**
@@ -383,7 +386,12 @@ class TunerViewModel internal constructor(
     private fun processPitchFrame(frame: PitchFrame) {
         val frequency = frame.frequencyHz
         if (frequency == null) {
-            _measurement.update { it.copy(status = TunerStatus.Silence) }
+            _measurement.update {
+                it.copy(
+                    status = TunerStatus.Silence,
+                    trail = pruneTrail(it.trail),
+                )
+            }
             return
         }
         applyMeasuredFrequency(frequency, repository.state.value)
@@ -405,6 +413,11 @@ class TunerViewModel internal constructor(
         )
         val enteredInTune = resolved.status == TunerStatus.InTune &&
             _measurement.value.status != TunerStatus.InTune
+        val trailPoint = TunerTrailPoint(
+            cents = resolved.target.centsOffset,
+            inTune = resolved.status == TunerStatus.InTune,
+            mark = timeSource.markNow(),
+        )
         _measurement.update {
             it.copy(
                 centsOffset = resolved.target.centsOffset,
@@ -413,11 +426,48 @@ class TunerViewModel internal constructor(
                 targetFrequency = resolved.target.frequency,
                 status = resolved.status,
                 tuningNoteIndex = resolved.tuningNoteIndex,
+                trail = appendTrailPoint(it.trail, trailPoint),
             )
         }
         if (enteredInTune && state.settings.soundOnHit) {
             signal.playHitBeep()
         }
+    }
+
+    /**
+     * Appends a trail point after dropping the expired head points and
+     * enforcing [TunerTrail.MAX_POINTS].
+     *
+     * @param trail Current immutable trail.
+     * @param point New point to append.
+     * @return Trail with the new point at the tail.
+     */
+    private fun appendTrailPoint(
+        trail: PersistentList<TunerTrailPoint>,
+        point: TunerTrailPoint,
+    ): PersistentList<TunerTrailPoint> {
+        var updated = pruneTrail(trail)
+        if (updated.size >= TunerTrail.MAX_POINTS) {
+            updated = updated.removingAt(0)
+        }
+        return updated.adding(point)
+    }
+
+    /**
+     * Drops the expired points from the head of the trail; the points are
+     * chronologically ordered, so the scan stops at the first live one.
+     *
+     * @param trail Current immutable trail.
+     * @return Trail without expired head points.
+     */
+    private fun pruneTrail(trail: PersistentList<TunerTrailPoint>): PersistentList<TunerTrailPoint> {
+        var updated = trail
+        var expired = 0
+        for (point in updated) {
+            if (point.mark.elapsedNow() > TunerTrail.MAX_AGE) expired++ else break
+        }
+        repeat(expired) { updated = updated.removingAt(0) }
+        return updated
     }
 
     /**
