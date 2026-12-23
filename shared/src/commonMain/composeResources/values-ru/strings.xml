@@ -76,6 +76,7 @@
     <string name="tuner_no_notes">Нет нот</string>
     <string name="tuner_note">Нота</string>
     <string name="tuner_frequency">Частота</string>
+    <string name="tuner_frequency_range_error">Введите значение от %1$s до %2$s Гц</string>
     <string name="tuner_octave">Октава</string>
     <string name="tuner_ok">ОК</string>
 </resources>

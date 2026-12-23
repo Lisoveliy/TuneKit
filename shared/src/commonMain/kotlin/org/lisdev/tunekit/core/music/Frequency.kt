@@ -81,10 +81,47 @@ data class PitchTarget(
  * @return Target note with its frequency and the cents offset.
  */
 fun nearestChromatically(frequencyHz: Float, a4Hz: Float): PitchTarget {
+    require(frequencyHz.isFinite() && frequencyHz > 0f) {
+        "frequencyHz must be finite and positive: $frequencyHz"
+    }
+    require(a4Hz.isFinite() && a4Hz > 0f) {
+        "a4Hz must be finite and positive: $a4Hz"
+    }
     val position = A4_SEMITONE + SEMITONES_PER_OCTAVE.toFloat() * log2(frequencyHz / a4Hz)
     val note = noteFromSemitone(position.roundToInt())
     val targetHz = noteFrequency(note, a4Hz)
     return PitchTarget(note, targetHz, centsBetween(frequencyHz, targetHz))
+}
+
+/**
+ * Finds the index of the entry of [tuning] closest to the measured
+ * frequency: note-based entries are evaluated at [noteFrequency] for the
+ * given A4 reference, entries with an explicit frequency match at that very
+ * frequency, and the closest entry is the one with the smallest absolute
+ * cents deviation. Entries whose cents deviation is non-finite are skipped.
+ *
+ * This is the single source of truth for the tuning target selection; the
+ * public [nearestInTuning] target and the UI note index wrap it so both
+ * always agree, including on ties (the first entry wins).
+ *
+ * @param frequencyHz Measured frequency in hertz.
+ * @param a4Hz Reference pitch of `A4` in hertz.
+ * @param tuning Tuning whose notes are matched.
+ * @return Index of the closest entry within `tuning.notes`, or `null` when
+ * the tuning contains no notes or no entry has a finite deviation.
+ */
+fun nearestIndexInTuning(frequencyHz: Float, a4Hz: Float, tuning: Tuning): Int? {
+    var closestIndex: Int? = null
+    var closestCents = 0f
+    for ((index, entry) in tuning.notes.withIndex()) {
+        val cents = centsBetween(frequencyHz, tuningNoteTargetFrequency(entry, a4Hz))
+        if (!cents.isFinite()) continue
+        if (closestIndex == null || abs(cents) < abs(closestCents)) {
+            closestIndex = index
+            closestCents = cents
+        }
+    }
+    return closestIndex
 }
 
 /**
@@ -97,23 +134,21 @@ fun nearestChromatically(frequencyHz: Float, a4Hz: Float): PitchTarget {
  * @param tuning Tuning whose notes are matched.
  * @return Target with [PitchTarget.note] set to `null` when the closest
  * tuning note is defined by an explicit frequency; `null` when the tuning
- * contains no notes.
+ * contains no notes or no entry with a finite deviation.
  */
 fun nearestInTuning(frequencyHz: Float, a4Hz: Float, tuning: Tuning): PitchTarget? {
-    var closest: PitchTarget? = null
-    for (entry in tuning.notes) {
-        val targetHz = when (entry) {
-            is TuningNote.ByNote -> noteFrequency(entry.note, a4Hz)
-            is TuningNote.ByFrequency -> entry.frequency
-        }
-        val cents = centsBetween(frequencyHz, targetHz)
-        if (closest == null || abs(cents) < abs(closest.centsOffset)) {
-            closest = PitchTarget(
-                note = (entry as? TuningNote.ByNote)?.note,
-                frequency = targetHz,
-                centsOffset = cents,
-            )
-        }
-    }
-    return closest
+    val index = nearestIndexInTuning(frequencyHz, a4Hz, tuning) ?: return null
+    val entry = tuning.notes[index]
+    val targetHz = tuningNoteTargetFrequency(entry, a4Hz)
+    return PitchTarget(
+        note = (entry as? TuningNote.ByNote)?.note,
+        frequency = targetHz,
+        centsOffset = centsBetween(frequencyHz, targetHz),
+    )
+}
+
+/** Frequency of a single tuning entry for the given A4 reference. */
+private fun tuningNoteTargetFrequency(entry: TuningNote, a4Hz: Float): Float = when (entry) {
+    is TuningNote.ByNote -> noteFrequency(entry.note, a4Hz)
+    is TuningNote.ByFrequency -> entry.frequency
 }

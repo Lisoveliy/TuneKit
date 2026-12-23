@@ -257,11 +257,12 @@ private fun TuningNote.toDto(): TuningNoteDto = when (this) {
 
 /**
  * Converts a decoded tuning document into the domain model, dropping
- * entries that are invalid (`null` when the identifier is empty). Invalid
- * entries alone do not invalidate the tuning itself.
+ * entries that are invalid (`null` when the identifier is empty or collides
+ * with a built-in preset identifier). Invalid entries alone do not
+ * invalidate the tuning itself.
  */
 private fun CustomTuningDto.toTuning(): Tuning? {
-    if (id.isEmpty()) return null
+    if (id.isEmpty() || TuningPreset.fromId(id) != null) return null
     return Tuning(
         id = id,
         customName = name,

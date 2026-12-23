@@ -46,7 +46,8 @@ internal fun TuningEditorState.withReplacedNote(index: Int, entry: TuningNote): 
  * Validates the draft and converts it into a saved tuning.
  *
  * The draft is discarded (returns `null`) when the editor is hidden, the
- * trimmed name is empty or the note list is empty.
+ * trimmed name is empty, the note list is empty or the draft tries to
+ * overwrite a built-in preset identifier.
  *
  * @param newId Generates the identifier assigned to a newly created
  * tuning; an existing draft keeps its identifier and never calls it.
@@ -56,8 +57,10 @@ internal fun TuningEditorState.toTuning(newId: () -> String): Tuning? {
     if (!visible) return null
     val trimmedName = name.trim()
     if (trimmedName.isEmpty() || notes.isEmpty()) return null
+    val id = tuningId ?: newId()
+    if (TuningPreset.fromId(id) != null) return null
     return Tuning(
-        id = tuningId ?: newId(),
+        id = id,
         customName = trimmedName,
         notes = notes,
     )
@@ -65,11 +68,13 @@ internal fun TuningEditorState.toTuning(newId: () -> String): Tuning? {
 
 /**
  * Stores a saved custom tuning: replaces the existing entry or appends a
- * new one, selects it and closes the editor.
+ * new one, selects it and closes the editor. Built-in presets cannot be
+ * overwritten: a preset identifier leaves the state unchanged.
  *
  * @param saved Tuning produced from the editor draft.
  */
 internal fun TunerUiState.withSavedTuning(saved: Tuning): TunerUiState {
+    if (hasPresetId(saved.id)) return this
     val tunings = if (tunings.any { it.id == saved.id }) {
         tunings.map { if (it.id == saved.id) saved else it }
     } else {
@@ -85,10 +90,13 @@ internal fun TunerUiState.withSavedTuning(saved: Tuning): TunerUiState {
 /**
  * Removes a custom tuning and closes the editor. When the deleted tuning
  * was selected, the selection falls back to the guitar standard preset.
+ * Built-in presets cannot be deleted: a preset identifier leaves the state
+ * unchanged.
  *
  * @param tuningId Identifier of the tuning to delete.
  */
 internal fun TunerUiState.withDeletedTuning(tuningId: String): TunerUiState {
+    if (hasPresetId(tuningId)) return this
     val settings = if (settings.selectedTuningId == tuningId) {
         settings.copy(selectedTuningId = TuningPreset.GUITAR_STANDARD.id)
     } else {
@@ -100,6 +108,12 @@ internal fun TunerUiState.withDeletedTuning(tuningId: String): TunerUiState {
         editor = TuningEditorState(),
     )
 }
+
+/**
+ * Whether [tuningId] identifies a built-in preset, either by its stable
+ * preset identifier or by an entry marked as a preset in the current list.
+ */
+private fun TunerUiState.hasPresetId(tuningId: String): Boolean = TuningPreset.fromId(tuningId) != null || tunings.any { it.id == tuningId && it.isPreset }
 
 /**
  * Restores the factory state of the tool: default settings, preset tunings

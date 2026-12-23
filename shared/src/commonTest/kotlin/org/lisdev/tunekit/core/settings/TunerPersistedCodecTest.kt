@@ -136,12 +136,8 @@ class TunerPersistedCodecTest {
     }
 
     @Test
-    fun nonFiniteDomainValuesAreSanitizedOnEncode() {
-        val settings = TunerSettings(
-            a4Reference = Float.NaN,
-            thresholdMinCents = Float.NaN,
-            thresholdMaxCents = Float.POSITIVE_INFINITY,
-        )
+    fun nonFiniteA4ReferenceIsSanitizedOnEncode() {
+        val settings = TunerSettings(a4Reference = Float.NaN)
 
         val encoded = TunerPersistedCodec.encode(settings, emptyList())
         val decoded = TunerPersistedCodec.decode(encoded)?.settings
@@ -149,6 +145,16 @@ class TunerPersistedCodecTest {
         assertEquals(TunerSettings.DEFAULT_A4, decoded?.a4Reference)
         assertEquals(TunerSettings.DEFAULT_THRESHOLD_MIN, decoded?.thresholdMinCents)
         assertEquals(TunerSettings.DEFAULT_THRESHOLD_MAX, decoded?.thresholdMaxCents)
+    }
+
+    @Test
+    fun invertedThresholdsAreNormalizedOnDecode() {
+        val decoded = TunerPersistedCodec.decode(
+            """{"settings":{"thresholdMinCents":10.0,"thresholdMaxCents":-10.0}}""",
+        )?.settings
+
+        assertEquals(-10f, decoded?.thresholdMinCents)
+        assertEquals(10f, decoded?.thresholdMaxCents)
     }
 
     @Test
@@ -188,6 +194,15 @@ class TunerPersistedCodecTest {
         val decoded = TunerPersistedCodec.decode(raw)
 
         assertTrue(decoded?.customTunings!!.single().notes.isEmpty())
+    }
+
+    @Test
+    fun customTuningWithPresetIdentifierIsDropped() {
+        val raw = """{"customTunings":[{"id":"guitar_standard","name":"Hijack","notes":[{"semitone":40}]}]}"""
+
+        val decoded = TunerPersistedCodec.decode(raw)
+
+        assertTrue(decoded?.customTunings?.isEmpty() == true)
     }
 
     /** Encodes and decodes the given custom tuning alone. */

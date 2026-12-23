@@ -3,6 +3,7 @@ package org.lisdev.tunekit.core.music
 import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -119,6 +120,65 @@ class FrequencyTest {
     fun nearestInTuningReturnsNullForEmptyTuning() {
         val empty = Tuning(id = "empty", notes = emptyList())
         assertNull(nearestInTuning(440f, 440f, empty))
+    }
+
+    @Test
+    fun nearestChromaticRejectsNonFiniteOrNonPositiveInput() {
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(0f, 440f) }
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(-440f, 440f) }
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(Float.NaN, 440f) }
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(Float.POSITIVE_INFINITY, 440f) }
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(440f, 0f) }
+        assertFailsWith<IllegalArgumentException> { nearestChromatically(440f, Float.NaN) }
+    }
+
+    @Test
+    fun nearestInTuningSkipsNonFiniteCents() {
+        val tuning = Tuning(
+            id = "mixed",
+            notes = listOf(
+                TuningNote.ByFrequency(Float.NaN),
+                TuningNote.ByFrequency(110f),
+                TuningNote.ByFrequency(Float.POSITIVE_INFINITY),
+            ),
+        )
+
+        val target = assertNotNull(nearestInTuning(110f, 440f, tuning))
+        assertEquals(110f, target.frequency, 0.001f)
+        assertEquals(1, nearestIndexInTuning(110f, 440f, tuning))
+        assertNull(nearestInTuning(Float.NaN, 440f, tuning))
+        assertNull(nearestIndexInTuning(Float.NaN, 440f, tuning))
+    }
+
+    @Test
+    fun nearestInTuningAndIndexAgreeOnTiesAndPresets() {
+        val tie = Tuning(
+            id = "tie",
+            notes = listOf(
+                TuningNote.ByFrequency(100f),
+                TuningNote.ByFrequency(200f),
+            ),
+        )
+        val tieFrequency = 141.421f
+        assertEquals(0, nearestIndexInTuning(tieFrequency, 440f, tie))
+        val tieTarget = assertNotNull(nearestInTuning(tieFrequency, 440f, tie))
+        assertEquals(100f, tieTarget.frequency, 0.001f)
+
+        val frequencies = listOf(61.74f, 82.41f, 110f, 146.83f, 196f, 246.94f, 329.63f, 440f, 1000f)
+        for (tuning in Tuning.presets()) {
+            for (frequency in frequencies) {
+                val index = assertNotNull(nearestIndexInTuning(frequency, 440f, tuning))
+                val target = assertNotNull(nearestInTuning(frequency, 440f, tuning))
+                val entry = tuning.notes[index]
+                val targetHz = when (entry) {
+                    is TuningNote.ByNote -> noteFrequency(entry.note, 440f)
+                    is TuningNote.ByFrequency -> entry.frequency
+                }
+
+                assertEquals(targetHz, target.frequency, 0.001f)
+                assertEquals(centsBetween(frequency, targetHz), target.centsOffset, 0.001f)
+            }
+        }
     }
 
     @Test

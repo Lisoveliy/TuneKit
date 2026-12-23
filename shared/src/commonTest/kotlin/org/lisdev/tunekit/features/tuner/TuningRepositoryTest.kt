@@ -14,6 +14,7 @@ import org.lisdev.tunekit.core.settings.TunerLoadResult
 import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -144,5 +145,89 @@ class TuningRepositoryTest {
         assertEquals(customTuning.notes, save.customTunings.single().notes)
         assertEquals(save.customTunings.single().id, save.settings.selectedTuningId)
         assertTrue(save.customTunings.none { it.preset == TuningPreset.GUITAR_STANDARD })
+    }
+
+    @Test
+    fun presetsCannotBeEditedOrDeleted() = runTest {
+        val store = FakeTunerStore()
+        val repository = TuningRepository(store, persistScope = backgroundScope)
+        repository.load()
+
+        repository.editTuning(TuningPreset.GUITAR_STANDARD.id)
+        repository.deleteTuning(TuningPreset.GUITAR_STANDARD.id)
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
+        runCurrent()
+
+        assertEquals(Tuning.presets(), repository.state.value.tunings)
+        assertEquals(TuningPreset.GUITAR_STANDARD.id, repository.state.value.settings.selectedTuningId)
+        assertFalse(repository.state.value.editor.visible)
+        assertTrue(store.saves.isEmpty())
+    }
+
+    @Test
+    fun savingANewTuningCannotOverwriteAPreset() = runTest {
+        val store = FakeTunerStore()
+        val repository = TuningRepository(
+            store,
+            persistScope = backgroundScope,
+            newTuningId = { TuningPreset.GUITAR_STANDARD.id },
+        )
+        repository.load()
+
+        repository.startNewTuning()
+        repository.updateEditorName("Override")
+        repository.addTuningNote(TuningNote.ByNote(Note(NoteName.D, 2)))
+        repository.saveTuningEditor()
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
+        runCurrent()
+
+        assertEquals(Tuning.presets(), repository.state.value.tunings)
+        assertTrue(store.saves.isEmpty())
+    }
+
+    @Test
+    fun customTuningCanStillBeEditedAndDeleted() = runTest {
+        val store = FakeTunerStore(
+            loadResult = TunerLoadResult.Loaded(
+                PersistedTunerState(
+                    settings = TunerSettings(selectedTuningId = customTuning.id),
+                    customTunings = listOf(customTuning),
+                ),
+            ),
+        )
+        val repository = TuningRepository(store, persistScope = backgroundScope)
+        repository.load()
+
+        repository.editTuning(customTuning.id)
+        runCurrent()
+        assertTrue(repository.state.value.editor.visible)
+        repository.updateEditorName("Renamed")
+        repository.saveTuningEditor()
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
+        runCurrent()
+        assertEquals("Renamed", store.saves.last().customTunings.single().customName)
+
+        repository.deleteTuning(customTuning.id)
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
+        runCurrent()
+
+        assertEquals(Tuning.presets(), repository.state.value.tunings)
+        assertEquals(TuningPreset.GUITAR_STANDARD.id, repository.state.value.settings.selectedTuningId)
+        assertTrue(store.saves.last().customTunings.isEmpty())
+    }
+
+    @Test
+    fun restoredCustomTuningWithPresetIdentifierIsDropped() = runTest {
+        val hijack = customTuning.copy(id = TuningPreset.GUITAR_STANDARD.id)
+        val store = FakeTunerStore(
+            loadResult = TunerLoadResult.Loaded(
+                PersistedTunerState(settings = TunerSettings(), customTunings = listOf(hijack)),
+            ),
+        )
+        val repository = TuningRepository(store, persistScope = backgroundScope)
+
+        repository.load()
+
+        assertEquals(Tuning.presets(), repository.state.value.tunings)
     }
 }
