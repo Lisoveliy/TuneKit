@@ -1,6 +1,8 @@
 package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,11 +93,11 @@ class SpectrumFormattingTest {
 
     @Test
     fun nearestNoteUsesA4Reference() {
-        assertEquals("A4", formatNoteLabel(440f, 440f))
-        assertEquals("A3", formatNoteLabel(220f, 440f))
-        assertEquals("A4", formatNoteLabel(432f, 432f))
-        assertNull(formatNoteLabel(0f, 440f))
-        assertNull(formatNoteLabel(Float.NaN, 440f))
+        assertEquals(Note(NoteName.A, 4), nearestNote(440f, 440f))
+        assertEquals(Note(NoteName.A, 3), nearestNote(220f, 440f))
+        assertEquals(Note(NoteName.A, 4), nearestNote(432f, 432f))
+        assertNull(nearestNote(0f, 440f))
+        assertNull(nearestNote(Float.NaN, 440f))
     }
 
     @Test

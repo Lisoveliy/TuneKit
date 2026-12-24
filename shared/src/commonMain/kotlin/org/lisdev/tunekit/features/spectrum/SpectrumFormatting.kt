@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumSettings
@@ -201,19 +202,20 @@ internal fun formatRecordingTimer(elapsedSeconds: Int): String {
 }
 
 /**
- * Nearest equal-temperament note label for the frequency, using the shared
- * tuner A4 reference.
+ * Nearest equal-temperament note for the frequency, using the shared tuner
+ * A4 reference. The UI formats the returned note with the active note naming
+ * convention and localized syllable resources.
  *
  * @param frequencyHz Frequency in hertz.
  * @param a4ReferenceHz A4 reference pitch in hertz.
- * @return Note label like `A4`, or `null` for a non-positive frequency.
+ * @return Nearest note, or `null` for a non-positive frequency.
  */
-internal fun formatNoteLabel(frequencyHz: Float, a4ReferenceHz: Float): String? {
+internal fun nearestNote(frequencyHz: Float, a4ReferenceHz: Float): Note? {
     if (!frequencyHz.isFinite() || frequencyHz <= 0f) return null
     val a4 = if (a4ReferenceHz.isFinite() && a4ReferenceHz > 0f) {
         a4ReferenceHz
     } else {
         TunerSettings.DEFAULT_A4
     }
-    return nearestChromatically(frequencyHz, a4).note?.label
+    return nearestChromatically(frequencyHz, a4).note
 }

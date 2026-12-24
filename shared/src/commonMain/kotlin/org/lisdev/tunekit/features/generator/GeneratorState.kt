@@ -46,5 +46,11 @@ internal const val DEFAULT_KEYBOARD_OCTAVE = 4
 /** Lowest scientific octave of the first synthesizer key (`C1` ≈ 32.7 Hz). */
 internal const val MIN_KEYBOARD_OCTAVE = 1
 
-/** Highest scientific octave of the first synthesizer key (`C8` with two octaves ends at `B9`). */
-internal const val MAX_KEYBOARD_OCTAVE = 8
+/** Highest scientific octave of the first synthesizer key in one-octave mode (`C9` ≈ 8.4 kHz). */
+internal const val MAX_KEYBOARD_OCTAVE = 9
+
+/**
+ * Highest scientific octave of the first synthesizer key in two-octave mode:
+ * `C8` with two octaves ends at `B9` (≈ 15.8 kHz), staying below 20 kHz.
+ */
+internal const val MAX_KEYBOARD_OCTAVE_TWO_OCTAVES = 8

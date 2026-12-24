@@ -56,6 +56,7 @@ import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.ui.components.MicrophonePermissionDialog
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -131,7 +132,7 @@ private val PreviewTunerUiState = TunerUiState(
 private val PreviewTunerMeasurementState = TunerMeasurementState(
     centsOffset = 7f,
     currentFrequency = 441.17f,
-    targetNote = "A4",
+    targetNote = Note(NoteName.A, 4),
     targetFrequency = 440f,
     status = TunerStatus.Tracking,
 )
@@ -562,8 +563,9 @@ private fun TargetValuesBlock(
     val swapLabel = stringResource(Res.string.swap_values)
     val targetLabel = stringResource(Res.string.target_note)
     val unitHz = stringResource(Res.string.unit_hz)
+    val noteLabels = rememberNoteLabeler()
     val frequencyText = formatHertz(target.targetFrequency) + " " + unitHz
-    val noteText = target.targetNote
+    val noteText = target.targetNote?.let { noteLabels.label(it) }
     val hasNote = noteText != null
     val primaryText = if (hasNote && noteFirst) noteText else frequencyText
     val secondaryText = when {

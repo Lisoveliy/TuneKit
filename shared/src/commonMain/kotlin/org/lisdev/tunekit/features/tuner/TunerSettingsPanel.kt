@@ -1,9 +1,7 @@
 package org.lisdev.tunekit.features.tuner
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,11 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,21 +31,24 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.notes.NoteLabeler
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
-import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_arrow_left
+import tunekit.shared.generated.resources.ic_arrow_right
 import tunekit.shared.generated.resources.ic_tuning_fork
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
-import tunekit.shared.generated.resources.tuner_a4
 import tunekit.shared.generated.resources.tuner_a4_reference
 import tunekit.shared.generated.resources.tuner_decrease
 import tunekit.shared.generated.resources.tuner_increase
@@ -68,9 +66,12 @@ import tunekit.shared.generated.resources.tuner_threshold_value
 import tunekit.shared.generated.resources.tuner_tuning
 import tunekit.shared.generated.resources.tuner_tuning_bass_standard
 import tunekit.shared.generated.resources.tuner_tuning_c_sharp_standard
+import tunekit.shared.generated.resources.tuner_tuning_drop_a
+import tunekit.shared.generated.resources.tuner_tuning_drop_b
 import tunekit.shared.generated.resources.tuner_tuning_drop_d
 import tunekit.shared.generated.resources.tuner_tuning_guitar_standard
 import tunekit.shared.generated.resources.tuner_tuning_open_g
+import tunekit.shared.generated.resources.tuner_tuning_seven_string_standard
 import tunekit.shared.generated.resources.tuner_tuning_ukulele
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
@@ -87,6 +88,9 @@ internal enum class ThresholdBound {
     /** Upper (maximum) bound of the in-tune range. */
     Max,
 }
+
+/** Shared fixed width of the stepper value field, keeping +/- buttons aligned with the A4 row. */
+private val StepperValueWidth = 72.dp
 
 /**
  * Scrollable settings panel of the tuner shown below the target values
@@ -134,14 +138,14 @@ internal fun TunerSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { onContentHeightChanged(it.height) }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             ModeSelector(
                 mode = state.settings.mode,
                 onModeSelected = onModeSelected,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             SoundToggle(
                 enabled = state.settings.soundOnHit,
@@ -153,7 +157,7 @@ internal fun TunerSettingsPanel(
                 onStep = onA4Step,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             TuningSelector(
                 state = state,
@@ -161,14 +165,14 @@ internal fun TunerSettingsPanel(
                 onOpenPicker = onOpenPicker,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             ThresholdBlock(
                 settings = state.settings,
                 onStep = onThresholdStep,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -255,16 +259,15 @@ private fun A4Calibration(
     settings: TunerSettings,
     onStep: (Int) -> Unit,
 ) {
-    val a4Label = stringResource(Res.string.tuner_a4)
+    val noteLabels = rememberNoteLabeler()
+    val a4Label = noteLabels.label(Note(NoteName.A, 4))
     val a4Description = stringResource(Res.string.tuner_a4_reference)
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -285,8 +288,8 @@ private fun A4Calibration(
             )
         }
         Spacer(Modifier.weight(1f))
-        StepButton(
-            symbol = minusSymbol,
+        TuneKitSquareButton(
+            icon = vectorResource(Res.drawable.ic_arrow_left),
             description = decreaseLabel,
             enabled = settings.a4Reference > TunerSettings.A4_MIN,
             onClick = { onStep(-1) },
@@ -297,10 +300,10 @@ private fun A4Calibration(
             color = White,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 72.dp),
+            modifier = Modifier.width(StepperValueWidth),
         )
-        StepButton(
-            symbol = plusSymbol,
+        TuneKitSquareButton(
+            icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
             enabled = settings.a4Reference < TunerSettings.A4_MAX,
             onClick = { onStep(1) },
@@ -333,7 +336,7 @@ private fun TuningSelector(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenPicker)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -359,7 +362,7 @@ private fun TuningSelector(
                 inTune = inTune,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
             )
             Text(
                 text = tuningStatusText(target),
@@ -368,7 +371,7 @@ private fun TuningSelector(
                 textAlign = TextAlign.End,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 2.dp),
             )
         }
     }
@@ -390,7 +393,8 @@ private fun tuningStatusText(target: TunerTargetState): String {
             TunerStatus.Silence -> Res.string.tuner_status_silence
         },
     )
-    val targetText = target.targetNote
+    val noteLabels = rememberNoteLabeler()
+    val targetText = target.targetNote?.let { noteLabels.label(it) }
         ?: formatHertz(target.targetFrequency) + " " + stringResource(Res.string.unit_hz)
     return stringResource(Res.string.tuner_status_line, targetText, statusWord)
 }
@@ -417,6 +421,7 @@ private fun TuningNotesRow(
 ) {
     if (tuning == null || tuning.notes.isEmpty()) return
     val unitHz = stringResource(Res.string.unit_hz)
+    val noteLabels = rememberNoteLabeler()
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -430,7 +435,7 @@ private fun TuningNotesRow(
                 else -> Gray
             }
             Text(
-                text = tuningNoteLabel(entry, unitHz),
+                text = tuningNoteLabel(entry, unitHz, noteLabels),
                 color = color,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -454,62 +459,72 @@ private fun ThresholdBlock(
     val thresholdLabel = stringResource(Res.string.tuner_threshold)
     val minLabel = stringResource(Res.string.tuner_threshold_min)
     val maxLabel = stringResource(Res.string.tuner_threshold_max)
+    val decreaseLabel = stringResource(Res.string.tuner_decrease)
+    val increaseLabel = stringResource(Res.string.tuner_increase)
     Column {
         Text(
             text = thresholdLabel,
             color = White,
             style = MaterialTheme.typography.titleSmall,
         )
+        // The minimum bound uses reversed button logic: the left arrow raises
+        // the minimum (narrowing the range) and the right arrow lowers it.
         ThresholdRow(
             label = minLabel,
             value = settings.thresholdMinCents,
-            onDecrease = { onStep(ThresholdBound.Min, -1) },
-            decreaseEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
-            onIncrease = { onStep(ThresholdBound.Min, 1) },
-            increaseEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
-            modifier = Modifier.padding(top = 8.dp),
+            leftDescription = increaseLabel,
+            onLeft = { onStep(ThresholdBound.Min, 1) },
+            leftEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
+            rightDescription = decreaseLabel,
+            onRight = { onStep(ThresholdBound.Min, -1) },
+            rightEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
+            modifier = Modifier.padding(top = 6.dp),
         )
         ThresholdRow(
             label = maxLabel,
             value = settings.thresholdMaxCents,
-            onDecrease = { onStep(ThresholdBound.Max, -1) },
-            decreaseEnabled = settings.thresholdMaxCents > settings.thresholdMinCents,
-            onIncrease = { onStep(ThresholdBound.Max, 1) },
-            increaseEnabled = settings.thresholdMaxCents < TunerSettings.THRESHOLD_LIMIT,
+            leftDescription = decreaseLabel,
+            onLeft = { onStep(ThresholdBound.Max, -1) },
+            leftEnabled = settings.thresholdMaxCents > settings.thresholdMinCents,
+            rightDescription = increaseLabel,
+            onRight = { onStep(ThresholdBound.Max, 1) },
+            rightEnabled = settings.thresholdMaxCents < TunerSettings.THRESHOLD_LIMIT,
         )
     }
 }
 
 /**
- * A single threshold bound row: label, minus button, value and plus button.
+ * A single threshold bound row: label, left arrow button, value and right
+ * arrow button. Button actions are passed explicitly by side so the minimum
+ * row can reverse them relative to the maximum row.
  *
  * @param label Bound label (`Min` or `Max`).
  * @param value Current bound value in cents.
- * @param onDecrease Callback of the minus button.
- * @param decreaseEnabled Whether the bound can be decreased further.
- * @param onIncrease Callback of the plus button.
- * @param increaseEnabled Whether the bound can be increased further.
+ * @param leftDescription Accessibility description of the left arrow action.
+ * @param onLeft Callback of the left arrow button.
+ * @param leftEnabled Whether the left arrow button is enabled.
+ * @param rightDescription Accessibility description of the right arrow action.
+ * @param onRight Callback of the right arrow button.
+ * @param rightEnabled Whether the right arrow button is enabled.
  * @param modifier Modifier for the row root.
  */
 @Composable
 private fun ThresholdRow(
     label: String,
     value: Float,
-    onDecrease: () -> Unit,
-    decreaseEnabled: Boolean,
-    onIncrease: () -> Unit,
-    increaseEnabled: Boolean,
+    leftDescription: String,
+    onLeft: () -> Unit,
+    leftEnabled: Boolean,
+    rightDescription: String,
+    onRight: () -> Unit,
+    rightEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val decreaseLabel = stringResource(Res.string.tuner_decrease)
-    val increaseLabel = stringResource(Res.string.tuner_increase)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unit = stringResource(Res.string.unit_cents)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -519,63 +534,24 @@ private fun ThresholdRow(
             modifier = Modifier.width(48.dp),
         )
         Spacer(Modifier.weight(1f))
-        StepButton(
-            symbol = minusSymbol,
-            description = decreaseLabel,
-            enabled = decreaseEnabled,
-            onClick = onDecrease,
+        TuneKitSquareButton(
+            icon = vectorResource(Res.drawable.ic_arrow_left),
+            description = leftDescription,
+            enabled = leftEnabled,
+            onClick = onLeft,
         )
         Text(
             text = stringResource(Res.string.tuner_threshold_value, formatCents(value), unit),
             color = White,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(StepperValueWidth),
         )
-        StepButton(
-            symbol = plusSymbol,
-            description = increaseLabel,
-            enabled = increaseEnabled,
-            onClick = onIncrease,
-        )
-    }
-}
-
-/**
- * Squared step button used by the calibration and threshold steppers.
- *
- * @param symbol Symbol drawn inside the button, e.g. `+` or `−`.
- * @param description Accessibility description of the action.
- * @param enabled Whether the button reacts to taps.
- * @param modifier Modifier for the button root.
- * @param onClick Callback invoked on tap.
- */
-@Composable
-internal fun StepButton(
-    symbol: String,
-    description: String? = null,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val semantic = if (description != null) {
-        Modifier.semantics { contentDescription = description }
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = modifier
-            .size(32.dp)
-            .then(semantic)
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            color = if (enabled) White else Gray.copy(alpha = 0.5f),
-            style = MaterialTheme.typography.labelMedium,
+        TuneKitSquareButton(
+            icon = vectorResource(Res.drawable.ic_arrow_right),
+            description = rightDescription,
+            enabled = rightEnabled,
+            onClick = onRight,
         )
     }
 }
@@ -602,19 +578,29 @@ internal fun tuningPresetNameRes(preset: TuningPreset): StringResource = when (p
     TuningPreset.C_SHARP_STANDARD -> Res.string.tuner_tuning_c_sharp_standard
     TuningPreset.DROP_D -> Res.string.tuner_tuning_drop_d
     TuningPreset.OPEN_G -> Res.string.tuner_tuning_open_g
+    TuningPreset.DROP_A -> Res.string.tuner_tuning_drop_a
+    TuningPreset.DROP_B -> Res.string.tuner_tuning_drop_b
+    TuningPreset.SEVEN_STRING_STANDARD -> Res.string.tuner_tuning_seven_string_standard
     TuningPreset.BASS_STANDARD -> Res.string.tuner_tuning_bass_standard
     TuningPreset.UKULELE -> Res.string.tuner_tuning_ukulele
 }
 
 /**
- * Display label of a single tuning note: the note name for note-based
- * entries or the frequency for explicit-frequency entries.
+ * Display label of a single tuning note: the note name in the active naming
+ * convention for note-based entries or the frequency for explicit-frequency
+ * entries.
  *
  * @param entry Tuning note whose label is requested.
  * @param unitHz Localized hertz unit suffix.
+ * @param noteLabels Formatter configured with the current note naming
+ * convention and interface language.
  * @return Display label of the entry.
  */
-internal fun tuningNoteLabel(entry: TuningNote, unitHz: String): String = when (entry) {
-    is TuningNote.ByNote -> entry.note.label
+internal fun tuningNoteLabel(
+    entry: TuningNote,
+    unitHz: String,
+    noteLabels: NoteLabeler,
+): String = when (entry) {
+    is TuningNote.ByNote -> noteLabels.label(entry.note)
     is TuningNote.ByFrequency -> formatHertz(entry.frequency) + " " + unitHz
 }

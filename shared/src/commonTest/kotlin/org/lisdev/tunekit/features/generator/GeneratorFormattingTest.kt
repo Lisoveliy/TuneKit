@@ -111,13 +111,19 @@ class GeneratorFormattingTest {
     }
 
     @Test
-    fun noteLabelUsesA4Reference() {
-        assertEquals("A4", generatorNoteLabel(440f, 440f))
-        assertEquals("A3", generatorNoteLabel(220f, 440f))
-        assertEquals("A4", generatorNoteLabel(442f, 442f))
-        assertEquals("C4", generatorNoteLabel(261.6f, 440f))
-        assertNull(generatorNoteLabel(0f, 440f))
-        assertNull(generatorNoteLabel(Float.NaN, 440f))
+    fun noteUsesA4Reference() {
+        assertEquals(Note(NoteName.A, 4), generatorNote(440f, 440f))
+        assertEquals(Note(NoteName.A, 3), generatorNote(220f, 440f))
+        assertEquals(Note(NoteName.A, 4), generatorNote(442f, 442f))
+        assertEquals(Note(NoteName.C, 4), generatorNote(261.6f, 440f))
+        assertNull(generatorNote(0f, 440f))
+        assertNull(generatorNote(Float.NaN, 440f))
+    }
+
+    @Test
+    fun keyboardOctaveLimitsAllowNineInOneOctaveMode() {
+        assertEquals(9, MAX_KEYBOARD_OCTAVE)
+        assertEquals(8, MAX_KEYBOARD_OCTAVE_TWO_OCTAVES)
     }
 
     @Test

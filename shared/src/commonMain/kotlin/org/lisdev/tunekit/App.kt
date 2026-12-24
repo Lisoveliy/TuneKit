@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import org.lisdev.tunekit.features.tuner.TunerScreen
 import org.lisdev.tunekit.ui.locale.AppEnvironment
 import org.lisdev.tunekit.ui.navigation.Destination
 import org.lisdev.tunekit.ui.navigation.TuneKitBottomBar
+import org.lisdev.tunekit.ui.notes.LocalNoteNaming
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
@@ -79,38 +81,40 @@ fun App() {
     }
 
     AppEnvironment(languageTag = settingsState.language.tag) {
-        TuneKitTheme {
-            if (settingsState.loaded) {
-                AppContent(
-                    currentDestinationId = currentDestinationId,
-                    settingsInitialSection = settingsSectionFor(Destination.fromId(lastToolDestinationId)),
-                    onDestinationSelected = { id ->
-                        currentDestinationId = id
-                        if (id != Destination.Settings.id) {
-                            lastToolDestinationId = id
-                        }
-                    },
-                    menuHidden = menuHidden,
-                    menuHintVisible = menuHintVisible,
-                    onMenuHide = {
-                        if (!menuHidden) {
-                            menuHidden = true
-                            if (!menuHintShown) {
-                                menuHintShown = true
-                                menuHintVisible = true
+        CompositionLocalProvider(LocalNoteNaming provides settingsState.noteNaming) {
+            TuneKitTheme {
+                if (settingsState.loaded) {
+                    AppContent(
+                        currentDestinationId = currentDestinationId,
+                        settingsInitialSection = settingsSectionFor(Destination.fromId(lastToolDestinationId)),
+                        onDestinationSelected = { id ->
+                            currentDestinationId = id
+                            if (id != Destination.Settings.id) {
+                                lastToolDestinationId = id
                             }
-                        }
-                    },
-                    onMenuShow = {
-                        menuHidden = false
-                    },
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                )
+                        },
+                        menuHidden = menuHidden,
+                        menuHintVisible = menuHintVisible,
+                        onMenuHide = {
+                            if (!menuHidden) {
+                                menuHidden = true
+                                if (!menuHintShown) {
+                                    menuHintShown = true
+                                    menuHintVisible = true
+                                }
+                            }
+                        },
+                        onMenuShow = {
+                            menuHidden = false
+                        },
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    )
+                }
             }
         }
     }

@@ -186,4 +186,13 @@ class FrequencyTest {
         assertEquals("A4", Note(NoteName.A, 4).label)
         assertEquals("C#3", Note(NoteName.C_SHARP, 3).label)
     }
+
+    @Test
+    fun noteNamingIdRoundTripsAndFallsBackToLetters() {
+        NoteNaming.entries.forEach { naming ->
+            assertEquals(naming, NoteNaming.fromId(naming.id))
+        }
+        assertEquals(NoteNaming.Letter, NoteNaming.fromId(null))
+        assertEquals(NoteNaming.Letter, NoteNaming.fromId("unknown"))
+    }
 }

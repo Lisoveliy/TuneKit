@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerSettings
@@ -125,8 +127,9 @@ data class TunerUiState(
  *
  * @property centsOffset Current deviation from the target in cents.
  * @property currentFrequency Currently measured frequency in hertz.
- * @property targetNote Display name of the target note, e.g. `A4`; `null`
- * when the target is defined by an explicit frequency in the tuning.
+ * @property targetNote Target musical note, e.g. `A4`; `null` when the
+ * target is defined by an explicit frequency in the tuning. Kept as a
+ * [Note] so the UI formats it with the current note naming convention.
  * @property targetFrequency Reference frequency of the target in hertz.
  * @property status Current measurement status.
  * @property tuningNoteIndex Index of the current target within the notes
@@ -144,7 +147,7 @@ data class TunerUiState(
 data class TunerMeasurementState(
     val centsOffset: Float = 0f,
     val currentFrequency: Float = 440f,
-    val targetNote: String? = "A4",
+    val targetNote: Note? = Note(NoteName.A, 4),
     val targetFrequency: Float = 440f,
     val status: TunerStatus = TunerStatus.Silence,
     val tuningNoteIndex: Int? = null,
@@ -186,8 +189,9 @@ data class TunerMeasurementState(
  * when the target itself changes.
  *
  * @property status Current measurement status.
- * @property targetNote Display name of the target note, e.g. `A4`; `null`
- * when the target is defined by an explicit frequency in the tuning.
+ * @property targetNote Target musical note, e.g. `A4`; `null` when the
+ * target is defined by an explicit frequency in the tuning. Formatted by
+ * the UI with the current note naming convention.
  * @property targetFrequency Reference frequency of the target in hertz.
  * @property tuningNoteIndex Index of the current target within the notes
  * of the selected tuning; `null` outside the automatic mode or when no
@@ -198,7 +202,7 @@ data class TunerMeasurementState(
 @Immutable
 data class TunerTargetState(
     val status: TunerStatus = TunerStatus.Silence,
-    val targetNote: String? = "A4",
+    val targetNote: Note? = Note(NoteName.A, 4),
     val targetFrequency: Float = 440f,
     val tuningNoteIndex: Int? = null,
     val inTuneLatched: Boolean = false,

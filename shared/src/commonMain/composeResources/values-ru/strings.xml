@@ -11,6 +11,21 @@
     <string name="settings_language_system">Системный</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_russian">Русский</string>
+    <string name="settings_note_names">Названия нот</string>
+    <string name="settings_note_names_letters">C D E</string>
+    <string name="settings_note_names_solfeggio">До Ре Ми</string>
+    <string name="note_solfeggio_c">До</string>
+    <string name="note_solfeggio_c_sharp">До#</string>
+    <string name="note_solfeggio_d">Ре</string>
+    <string name="note_solfeggio_d_sharp">Ре#</string>
+    <string name="note_solfeggio_e">Ми</string>
+    <string name="note_solfeggio_f">Фа</string>
+    <string name="note_solfeggio_f_sharp">Фа#</string>
+    <string name="note_solfeggio_g">Соль</string>
+    <string name="note_solfeggio_g_sharp">Соль#</string>
+    <string name="note_solfeggio_a">Ля</string>
+    <string name="note_solfeggio_a_sharp">Ля#</string>
+    <string name="note_solfeggio_b">Си</string>
     <string name="settings_reset">Сбросить настройки</string>
     <string name="settings_reset_title">Сбросить настройки?</string>
     <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
@@ -71,10 +86,10 @@
     <string name="generator_play">Пуск</string>
     <string name="generator_stop">Стоп</string>
     <string name="generator_waveform">Форма волны</string>
-    <string name="generator_waveform_sine">Sine</string>
-    <string name="generator_waveform_square">Square</string>
-    <string name="generator_waveform_saw">Saw</string>
-    <string name="generator_waveform_triangle">Triangle</string>
+    <string name="generator_waveform_sine">Синус</string>
+    <string name="generator_waveform_square">Квадрат</string>
+    <string name="generator_waveform_saw">Пила</string>
+    <string name="generator_waveform_triangle">Треугольник</string>
     <string name="generator_step">Шаг ±</string>
     <string name="generator_step_value">%1$s Гц</string>
     <string name="generator_octave">Октава</string>
@@ -97,8 +112,6 @@
 
     <string name="unit_cents">ц</string>
     <string name="unit_hz">Гц</string>
-    <string name="symbol_minus">−</string>
-    <string name="symbol_plus">+</string>
     <string name="symbol_close">✕</string>
     <string name="symbol_separator">·</string>
     <string name="current_offset">Смещение</string>
@@ -122,7 +135,6 @@
     <string name="tuner_algorithm_description_yin">Стабильный и чувствительный алгоритм (по умолчанию).</string>
     <string name="tuner_algorithm_description_fft">Точный, но более медленный и менее чувствительный (экспериментально).</string>
     <string name="tuner_sound">Звук</string>
-    <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">Опорная частота A4</string>
     <string name="tuner_increase">Увеличить</string>
     <string name="tuner_decrease">Уменьшить</string>
@@ -141,12 +153,15 @@
     <string name="tuner_close">Закрыть</string>
     <string name="tuner_add_tuning">Добавить строй</string>
     <string name="tuner_edit">Изменить</string>
-    <string name="tuner_tuning_guitar_standard">Гитара (E Standard)</string>
-    <string name="tuner_tuning_c_sharp_standard">Гитара (C# Standard)</string>
-    <string name="tuner_tuning_drop_d">Drop D</string>
-    <string name="tuner_tuning_open_g">Open G</string>
-    <string name="tuner_tuning_bass_standard">Бас</string>
-    <string name="tuner_tuning_ukulele">Укулеле</string>
+    <string name="tuner_tuning_guitar_standard">Гитара: E Standard</string>
+    <string name="tuner_tuning_c_sharp_standard">Гитара: C# Standard</string>
+    <string name="tuner_tuning_drop_d">Гитара: Drop D</string>
+    <string name="tuner_tuning_open_g">Гитара: Open G</string>
+    <string name="tuner_tuning_drop_a">Гитара: Drop A</string>
+    <string name="tuner_tuning_drop_b">Гитара: Drop B</string>
+    <string name="tuner_tuning_seven_string_standard">Гитара: E Standard (7 струн)</string>
+    <string name="tuner_tuning_bass_standard">Бас: E Standard</string>
+    <string name="tuner_tuning_ukulele">Укулеле: G C E A</string>
 
     <!-- Tuning editor -->
     <string name="tuner_new_tuning">Новый строй</string>

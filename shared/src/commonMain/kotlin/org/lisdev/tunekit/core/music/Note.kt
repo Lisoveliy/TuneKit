@@ -10,6 +10,31 @@ const val SEMITONES_PER_OCTAVE = 12
 val TUNING_NOTE_OCTAVE_RANGE: IntRange = 0..8
 
 /**
+ * Naming convention of the pitch classes shown in the interface.
+ *
+ * @property id Stable identifier persisted in the application settings.
+ */
+enum class NoteNaming(val id: String) {
+    /** Letter names: `C`, `C#`, `D`, … (American/English convention). */
+    Letter("letter"),
+
+    /** Localized solfeggio syllables, e.g. Russian `До` or English `Do`. */
+    Solfeggio("solfeggio"),
+    ;
+
+    companion object {
+        /**
+         * Resolves a persisted identifier back to a naming convention. An
+         * unknown or missing identifier falls back to [Letter].
+         *
+         * @param id Persisted identifier.
+         * @return Matching convention or [Letter].
+         */
+        fun fromId(id: String?): NoteNaming = entries.firstOrNull { it.id == id } ?: Letter
+    }
+}
+
+/**
  * Name of a chromatic pitch class. Enharmonic spellings are not used:
  * accidentals are always sharps.
  *
@@ -64,7 +89,7 @@ data class Note(
     val semitone: Int
         get() = octave * SEMITONES_PER_OCTAVE + name.semitoneOffset
 
-    /** Display label of the note, e.g. `A4`. */
+    /** Canonical letter label of the note, e.g. `A4`. */
     val label: String
         get() = name.symbol + octave
 }

@@ -535,7 +535,7 @@ class TunerViewModel internal constructor(
         )
         val previous = _measurement.value
         val targetInThreshold = resolved.status == TunerStatus.InTune
-        val sameTarget = previous.targetNote == resolved.target.note?.label &&
+        val sameTarget = previous.targetNote == resolved.target.note &&
             abs(previous.targetFrequency - resolved.target.frequency) < TARGET_EPSILON_HZ
         val previousInTune = previous.status == TunerStatus.InTune && sameTarget
         val hysteresisHit = previousInTune && state.settings.isWithinHysteresis(resolved.target.centsOffset)
@@ -553,7 +553,7 @@ class TunerViewModel internal constructor(
             it.copy(
                 centsOffset = resolved.target.centsOffset,
                 currentFrequency = measured,
-                targetNote = resolved.target.note?.label,
+                targetNote = resolved.target.note,
                 targetFrequency = resolved.target.frequency,
                 status = status,
                 tuningNoteIndex = resolved.tuningNoteIndex,

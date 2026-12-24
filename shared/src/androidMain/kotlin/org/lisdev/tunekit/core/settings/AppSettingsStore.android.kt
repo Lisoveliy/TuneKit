@@ -12,13 +12,15 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import org.lisdev.tunekit.AppContextHolder
+import org.lisdev.tunekit.core.music.NoteNaming
 
 /**
  * Android implementation of [createAppSettingsStore]: an AndroidX DataStore
- * preferences file with a single language tag. An unreadable file, a
- * corruption replaced by the corruption handler or an unknown tag all resolve
- * to [AppLanguage.System]; failed writes are logged and dropped, so a broken
- * settings file never prevents the application from starting.
+ * preferences file with the language tag and note naming convention. An
+ * unreadable file, a corruption replaced by the corruption handler or an
+ * unknown value all resolve to defaults; failed writes are logged and
+ * dropped, so a broken settings file never prevents the application from
+ * starting.
  *
  * The file is deliberately separate from the tuner DataStore: application
  * settings are written by the settings screen while the tuner state may still
@@ -43,21 +45,27 @@ private val appSettingsDataStore: DataStore<Preferences> by lazy {
  */
 private class DataStoreAppSettingsStore : AppSettingsStore {
 
-    override suspend fun load(): AppLanguage {
-        val raw = try {
-            appSettingsDataStore.data.first()[KEY_LANGUAGE]
+    override suspend fun load(): AppSettings {
+        val preferences = try {
+            appSettingsDataStore.data.first()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "App settings read failed", e)
-            return AppLanguage.System
+            return AppSettings()
         }
-        return AppLanguage.fromTag(raw)
+        return AppSettings(
+            language = AppLanguage.fromTag(preferences[KEY_LANGUAGE]),
+            noteNaming = NoteNaming.fromId(preferences[KEY_NOTE_NAMING]),
+        )
     }
 
-    override suspend fun save(language: AppLanguage) {
+    override suspend fun save(settings: AppSettings) {
         try {
-            appSettingsDataStore.edit { it[KEY_LANGUAGE] = language.tag.orEmpty() }
+            appSettingsDataStore.edit { preferences ->
+                preferences[KEY_LANGUAGE] = settings.language.tag.orEmpty()
+                preferences[KEY_NOTE_NAMING] = settings.noteNaming.id
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -74,3 +82,6 @@ private const val FILE_NAME = "app.preferences_pb"
 
 /** Key of the language tag inside the preferences file. */
 private val KEY_LANGUAGE = stringPreferencesKey("language")
+
+/** Key of the note naming convention identifier inside the preferences file. */
+private val KEY_NOTE_NAMING = stringPreferencesKey("note_naming")

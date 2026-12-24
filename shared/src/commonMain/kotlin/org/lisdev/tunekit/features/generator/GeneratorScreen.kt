@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,16 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -51,11 +46,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -64,9 +58,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.core.dsp.Waveform
@@ -76,7 +67,10 @@ import org.lisdev.tunekit.core.music.noteFrequency
 import org.lisdev.tunekit.core.music.noteFromSemitone
 import org.lisdev.tunekit.core.settings.GeneratorSettings
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
+import org.lisdev.tunekit.ui.components.TuneKitButton
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Black
 import org.lisdev.tunekit.ui.theme.DarkGray
@@ -111,8 +105,6 @@ import tunekit.shared.generated.resources.generator_waveform_saw
 import tunekit.shared.generated.resources.generator_waveform_sine
 import tunekit.shared.generated.resources.generator_waveform_square
 import tunekit.shared.generated.resources.generator_waveform_triangle
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_ok
 import tunekit.shared.generated.resources.unit_hz
@@ -139,9 +131,6 @@ private val ScaleToValuesGap = 20.dp
 
 /** Compact gap between the scale and values in landscape. */
 private val CompactScaleToValuesGap = 8.dp
-
-/** Interval of the repeated frequency step while an arrow button is held. */
-private const val STEP_REPEAT_INTERVAL_MS = 200L
 
 /**
  * Returns the slow generator UI state for the current composition: a sample
@@ -198,6 +187,7 @@ fun GeneratorScreen(
     val state = rememberGeneratorUiState()
     val settings = rememberGeneratorSettingsState()
     val viewModel = rememberGeneratorViewModelOrNull()
+    val noteLabels = rememberNoteLabeler()
     ScreenActivityEffect(viewModel)
     var inputDialogVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -216,8 +206,9 @@ fun GeneratorScreen(
     val onStepSelected: (Float) -> Unit = remember(viewModel) {
         { step -> viewModel?.setStepHz(step) }
     }
-    val onOctaveDown: () -> Unit = remember(viewModel) { { viewModel?.decreaseKeyboardOctave() } }
-    val onOctaveUp: () -> Unit = remember(viewModel) { { viewModel?.increaseKeyboardOctave() } }
+    val onKeyboardOctaveChange: (Int) -> Unit = remember(viewModel) {
+        { octave -> viewModel?.setKeyboardOctave(octave) }
+    }
     val onNoteDown: (Note) -> Unit = remember(viewModel) { { note -> viewModel?.pressNote(note) } }
     val onNoteUp: () -> Unit = remember(viewModel) { { viewModel?.releaseNote() } }
 
@@ -241,7 +232,9 @@ fun GeneratorScreen(
             )
             GeneratorValuesBlock(
                 frequencyHz = settings.frequencyHz,
-                noteLabel = generatorNoteLabel(settings.frequencyHz, state.a4ReferenceHz).orEmpty(),
+                noteLabel = generatorNote(settings.frequencyHz, state.a4ReferenceHz)
+                    ?.let { noteLabels.label(it) }
+                    .orEmpty(),
                 isPlaying = state.isPlaying,
                 canDecrease = settings.frequencyHz > GeneratorSettings.MIN_FREQUENCY_HZ,
                 canIncrease = settings.frequencyHz < GeneratorSettings.MAX_FREQUENCY_HZ,
@@ -285,8 +278,7 @@ fun GeneratorScreen(
                         a4ReferenceHz = state.a4ReferenceHz,
                         pressedNote = state.pressedNote,
                         twoOctaves = landscape,
-                        onOctaveDown = onOctaveDown,
-                        onOctaveUp = onOctaveUp,
+                        onOctaveChange = onKeyboardOctaveChange,
                         onNoteDown = onNoteDown,
                         onNoteUp = onNoteUp,
                         modifier = Modifier
@@ -411,7 +403,7 @@ private val GeneratorFrequencyTouchPadding = 4.dp
  * Current values block: large tappable frequency with the nearest note label
  * in the middle, and arrow step buttons to the left and right of it. Tapping
  * an arrow changes the frequency by the selected step; holding it repeats
- * the step every [STEP_REPEAT_INTERVAL_MS]. The frequency and note text scale
+ * the step every 200 ms. The frequency and note text scale
  * down together when the middle area is too narrow, so long values like
  * `20000.0 Hz` with a four-character note never clip on narrow screens.
  */
@@ -445,7 +437,7 @@ private fun GeneratorValuesBlock(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GeneratorStepButton(
+        TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_left),
             description = decreaseLabel,
             enabled = canDecrease,
@@ -461,7 +453,7 @@ private fun GeneratorValuesBlock(
                 .weight(1f)
                 .padding(horizontal = 8.dp),
         )
-        GeneratorStepButton(
+        TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
             enabled = canIncrease,
@@ -593,20 +585,12 @@ private fun PlayStopButton(
     modifier: Modifier = Modifier,
 ) {
     val label = stringResource(if (isPlaying) Res.string.generator_stop else Res.string.generator_play)
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (isPlaying) AccentGreen else White,
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
+    TuneKitButton(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        contentColor = if (isPlaying) AccentGreen else White,
+    )
 }
 
 /**
@@ -644,8 +628,10 @@ private fun GeneratorSettingsPanel(
                     selected = settings.waveform == waveform,
                     onClick = { onWaveformSelected(waveform) },
                     modifier = Modifier.weight(1f),
+                    labelStyle = MaterialTheme.typography.labelMedium,
                     icon = waveformIcon(waveform),
-                    iconSize = 11.dp,
+                    iconSize = 20.dp,
+                    iconAboveLabel = true,
                 )
             }
         }
@@ -705,8 +691,7 @@ private fun SynthKeyboardPanel(
     a4ReferenceHz: Float,
     pressedNote: Note?,
     twoOctaves: Boolean,
-    onOctaveDown: () -> Unit,
-    onOctaveUp: () -> Unit,
+    onOctaveChange: (Int) -> Unit,
     onNoteDown: (Note) -> Unit,
     onNoteUp: () -> Unit,
     modifier: Modifier = Modifier,
@@ -714,9 +699,15 @@ private fun SynthKeyboardPanel(
     val octaveTitle = stringResource(Res.string.generator_octave)
     val octaveDownLabel = stringResource(Res.string.generator_octave_down)
     val octaveUpLabel = stringResource(Res.string.generator_octave_up)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
+    val noteLabels = rememberNoteLabeler()
+    val leftArrow = vectorResource(Res.drawable.ic_arrow_left)
+    val rightArrow = vectorResource(Res.drawable.ic_arrow_right)
     val octaveCount = if (twoOctaves) 2 else 1
+    // Two octaves starting at C9 would climb past the 20 kHz generator
+    // limit, so the two-octave layout caps the starting octave at 8 while
+    // the one-octave layout allows 9.
+    val maxOctave = if (twoOctaves) MAX_KEYBOARD_OCTAVE_TWO_OCTAVES else MAX_KEYBOARD_OCTAVE
+    val displayedOctave = octave.coerceAtMost(maxOctave)
     Column(
         modifier = modifier.padding(top = 4.dp),
     ) {
@@ -732,14 +723,14 @@ private fun SynthKeyboardPanel(
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.weight(1f))
-            GeneratorStepButton(
-                symbol = minusSymbol,
+            TuneKitSquareButton(
+                icon = leftArrow,
                 description = octaveDownLabel,
-                enabled = octave > MIN_KEYBOARD_OCTAVE,
-                onClick = onOctaveDown,
+                enabled = displayedOctave > MIN_KEYBOARD_OCTAVE,
+                onClick = { onOctaveChange(displayedOctave - 1) },
             )
             Text(
-                text = Note(NoteName.C, octave).label,
+                text = noteLabels.label(Note(NoteName.C, displayedOctave)),
                 color = White,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
@@ -747,15 +738,15 @@ private fun SynthKeyboardPanel(
                     .widthIn(min = 48.dp)
                     .padding(horizontal = 8.dp),
             )
-            GeneratorStepButton(
-                symbol = plusSymbol,
+            TuneKitSquareButton(
+                icon = rightArrow,
                 description = octaveUpLabel,
-                enabled = octave < MAX_KEYBOARD_OCTAVE,
-                onClick = onOctaveUp,
+                enabled = displayedOctave < maxOctave,
+                onClick = { onOctaveChange(displayedOctave + 1) },
             )
         }
         SynthKeyboard(
-            startOctave = octave,
+            startOctave = displayedOctave,
             octaveCount = octaveCount,
             a4ReferenceHz = a4ReferenceHz,
             pressedNote = pressedNote,
@@ -790,6 +781,7 @@ private fun SynthKeyboard(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val description = stringResource(Res.string.generator_keyboard_description)
+    val noteLabels = rememberNoteLabeler()
     val currentOnNoteDown by rememberUpdatedState(onNoteDown)
     val currentOnNoteUp by rememberUpdatedState(onNoteUp)
     val whiteNoteStyle = MaterialTheme.typography.labelMedium.copy(color = Black)
@@ -798,7 +790,15 @@ private fun SynthKeyboard(
     val blackFreqStyle = MaterialTheme.typography.labelSmall.copy(color = Gray)
     val whiteCount = WHITE_KEY_SEMITONES.size * octaveCount
 
-    val whiteKeys = remember(startOctave, octaveCount, a4ReferenceHz, textMeasurer, whiteNoteStyle, whiteFreqStyle) {
+    val whiteKeys = remember(
+        startOctave,
+        octaveCount,
+        a4ReferenceHz,
+        textMeasurer,
+        noteLabels,
+        whiteNoteStyle,
+        whiteFreqStyle,
+    ) {
         buildList {
             for (octaveOffset in 0 until octaveCount) {
                 for (semitoneOffset in WHITE_KEY_SEMITONES) {
@@ -809,7 +809,7 @@ private fun SynthKeyboard(
                     add(
                         KeyboardKeyLabel(
                             note = note,
-                            noteLayout = textMeasurer.measure(note.label, whiteNoteStyle),
+                            noteLayout = textMeasurer.measure(noteLabels.label(note), whiteNoteStyle),
                             frequencyLayout = textMeasurer.measure(
                                 formatGeneratorFrequency(frequencyHz),
                                 whiteFreqStyle,
@@ -921,16 +921,17 @@ private fun SynthKeyboard(
         } else {
             0f
         }
-        val maxBlackFreqWidthPx = (blackKeyWidthPx - with(density) { 2.dp.toPx() })
+        val maxBlackLabelWidthPx = (blackKeyWidthPx - with(density) { 2.dp.toPx() })
             .coerceAtLeast(1f)
         val blackKeys = remember(
             startOctave,
             octaveCount,
             a4ReferenceHz,
             textMeasurer,
+            noteLabels,
             blackNoteStyle,
             blackFreqStyle,
-            maxBlackFreqWidthPx,
+            maxBlackLabelWidthPx,
         ) {
             buildList {
                 for (octaveOffset in 0 until octaveCount) {
@@ -939,27 +940,24 @@ private fun SynthKeyboard(
                             (startOctave + octaveOffset) * 12 + placement.semitoneOffset,
                         )
                         val frequencyHz = noteFrequency(note, a4ReferenceHz)
-                        val frequencyText = formatGeneratorFrequency(frequencyHz)
-                        val baseFrequencyLayout = textMeasurer.measure(frequencyText, blackFreqStyle)
-                        val frequencyLayout = if (baseFrequencyLayout.size.width > maxBlackFreqWidthPx) {
-                            val fittedStyle = blackFreqStyle.copy(
-                                fontSize = (
-                                    blackFreqStyle.fontSize.value *
-                                        (maxBlackFreqWidthPx / baseFrequencyLayout.size.width)
-                                    ).sp,
-                            )
-                            textMeasurer.measure(frequencyText, fittedStyle)
-                        } else {
-                            baseFrequencyLayout
-                        }
                         add(
                             PositionedBlackKey(
                                 octaveOffset = octaveOffset,
                                 boundaryWhiteIndex = placement.boundaryWhiteIndex,
                                 label = KeyboardKeyLabel(
                                     note = note,
-                                    noteLayout = textMeasurer.measure(note.label, blackNoteStyle),
-                                    frequencyLayout = frequencyLayout,
+                                    noteLayout = fitLabelLayout(
+                                        textMeasurer = textMeasurer,
+                                        text = noteLabels.label(note),
+                                        style = blackNoteStyle,
+                                        maxWidthPx = maxBlackLabelWidthPx,
+                                    ),
+                                    frequencyLayout = fitLabelLayout(
+                                        textMeasurer = textMeasurer,
+                                        text = formatGeneratorFrequency(frequencyHz),
+                                        style = blackFreqStyle,
+                                        maxWidthPx = maxBlackLabelWidthPx,
+                                    ),
                                 ),
                             ),
                         )
@@ -1049,6 +1047,24 @@ private fun centeredLabelX(keyLeft: Float, keyWidth: Float, labelWidth: Int): Fl
     return if (maxX >= minX) centered.coerceIn(minX, maxX) else minX
 }
 
+/**
+ * Measures [text] with [style], shrinking the font size proportionally when
+ * the layout is wider than [maxWidthPx] so key labels stay inside their key.
+ */
+private fun fitLabelLayout(
+    textMeasurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+    maxWidthPx: Float,
+): TextLayoutResult {
+    val layout = textMeasurer.measure(text, style)
+    if (layout.size.width <= maxWidthPx) return layout
+    val fittedStyle = style.copy(
+        fontSize = (style.fontSize.value * (maxWidthPx / layout.size.width)).sp,
+    )
+    return textMeasurer.measure(text, fittedStyle)
+}
+
 /** Pre-measured label of a synthesizer key. */
 private data class KeyboardKeyLabel(
     val note: Note,
@@ -1062,78 +1078,6 @@ private data class PositionedBlackKey(
     val boundaryWhiteIndex: Int,
     val label: KeyboardKeyLabel,
 )
-
-/**
- * Squared step button of the generator values block and octave controls.
- * Content is either a vector [icon] (arrow buttons) or a text [symbol]
- * (octave minus/plus). When [repeatOnHold] is set, holding the button fires
- * [onClick] immediately and then again every [STEP_REPEAT_INTERVAL_MS] until
- * the finger is lifted.
- */
-@Composable
-private fun GeneratorStepButton(
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    symbol: String? = null,
-    icon: ImageVector? = null,
-    repeatOnHold: Boolean = false,
-) {
-    val contentColor = if (enabled) White else Gray.copy(alpha = 0.5f)
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                if (enabled) {
-                    onClick {
-                        onClick()
-                        true
-                    }
-                } else {
-                    disabled()
-                }
-            }
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .pointerInput(enabled, repeatOnHold, onClick) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        onClick()
-                        if (repeatOnHold) {
-                            coroutineScope {
-                                val release = async { tryAwaitRelease() }
-                                while (!release.isCompleted) {
-                                    delay(STEP_REPEAT_INTERVAL_MS)
-                                    if (release.isCompleted) break
-                                    onClick()
-                                }
-                            }
-                        }
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(22.dp),
-            )
-        } else {
-            Text(
-                text = symbol.orEmpty(),
-                color = contentColor,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-    }
-}
 
 /**
  * Frequency input dialog opened by tapping the large frequency value:

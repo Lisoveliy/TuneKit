@@ -39,19 +39,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
 import org.lisdev.tunekit.core.music.TUNING_NOTE_OCTAVE_RANGE
 import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.notes.NoteLabeler
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_arrow_left
+import tunekit.shared.generated.resources.ic_arrow_right
 import tunekit.shared.generated.resources.symbol_close
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_add_note
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_close
@@ -194,6 +198,7 @@ internal fun TuningEditorContent(
     val deleteTuningLabel = stringResource(Res.string.tuner_delete_tuning)
     val noNotesLabel = stringResource(Res.string.tuner_no_notes)
     val unitHz = stringResource(Res.string.unit_hz)
+    val noteLabels = rememberNoteLabeler()
     val canSave = editor.name.isNotBlank() && editor.notes.isNotEmpty()
     val noteKeys = remember(editor.notes) { tuningNoteKeys(editor.notes) }
 
@@ -273,7 +278,7 @@ internal fun TuningEditorContent(
             }
             itemsIndexed(editor.notes, key = { index, _ -> noteKeys[index] }) { index, entry ->
                 EditorNoteRow(
-                    label = tuningNoteLabel(entry, unitHz),
+                    label = tuningNoteLabel(entry, unitHz, noteLabels),
                     editDescription = stringResource(Res.string.tuner_edit_note),
                     deleteDescription = stringResource(Res.string.tuner_delete_note),
                     onEdit = { pickerKey = index },
@@ -489,6 +494,7 @@ private fun EntryPickerContent(
     var state by rememberSaveable(target, stateSaver = EntryPickerStateSaver) {
         mutableStateOf(initialPickerState(target))
     }
+    val noteLabels = rememberNoteLabeler()
 
     val title = stringResource(
         if (target is EntryPickerTarget.Edit) Res.string.tuner_edit_note else Res.string.tuner_add_note,
@@ -498,8 +504,6 @@ private fun EntryPickerContent(
     val frequencyLabel = stringResource(Res.string.tuner_frequency)
     val octaveLabel = stringResource(Res.string.tuner_octave)
     val okLabel = stringResource(Res.string.tuner_ok)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unitHz = stringResource(Res.string.unit_hz)
     val frequencyRangeError = stringResource(
         Res.string.tuner_frequency_range_error,
@@ -590,6 +594,7 @@ private fun EntryPickerContent(
             NoteNameGrid(
                 selected = state.noteName,
                 onSelected = { name -> state = state.copy(noteName = name) },
+                noteLabels = noteLabels,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -607,8 +612,8 @@ private fun EntryPickerContent(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Spacer(Modifier.weight(1f))
-                StepButton(
-                    symbol = minusSymbol,
+                TuneKitSquareButton(
+                    icon = vectorResource(Res.drawable.ic_arrow_left),
                     enabled = state.octave > TUNING_NOTE_OCTAVE_RANGE.first,
                     onClick = { state = state.copy(octave = state.octave - 1) },
                 )
@@ -619,8 +624,8 @@ private fun EntryPickerContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                StepButton(
-                    symbol = plusSymbol,
+                TuneKitSquareButton(
+                    icon = vectorResource(Res.drawable.ic_arrow_right),
                     enabled = state.octave < TUNING_NOTE_OCTAVE_RANGE.last,
                     onClick = { state = state.copy(octave = state.octave + 1) },
                 )
@@ -666,12 +671,15 @@ private fun EntryPickerContent(
  *
  * @param selected Currently selected pitch class.
  * @param onSelected Callback invoked with a tapped pitch class.
+ * @param noteLabels Formatter configured with the current note naming
+ * convention and interface language.
  * @param modifier Modifier for the grid root.
  */
 @Composable
 private fun NoteNameGrid(
     selected: NoteName,
     onSelected: (NoteName) -> Unit,
+    noteLabels: NoteLabeler,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -694,7 +702,7 @@ private fun NoteNameGrid(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = name.symbol,
+                                text = noteLabels.label(name),
                                 color = if (highlight) White else Gray,
                                 style = MaterialTheme.typography.titleSmall,
                             )
