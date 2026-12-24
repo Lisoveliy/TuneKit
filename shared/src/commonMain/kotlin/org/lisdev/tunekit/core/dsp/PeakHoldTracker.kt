@@ -17,7 +17,7 @@ package org.lisdev.tunekit.core.dsp
  * @param binCount Number of spectrum bins.
  * @param holdSeconds Hold time after the last update in seconds; `null`
  * holds peaks until [reset].
- * @param decayDbPerSecond Decay rate after the hold time, default 20 dB/s.
+ * @param decayDbPerSecond Decay rate after the hold time, default 40 dB/s.
  * @param floorDb Lower bound of the displayed level in dBFS.
  * @param ceilingDb Upper bound of the incoming levels in dBFS.
  */
@@ -163,7 +163,7 @@ class PeakHoldTracker(
 
     companion object {
         /** Default post-hold decay rate in dB per second. */
-        const val DEFAULT_DECAY_DB_PER_SECOND = 20f
+        const val DEFAULT_DECAY_DB_PER_SECOND = 40f
 
         /**
          * Tolerance within which an incoming level still counts as sitting

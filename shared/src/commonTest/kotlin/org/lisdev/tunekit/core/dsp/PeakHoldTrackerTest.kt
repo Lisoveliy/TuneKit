@@ -8,9 +8,9 @@ import kotlin.test.assertEquals
  */
 class PeakHoldTrackerTest {
 
-    /** A peak holds for T seconds, then decays at 20 dB/s to the floor. */
+    /** A peak holds for T seconds, then decays at 40 dB/s to the floor. */
     @Test
-    fun holdsThenDecaysAtTwentyDbPerSecond() {
+    fun holdsThenDecaysAtFortyDbPerSecond() {
         val tracker = PeakHoldTracker(binCount = 2, holdSeconds = 5f)
         tracker.update(floatArrayOf(-20f, -40f), timeSeconds = 10.0)
 
@@ -20,10 +20,10 @@ class PeakHoldTrackerTest {
         assertEquals(-40f, output[1], 0.01f)
 
         tracker.sample(16.0, output)
-        assertEquals(-40f, output[0], 0.01f)
-        assertEquals(-60f, output[1], 0.01f)
+        assertEquals(-60f, output[0], 0.01f)
+        assertEquals(-80f, output[1], 0.01f)
 
-        tracker.sample(20.0, output)
+        tracker.sample(18.0, output)
         assertEquals(SPECTRUM_FLOOR_DB, output[0])
         assertEquals(SPECTRUM_FLOOR_DB, output[1])
     }
@@ -53,7 +53,7 @@ class PeakHoldTrackerTest {
 
         tracker.update(floatArrayOf(-10f), timeSeconds = 4.0)
         assertEquals(-10f, tracker.levelAt(0, 8.0), 0.01f)
-        assertEquals(-30f, tracker.levelAt(0, 10.0), 0.01f)
+        assertEquals(-50f, tracker.levelAt(0, 10.0), 0.01f)
     }
 
     /** After the decay a new peak above the decayed level takes over. */
@@ -63,12 +63,12 @@ class PeakHoldTrackerTest {
         tracker.update(floatArrayOf(-20f), timeSeconds = 0.0)
 
         tracker.update(floatArrayOf(-100f), timeSeconds = 2.5)
-        assertEquals(-50f, tracker.levelAt(0, 2.5), 0.01f)
+        assertEquals(-80f, tracker.levelAt(0, 2.5), 0.01f)
 
         tracker.update(floatArrayOf(-40f), timeSeconds = 2.5)
         assertEquals(-40f, tracker.levelAt(0, 2.5), 0.01f)
         assertEquals(-40f, tracker.levelAt(0, 3.5), 0.01f)
-        assertEquals(-60f, tracker.levelAt(0, 4.5), 0.01f)
+        assertEquals(-80f, tracker.levelAt(0, 4.5), 0.01f)
     }
 
     /** A steady level at the held peak refreshes the hold deadline. */
@@ -80,8 +80,8 @@ class PeakHoldTrackerTest {
 
         assertEquals(-20f, tracker.levelAt(0, 1.99), 0.01f)
         assertEquals(-20f, tracker.levelAt(0, 2.0), 0.01f)
-        assertEquals(-30f, tracker.levelAt(0, 2.5), 0.01f)
-        assertEquals(-40f, tracker.levelAt(0, 3.0), 0.01f)
+        assertEquals(-40f, tracker.levelAt(0, 2.5), 0.01f)
+        assertEquals(-60f, tracker.levelAt(0, 3.0), 0.01f)
     }
 
     /** Small fluctuations around the peak also keep the hold refreshed. */
@@ -93,7 +93,7 @@ class PeakHoldTrackerTest {
 
         assertEquals(-20f, tracker.levelAt(0, 1.9), 0.01f)
         assertEquals(-20f, tracker.levelAt(0, 2.0), 0.01f)
-        assertEquals(-22f, tracker.levelAt(0, 2.1), 0.01f)
+        assertEquals(-24f, tracker.levelAt(0, 2.1), 0.01f)
     }
 
     /** Lower levels never lower a held peak. */
@@ -141,7 +141,7 @@ class PeakHoldTrackerTest {
         assertEquals(-50f, snapshot.levelAt(midpoint, 0.0), 0.1f)
         assertEquals(-50f, snapshot.levelAt(midpoint, 0.69), 0.1f)
         assertEquals(-50f, snapshot.levelAt(midpoint, 1.0), 0.1f)
-        assertEquals(-52f, snapshot.levelAt(midpoint, 1.1), 0.1f)
+        assertEquals(-54f, snapshot.levelAt(midpoint, 1.1), 0.1f)
     }
 
     /** A snapshot keeps decaying correctly in the consumer's local time. */
@@ -154,10 +154,10 @@ class PeakHoldTrackerTest {
 
         assertEquals(-20f, snapshot.levelAt(0, 0.0), 0.01f)
         assertEquals(-20f, snapshot.levelAt(0, 1.0), 0.01f)
-        assertEquals(-40f, snapshot.levelAt(0, 2.0), 0.01f)
+        assertEquals(-60f, snapshot.levelAt(0, 2.0), 0.01f)
         assertEquals(SPECTRUM_FLOOR_DB, snapshot.levelAt(0, 20.0))
         assertEquals(-30f, snapshot.levelAt(1, 0.5), 0.01f)
-        assertEquals(-40f, snapshot.levelAt(1, 1.5), 0.01f)
+        assertEquals(-50f, snapshot.levelAt(1, 1.5), 0.01f)
     }
 
     /** Infinite holds and never-set bins survive the snapshot unchanged. */

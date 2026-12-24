@@ -17,7 +17,7 @@ import kotlin.math.floor
  * @param sampleRate Sample rate in hertz.
  * @param holdSeconds Hold time after reaching the peak in seconds; `null`
  * holds peaks until [reset].
- * @param decayDbPerSecond Decay rate after the hold time, default 20 dB/s.
+ * @param decayDbPerSecond Decay rate after the hold time, default 40 dB/s.
  * @param floorDb Lower bound of the displayed level in dBFS.
  * @param ceilingDb Upper bound of incoming levels in dBFS.
  */
