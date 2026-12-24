@@ -1014,12 +1014,9 @@ private fun SpectrumValuesContent(
         placeholder
     }
     val noteText = if (hasFrame) {
-        formatNoteLabel(
-            frequencyHz = displayFrequency,
-            a4ReferenceHz = state.a4ReferenceHz,
-            naming = noteLabels.naming,
-            languageTag = noteLabels.languageTag,
-        ) ?: placeholder
+        nearestNote(displayFrequency, state.a4ReferenceHz)
+            ?.let { noteLabels.label(it) }
+            ?: placeholder
     } else {
         placeholder
     }

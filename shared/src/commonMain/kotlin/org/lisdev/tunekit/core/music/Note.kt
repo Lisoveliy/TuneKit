@@ -18,7 +18,7 @@ enum class NoteNaming(val id: String) {
     /** Letter names: `C`, `C#`, `D`, … (American/English convention). */
     Letter("letter"),
 
-    /** Solfeggio syllables: `До`, `До#`, `Ре`, … or `Do`, `Do#`, `Re`, … */
+    /** Localized solfeggio syllables, e.g. Russian `До` or English `Do`. */
     Solfeggio("solfeggio"),
     ;
 
@@ -92,68 +92,4 @@ data class Note(
     /** Canonical letter label of the note, e.g. `A4`. */
     val label: String
         get() = name.symbol + octave
-}
-
-/**
- * Formats a pitch class in the requested [naming] convention. Solfeggio
- * syllables use the Russian spelling (`До`, `Соль`, …) when [languageTag]
- * starts with `ru` and the international one (`Do`, `Sol`, …) otherwise.
- *
- * @param naming Naming convention to use.
- * @param languageTag BCP 47 language tag of the interface, or `null` for
- * the international English form.
- * @return Short pitch class label without an octave.
- */
-fun NoteName.formatLabel(naming: NoteNaming, languageTag: String? = null): String = when (naming) {
-    NoteNaming.Letter -> symbol
-
-    NoteNaming.Solfeggio -> solfeggioLabel(russian = languageTag.isRussianLanguage())
-}
-
-/**
- * Formats the note in the requested [naming] convention, appending the
- * scientific octave number, e.g. `A4` or `Ля4`.
- *
- * @param naming Naming convention to use.
- * @param languageTag BCP 47 language tag of the interface, or `null` for
- * the international English form.
- * @return Display label of the note.
- */
-fun Note.formatLabel(naming: NoteNaming, languageTag: String? = null): String =
-    name.formatLabel(naming, languageTag) + octave
-
-/** Whether the BCP 47 tag selects the Russian interface language. */
-private fun String?.isRussianLanguage(): Boolean = this?.lowercase()?.startsWith("ru") == true
-
-/** Solfeggio syllable of the pitch class in the requested language. */
-private fun NoteName.solfeggioLabel(russian: Boolean): String = if (russian) {
-    when (this) {
-        NoteName.C -> "До"
-        NoteName.C_SHARP -> "До#"
-        NoteName.D -> "Ре"
-        NoteName.D_SHARP -> "Ре#"
-        NoteName.E -> "Ми"
-        NoteName.F -> "Фа"
-        NoteName.F_SHARP -> "Фа#"
-        NoteName.G -> "Соль"
-        NoteName.G_SHARP -> "Соль#"
-        NoteName.A -> "Ля"
-        NoteName.A_SHARP -> "Ля#"
-        NoteName.B -> "Си"
-    }
-} else {
-    when (this) {
-        NoteName.C -> "Do"
-        NoteName.C_SHARP -> "Do#"
-        NoteName.D -> "Re"
-        NoteName.D_SHARP -> "Re#"
-        NoteName.E -> "Mi"
-        NoteName.F -> "Fa"
-        NoteName.F_SHARP -> "Fa#"
-        NoteName.G -> "Sol"
-        NoteName.G_SHARP -> "Sol#"
-        NoteName.A -> "La"
-        NoteName.A_SHARP -> "La#"
-        NoteName.B -> "Si"
-    }
 }

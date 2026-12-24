@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -230,12 +232,9 @@ fun GeneratorScreen(
             )
             GeneratorValuesBlock(
                 frequencyHz = settings.frequencyHz,
-                noteLabel = generatorNoteLabel(
-                    frequencyHz = settings.frequencyHz,
-                    a4ReferenceHz = state.a4ReferenceHz,
-                    naming = noteLabels.naming,
-                    languageTag = noteLabels.languageTag,
-                ).orEmpty(),
+                noteLabel = generatorNote(settings.frequencyHz, state.a4ReferenceHz)
+                    ?.let { noteLabels.label(it) }
+                    .orEmpty(),
                 isPlaying = state.isPlaying,
                 canDecrease = settings.frequencyHz > GeneratorSettings.MIN_FREQUENCY_HZ,
                 canIncrease = settings.frequencyHz < GeneratorSettings.MAX_FREQUENCY_HZ,
@@ -922,7 +921,7 @@ private fun SynthKeyboard(
         } else {
             0f
         }
-        val maxBlackFreqWidthPx = (blackKeyWidthPx - with(density) { 2.dp.toPx() })
+        val maxBlackLabelWidthPx = (blackKeyWidthPx - with(density) { 2.dp.toPx() })
             .coerceAtLeast(1f)
         val blackKeys = remember(
             startOctave,
@@ -932,7 +931,7 @@ private fun SynthKeyboard(
             noteLabels,
             blackNoteStyle,
             blackFreqStyle,
-            maxBlackFreqWidthPx,
+            maxBlackLabelWidthPx,
         ) {
             buildList {
                 for (octaveOffset in 0 until octaveCount) {
@@ -941,27 +940,24 @@ private fun SynthKeyboard(
                             (startOctave + octaveOffset) * 12 + placement.semitoneOffset,
                         )
                         val frequencyHz = noteFrequency(note, a4ReferenceHz)
-                        val frequencyText = formatGeneratorFrequency(frequencyHz)
-                        val baseFrequencyLayout = textMeasurer.measure(frequencyText, blackFreqStyle)
-                        val frequencyLayout = if (baseFrequencyLayout.size.width > maxBlackFreqWidthPx) {
-                            val fittedStyle = blackFreqStyle.copy(
-                                fontSize = (
-                                    blackFreqStyle.fontSize.value *
-                                        (maxBlackFreqWidthPx / baseFrequencyLayout.size.width)
-                                    ).sp,
-                            )
-                            textMeasurer.measure(frequencyText, fittedStyle)
-                        } else {
-                            baseFrequencyLayout
-                        }
                         add(
                             PositionedBlackKey(
                                 octaveOffset = octaveOffset,
                                 boundaryWhiteIndex = placement.boundaryWhiteIndex,
                                 label = KeyboardKeyLabel(
                                     note = note,
-                                    noteLayout = textMeasurer.measure(noteLabels.label(note), blackNoteStyle),
-                                    frequencyLayout = frequencyLayout,
+                                    noteLayout = fitLabelLayout(
+                                        textMeasurer = textMeasurer,
+                                        text = noteLabels.label(note),
+                                        style = blackNoteStyle,
+                                        maxWidthPx = maxBlackLabelWidthPx,
+                                    ),
+                                    frequencyLayout = fitLabelLayout(
+                                        textMeasurer = textMeasurer,
+                                        text = formatGeneratorFrequency(frequencyHz),
+                                        style = blackFreqStyle,
+                                        maxWidthPx = maxBlackLabelWidthPx,
+                                    ),
                                 ),
                             ),
                         )
@@ -1049,6 +1045,24 @@ private fun centeredLabelX(keyLeft: Float, keyWidth: Float, labelWidth: Int): Fl
     val maxX = keyLeft + keyWidth - labelWidth - 1f
     val centered = keyLeft + (keyWidth - labelWidth) / 2f
     return if (maxX >= minX) centered.coerceIn(minX, maxX) else minX
+}
+
+/**
+ * Measures [text] with [style], shrinking the font size proportionally when
+ * the layout is wider than [maxWidthPx] so key labels stay inside their key.
+ */
+private fun fitLabelLayout(
+    textMeasurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+    maxWidthPx: Float,
+): TextLayoutResult {
+    val layout = textMeasurer.measure(text, style)
+    if (layout.size.width <= maxWidthPx) return layout
+    val fittedStyle = style.copy(
+        fontSize = (style.fontSize.value * (maxWidthPx / layout.size.width)).sp,
+    )
+    return textMeasurer.measure(text, fittedStyle)
 }
 
 /** Pre-measured label of a synthesizer key. */

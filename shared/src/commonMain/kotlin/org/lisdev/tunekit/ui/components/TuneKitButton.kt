@@ -31,9 +31,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 
@@ -127,17 +129,25 @@ fun TuneKitSquareButton(
                         val press = PressInteraction.Press(offset)
                         interactionSource.emit(press)
                         onClick()
-                        coroutineScope {
-                            val release = async { tryAwaitRelease() }
-                            while (!release.isCompleted) {
-                                delay(STEP_REPEAT_INTERVAL_MS)
-                                if (release.isCompleted) break
-                                onClick()
+                        var released = false
+                        try {
+                            coroutineScope {
+                                val release = async { tryAwaitRelease() }
+                                while (!release.isCompleted) {
+                                    delay(STEP_REPEAT_INTERVAL_MS)
+                                    if (release.isCompleted) break
+                                    onClick()
+                                }
+                                released = release.await()
                             }
-                            if (release.await()) {
-                                interactionSource.emit(PressInteraction.Release(press))
+                        } finally {
+                            val completion = if (released) {
+                                PressInteraction.Release(press)
                             } else {
-                                interactionSource.emit(PressInteraction.Cancel(press))
+                                PressInteraction.Cancel(press)
+                            }
+                            withContext(NonCancellable) {
+                                interactionSource.emit(completion)
                             }
                         }
                     },

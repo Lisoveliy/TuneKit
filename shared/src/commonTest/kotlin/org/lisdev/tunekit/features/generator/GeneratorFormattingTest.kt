@@ -2,7 +2,6 @@ package org.lisdev.tunekit.features.generator
 
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
-import org.lisdev.tunekit.core.music.NoteNaming
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,21 +111,13 @@ class GeneratorFormattingTest {
     }
 
     @Test
-    fun noteLabelUsesA4Reference() {
-        assertEquals("A4", generatorNoteLabel(440f, 440f))
-        assertEquals("A3", generatorNoteLabel(220f, 440f))
-        assertEquals("A4", generatorNoteLabel(442f, 442f))
-        assertEquals("C4", generatorNoteLabel(261.6f, 440f))
-        assertNull(generatorNoteLabel(0f, 440f))
-        assertNull(generatorNoteLabel(Float.NaN, 440f))
-    }
-
-    @Test
-    fun noteLabelFollowsNamingConventionAndLanguage() {
-        assertEquals("Ля4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("До4", generatorNoteLabel(261.6f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("La4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
-        assertEquals("A4", generatorNoteLabel(440f, 440f, NoteNaming.Letter, "ru"))
+    fun noteUsesA4Reference() {
+        assertEquals(Note(NoteName.A, 4), generatorNote(440f, 440f))
+        assertEquals(Note(NoteName.A, 3), generatorNote(220f, 440f))
+        assertEquals(Note(NoteName.A, 4), generatorNote(442f, 442f))
+        assertEquals(Note(NoteName.C, 4), generatorNote(261.6f, 440f))
+        assertNull(generatorNote(0f, 440f))
+        assertNull(generatorNote(Float.NaN, 440f))
     }
 
     @Test
