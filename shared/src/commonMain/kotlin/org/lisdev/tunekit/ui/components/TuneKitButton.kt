@@ -1,8 +1,13 @@
 package org.lisdev.tunekit.ui.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -12,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,9 +101,10 @@ fun TuneKitSquareButton(
 ) {
     val contentColor = if (enabled) White else Gray.copy(alpha = 0.5f)
     val (containerColor, borderColor) = framedButtonColors(enabled)
-    Box(
-        modifier = modifier
-            .size(TuneKitSquareButtonSize)
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+    val feedbackModifier = if (repeatOnHold) {
+        Modifier
             .semantics {
                 if (description != null) {
                     contentDescription = description
@@ -112,25 +119,47 @@ fun TuneKitSquareButton(
                     disabled()
                 }
             }
-            .framedButtonSurface(containerColor, borderColor)
-            .pointerInput(enabled, repeatOnHold, onClick) {
+            .indication(interactionSource = interactionSource, indication = indication)
+            .pointerInput(enabled, onClick, interactionSource) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
-                    onPress = {
+                    onPress = { offset ->
+                        val press = PressInteraction.Press(offset)
+                        interactionSource.emit(press)
                         onClick()
-                        if (repeatOnHold) {
-                            coroutineScope {
-                                val release = async { tryAwaitRelease() }
-                                while (!release.isCompleted) {
-                                    delay(STEP_REPEAT_INTERVAL_MS)
-                                    if (release.isCompleted) break
-                                    onClick()
-                                }
+                        coroutineScope {
+                            val release = async { tryAwaitRelease() }
+                            while (!release.isCompleted) {
+                                delay(STEP_REPEAT_INTERVAL_MS)
+                                if (release.isCompleted) break
+                                onClick()
+                            }
+                            if (release.await()) {
+                                interactionSource.emit(PressInteraction.Release(press))
+                            } else {
+                                interactionSource.emit(PressInteraction.Cancel(press))
                             }
                         }
                     },
                 )
-            },
+            }
+    } else {
+        val described = if (description != null) {
+            Modifier.semantics { contentDescription = description }
+        } else {
+            Modifier
+        }
+        described.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(TuneKitSquareButtonSize)
+            .framedButtonSurface(containerColor, borderColor)
+            .then(feedbackModifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -168,21 +197,11 @@ fun TuneKitButton(
     Box(
         modifier = modifier
             .framedButtonSurface(containerColor, borderColor)
-            .semantics {
-                role = Role.Button
-                if (enabled) {
-                    onClick {
-                        onClick()
-                        true
-                    }
-                } else {
-                    disabled()
-                }
-            }
-            .pointerInput(enabled, onClick) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(onPress = { onClick() })
-            }
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
     ) {
