@@ -165,28 +165,39 @@ private fun AppContent(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                AnimatedVisibility(
-                    visible = !menuHidden,
-                    enter = slideInVertically(
-                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
-                        initialOffsetY = { it },
-                    ) + expandVertically(
-                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
-                        expandFrom = Alignment.Bottom,
-                    ),
-                    exit = slideOutVertically(
-                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
-                        targetOffsetY = { it },
-                    ) + shrinkVertically(
-                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
-                        shrinkTowards = Alignment.Bottom,
-                    ),
+                // The system navigation-bar inset stays outside the animated
+                // bar so Scaffold's content padding never drops below it while
+                // the bar is shrinking; otherwise the screen stretches behind
+                // the Android navigation controls during the animation.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .navigationBarsPadding(),
                 ) {
-                    TuneKitBottomBar(
-                        currentDestination = currentDestination,
-                        onDestinationSelected = { onDestinationSelected(it.id) },
-                        onSwipeDown = onMenuHide,
-                    )
+                    AnimatedVisibility(
+                        visible = !menuHidden,
+                        enter = slideInVertically(
+                            animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                            initialOffsetY = { it },
+                        ) + expandVertically(
+                            animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                            expandFrom = Alignment.Bottom,
+                        ),
+                        exit = slideOutVertically(
+                            animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                            targetOffsetY = { it },
+                        ) + shrinkVertically(
+                            animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                            shrinkTowards = Alignment.Bottom,
+                        ),
+                    ) {
+                        TuneKitBottomBar(
+                            currentDestination = currentDestination,
+                            onDestinationSelected = { onDestinationSelected(it.id) },
+                            onSwipeDown = onMenuHide,
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
