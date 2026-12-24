@@ -129,6 +129,44 @@ fun findSpectrumPeak(
 /** Tolerance below which a flat peak is not interpolated. */
 private const val PEAK_EPSILON = 1e-6f
 
+/**
+ * Returns the level at an arbitrary frequency by linearly interpolating
+ * between the two neighboring FFT bins in dB.
+ *
+ * Frequencies outside `0..Nyquist` are clamped to the first or last bin, so
+ * a cursor placed on the edge of the linear axis always yields a finite
+ * level. Non-finite frequency or non-finite neighboring levels fall back to
+ * the internal floor.
+ *
+ * @param levelsDb Level of every FFT bin in dBFS.
+ * @param frequencyHz Query frequency in hertz.
+ * @param fftSize FFT window length in samples.
+ * @param sampleRate Sample rate in hertz.
+ * @return Interpolated level in dBFS.
+ */
+fun interpolateLevelDb(
+    levelsDb: FloatArray,
+    frequencyHz: Float,
+    fftSize: Int,
+    sampleRate: Int,
+): Float {
+    require(fftSize >= 2 && sampleRate > 0) { "Invalid FFT geometry: $fftSize/$sampleRate" }
+    val binCount = fftSize / 2 + 1
+    require(levelsDb.size >= binCount) {
+        "Spectrum has ${levelsDb.size} bins, expected at least $binCount"
+    }
+    if (!frequencyHz.isFinite()) return SPECTRUM_FLOOR_DB
+    val nyquist = sampleRate / 2f
+    val position = (frequencyHz.coerceIn(0f, nyquist) * fftSize / sampleRate)
+    if (!position.isFinite()) return SPECTRUM_FLOOR_DB
+    val low = floor(position).toInt().coerceIn(0, binCount - 1)
+    val high = (low + 1).coerceAtMost(binCount - 1)
+    val fraction = (position - low).coerceIn(0f, 1f)
+    val a = levelsDb[low].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
+    val b = levelsDb[high].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
+    return a + (b - a) * fraction
+}
+
 /** Frequency axis scaling of the spectrum graph and the waterfall map. */
 enum class FrequencyAxisScale {
     /** Logarithmic 20 Hz – 20 kHz axis. */

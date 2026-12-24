@@ -91,4 +91,36 @@ class PeakHoldTrackerTest {
         assertEquals(-30f, output[1], 0.01f)
         assertEquals(-60f, output[2], 0.01f)
     }
+
+    /** A snapshot keeps decaying correctly in the consumer's local time. */
+    @Test
+    fun snapshotSamplesDecayFromSnapshotMoment() {
+        val tracker = PeakHoldTracker(binCount = 2, holdSeconds = 5f)
+        tracker.update(floatArrayOf(-20f, -30f), timeSeconds = 10.0)
+
+        val snapshot = tracker.snapshot(timeSeconds = 14.0)
+
+        assertEquals(-20f, snapshot.levelAt(0, 0.0), 0.01f)
+        assertEquals(-20f, snapshot.levelAt(0, 1.0), 0.01f)
+        assertEquals(-40f, snapshot.levelAt(0, 2.0), 0.01f)
+        assertEquals(SPECTRUM_FLOOR_DB, snapshot.levelAt(0, 20.0))
+        assertEquals(-30f, snapshot.levelAt(1, 0.5), 0.01f)
+        assertEquals(-40f, snapshot.levelAt(1, 1.5), 0.01f)
+    }
+
+    /** Infinite holds and never-set bins survive the snapshot unchanged. */
+    @Test
+    fun snapshotHandlesInfiniteHoldAndUnsetBins() {
+        val infinite = PeakHoldTracker(binCount = 2, holdSeconds = null)
+        // Bin 0 gets a real peak, bin 1 only ever sees the floor.
+        infinite.update(floatArrayOf(-15f, SPECTRUM_FLOOR_DB), timeSeconds = 0.0)
+        val snapshot = infinite.snapshot(timeSeconds = 5.0)
+        assertEquals(-15f, snapshot.levelAt(0, 100_000.0), 0.01f)
+        assertEquals(SPECTRUM_FLOOR_DB, snapshot.levelAt(1, 100_000.0))
+
+        val fresh = PeakHoldTracker(binCount = 2, holdSeconds = 5f)
+        val empty = fresh.snapshot(0.0)
+        assertEquals(SPECTRUM_FLOOR_DB, empty.levelAt(0, 0.0))
+        assertEquals(SPECTRUM_FLOOR_DB, empty.levelAt(1, 10.0))
+    }
 }

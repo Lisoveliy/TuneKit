@@ -178,4 +178,24 @@ class SpectrumTransformTest {
         assertEquals(SPECTRUM_FLOOR_DB, amplitudeToDbfs(10.0, 0.0))
         assertEquals(0f, amplitudeToDbfs(512.0, 512.0), 1e-4f)
     }
+
+    /** Cursor level interpolation blends neighboring bins linearly in dB. */
+    @Test
+    fun levelInterpolationAcrossBins() {
+        val fftSize = 1024
+        val levels = FloatArray(fftSize / 2 + 1) { -100f }
+        levels[10] = -20f
+        levels[11] = -40f
+        // Bin spacing is 44100 / 1024 ~= 43.066 Hz.
+        val bin10 = 10f * sampleRate / fftSize
+        val bin11 = 11f * sampleRate / fftSize
+        val mid = (bin10 + bin11) / 2f
+
+        assertEquals(-20f, interpolateLevelDb(levels, bin10, fftSize, sampleRate), 0.1f)
+        assertEquals(-30f, interpolateLevelDb(levels, mid, fftSize, sampleRate), 0.3f)
+        assertEquals(-100f, interpolateLevelDb(FloatArray(fftSize / 2 + 1) { -100f }, mid, fftSize, sampleRate))
+        // Out-of-range frequencies clamp to the nearest edge bins.
+        assertEquals(-100f, interpolateLevelDb(levels, -500f, fftSize, sampleRate))
+        assertEquals(SPECTRUM_FLOOR_DB, interpolateLevelDb(levels, Float.NaN, fftSize, sampleRate))
+    }
 }
