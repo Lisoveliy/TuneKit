@@ -31,12 +31,15 @@ internal fun SpectrumScale.toAxisScale(): FrequencyAxisScale = when (this) {
  */
 internal class SpectrumColumnMap(
     val width: Int,
+    private val sampleRate: Int,
     private val leftLowBins: IntArray,
     private val leftFractions: FloatArray,
     private val rightLowBins: IntArray,
     private val rightFractions: FloatArray,
     private val innerStartBins: IntArray,
     private val innerEndBins: IntArray,
+    private val leftFrequenciesHz: FloatArray,
+    private val rightFrequenciesHz: FloatArray,
 ) {
 
     /**
@@ -99,22 +102,34 @@ internal class SpectrumColumnMap(
         elapsedSeconds: Double,
     ): Float {
         if (snapshot.binCount == 0) return SPECTRUM_FLOOR_DB
+        // A snapshot with B bins corresponds to an effective FFT of
+        // 2 * (B - 1) (the last bin sits at Nyquist). This lets the map use
+        // high-resolution peak-hold snapshots independent of its display FFT.
+        val effectiveFft = 2.0 * (snapshot.binCount - 1)
+        val maxPosition = (snapshot.binCount - 1).toDouble()
+        val binsPerHz = effectiveFft / sampleRate
+        val leftPosition = (leftFrequenciesHz[column] * binsPerHz)
+            .coerceIn(0.0, maxPosition)
+        val rightPosition = (rightFrequenciesHz[column] * binsPerHz)
+            .coerceIn(0.0, maxPosition)
+        val leftLow = floor(leftPosition).toInt().coerceIn(0, snapshot.binCount - 1)
+        val rightLow = floor(rightPosition).toInt().coerceIn(0, snapshot.binCount - 1)
         var maxLevel = maxOf(
             interpolatedSnapshotLevel(
                 snapshot = snapshot,
-                lowBin = leftLowBins[column],
-                fraction = leftFractions[column],
+                lowBin = leftLow,
+                fraction = (leftPosition - leftLow).toFloat().coerceIn(0f, 1f),
                 elapsedSeconds = elapsedSeconds,
             ),
             interpolatedSnapshotLevel(
                 snapshot = snapshot,
-                lowBin = rightLowBins[column],
-                fraction = rightFractions[column],
+                lowBin = rightLow,
+                fraction = (rightPosition - rightLow).toFloat().coerceIn(0f, 1f),
                 elapsedSeconds = elapsedSeconds,
             ),
         )
-        val start = innerStartBins[column].coerceAtLeast(0)
-        val end = innerEndBins[column].coerceAtMost(snapshot.binCount)
+        val start = (floor(leftPosition).toInt() + 1).coerceIn(0, snapshot.binCount)
+        val end = ceil(rightPosition).toInt().coerceIn(0, snapshot.binCount)
         for (bin in start until end) {
             val level = snapshot.levelAt(bin, elapsedSeconds)
             if (level > maxLevel) maxLevel = level
@@ -245,11 +260,15 @@ internal fun buildSpectrumColumnMap(
     val rightFractions = FloatArray(width)
     val innerStartBins = IntArray(width)
     val innerEndBins = IntArray(width)
+    val leftFrequenciesHz = FloatArray(width)
+    val rightFrequenciesHz = FloatArray(width)
     val binsPerHz = fftSize.toDouble() / sampleRate
     val maxBinPosition = (binCount - 1).toDouble()
     for (column in 0 until width) {
         val f0 = axis.frequencyAt(column.toFloat() / width)
         val f1 = axis.frequencyAt((column + 1).toFloat() / width)
+        leftFrequenciesHz[column] = f0
+        rightFrequenciesHz[column] = f1
         val leftPosition = (f0 * binsPerHz).coerceIn(0.0, maxBinPosition)
         val rightPosition = (f1 * binsPerHz).coerceIn(0.0, maxBinPosition)
         val leftLow = floor(leftPosition).toInt().coerceIn(0, binCount - 1)
@@ -265,11 +284,14 @@ internal fun buildSpectrumColumnMap(
     }
     return SpectrumColumnMap(
         width = width,
+        sampleRate = sampleRate,
         leftLowBins = leftLowBins,
         leftFractions = leftFractions,
         rightLowBins = rightLowBins,
         rightFractions = rightFractions,
         innerStartBins = innerStartBins,
         innerEndBins = innerEndBins,
+        leftFrequenciesHz = leftFrequenciesHz,
+        rightFrequenciesHz = rightFrequenciesHz,
     )
 }

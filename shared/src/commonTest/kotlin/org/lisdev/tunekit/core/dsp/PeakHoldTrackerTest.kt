@@ -117,6 +117,33 @@ class PeakHoldTrackerTest {
         assertEquals(-60f, output[2], 0.01f)
     }
 
+    /** Smooth peak hold tracks each interpolated point from its own peak time. */
+    @Test
+    fun smoothTrackerStartsHoldWhenInterpolatedPointReachesItsPeak() {
+        val tracker = SmoothPeakHoldTracker(
+            fftSize = 1024,
+            sampleRate = 44_100,
+            holdSeconds = 1f,
+        )
+        val first = FloatArray(513) { SPECTRUM_FLOOR_DB }
+        first[23] = -20f
+        tracker.update(first, timeSeconds = 0.0)
+
+        val second = FloatArray(513) { SPECTRUM_FLOOR_DB }
+        second[23] = -80f
+        second[24] = -20f
+        tracker.update(second, timeSeconds = 0.5)
+
+        // Halfway between source bins 23 and 24 on the effective 8192 grid.
+        val midpoint = 23 * (SmoothPeakHoldTracker.SMOOTH_FFT_SIZE / 1024) + 4
+        val snapshot = tracker.snapshot(timeSeconds = 0.5)
+
+        assertEquals(-50f, snapshot.levelAt(midpoint, 0.0), 0.1f)
+        assertEquals(-50f, snapshot.levelAt(midpoint, 0.69), 0.1f)
+        assertEquals(-50f, snapshot.levelAt(midpoint, 1.0), 0.1f)
+        assertEquals(-52f, snapshot.levelAt(midpoint, 1.1), 0.1f)
+    }
+
     /** A snapshot keeps decaying correctly in the consumer's local time. */
     @Test
     fun snapshotSamplesDecayFromSnapshotMoment() {

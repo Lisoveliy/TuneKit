@@ -28,7 +28,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.dsp.PeakHoldSnapshot
-import org.lisdev.tunekit.core.dsp.PeakHoldTracker
+import org.lisdev.tunekit.core.dsp.SmoothPeakHoldTracker
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.dsp.SpectrumAnalyzer
 import org.lisdev.tunekit.core.dsp.SpectrumFrame
@@ -157,7 +157,7 @@ class SpectrumViewModel internal constructor(
     private var frameCounter: Long = 0L
 
     /** Held-peak tracker; guarded by [analysisMutex]. */
-    private var peakHoldTracker: PeakHoldTracker = createPeakHoldTracker(previousSettings)
+    private var peakHoldTracker: SmoothPeakHoldTracker = createPeakHoldTracker(previousSettings)
 
     /** Waterfall rows; guarded by [analysisMutex]. */
     private var mapRows: PersistentList<SpectrumMapRow> = persistentListOf()
@@ -910,10 +910,11 @@ class SpectrumViewModel internal constructor(
         _fastState.update { it.copy(cursorReadout = readout) }
     }
 
-    /** Builds a peak-hold tracker matching the FFT geometry and hold time. */
-    private fun createPeakHoldTracker(settings: SpectrumSettings): PeakHoldTracker =
-        PeakHoldTracker(
-            binCount = settings.fftSize.samples / 2 + 1,
+    /** Builds a smoothed peak-hold tracker matching the FFT geometry and hold time. */
+    private fun createPeakHoldTracker(settings: SpectrumSettings): SmoothPeakHoldTracker =
+        SmoothPeakHoldTracker(
+            fftSize = settings.fftSize.samples,
+            sampleRate = AudioFormatSpec.SAMPLE_RATE,
             holdSeconds = settings.peakHold.seconds?.toFloat(),
         )
 
