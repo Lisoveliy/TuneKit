@@ -78,6 +78,10 @@ internal class SpectrumSettingsRepository(
         val result = try {
             store.load()
         } catch (e: CancellationException) {
+            // The load did not finish: allow a later caller (e.g. the next
+            // ViewModel after the activity was recreated) to retry it instead
+            // of leaving the shared repository permanently unloaded.
+            loadStarted = false
             throw e
         } catch (_: Exception) {
             SpectrumLoadResult.Error

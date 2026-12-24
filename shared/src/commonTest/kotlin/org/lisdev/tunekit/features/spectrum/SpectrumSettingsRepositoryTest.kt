@@ -1,12 +1,16 @@
 package org.lisdev.tunekit.features.spectrum
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.settings.SpectrumFftSize
 import org.lisdev.tunekit.core.settings.SpectrumLoadResult
 import org.lisdev.tunekit.core.settings.SpectrumSettings
+import org.lisdev.tunekit.core.settings.SpectrumStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -133,5 +137,44 @@ class SpectrumSettingsRepositoryTest {
         repository.load()
 
         assertEquals(1, store.loadCalls)
+    }
+
+    @Test
+    fun cancelledLoadCanBeRetriedAndReplaysBufferedEdits() = runTest {
+        val stored = SpectrumSettings(fftSize = SpectrumFftSize.Fft8192)
+        var attempts = 0
+        val saves = mutableListOf<SpectrumSettings>()
+        val store = object : SpectrumStore {
+            override suspend fun load(): SpectrumLoadResult {
+                attempts += 1
+                if (attempts == 1) awaitCancellation()
+                return SpectrumLoadResult.Loaded(stored)
+            }
+
+            override suspend fun save(settings: SpectrumSettings) {
+                saves += settings
+            }
+        }
+        val repository = SpectrumSettingsRepository(store, persistScope = backgroundScope)
+
+        val firstLoad = launch { repository.load() }
+        runCurrent()
+        assertEquals(1, attempts)
+        firstLoad.cancelAndJoin()
+
+        repository.update { it.copy(floorDb = -90f) }
+        val retryLoad = launch { repository.load() }
+        runCurrent()
+        retryLoad.join()
+
+        assertEquals(2, attempts)
+        assertEquals(SpectrumFftSize.Fft8192, repository.settings.value.fftSize)
+        assertEquals(-90f, repository.settings.value.floorDb)
+
+        advanceTimeBy(PERSIST_DEBOUNCE_MS)
+        runCurrent()
+
+        assertEquals(1, saves.size)
+        assertEquals(-90f, saves.single().floorDb)
     }
 }
