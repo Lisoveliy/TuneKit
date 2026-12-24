@@ -33,8 +33,9 @@ import org.lisdev.tunekit.ui.theme.White
  * The tab is selectable for accessibility: TalkBack announces it with the
  * [Role.Tab] role and its selected state. Callers control the outer layout,
  * the spacing around the content and the vertical distribution through the
- * parameters. An optional [icon] is drawn to the right of the label and
- * follows the active/inactive color of the label.
+ * parameters. An optional [icon] is drawn to the right of the label, or above
+ * it when [iconAboveLabel] is set, and follows the active/inactive color of
+ * the label.
  *
  * @param label Localized label of the tab.
  * @param selected Whether the tab is currently active.
@@ -45,8 +46,10 @@ import org.lisdev.tunekit.ui.theme.White
  * [Arrangement.SpaceBetween] pins the underline to the bottom when the tab
  * stretches over a fixed height.
  * @param labelStyle Text style of the label.
- * @param icon Optional vector icon shown to the right of the label.
+ * @param icon Optional vector icon shown next to or above the label.
  * @param iconSize Size of the optional icon.
+ * @param iconAboveLabel Whether the optional icon is placed above the label
+ * instead of to its right.
  */
 @Composable
 internal fun UnderlinedTab(
@@ -59,7 +62,9 @@ internal fun UnderlinedTab(
     labelStyle: TextStyle = MaterialTheme.typography.titleSmall,
     icon: ImageVector? = null,
     iconSize: Dp = 16.dp,
+    iconAboveLabel: Boolean = false,
 ) {
+    val contentColor = if (selected) White else Gray
     Column(
         modifier = modifier
             .selectable(
@@ -71,18 +76,26 @@ internal fun UnderlinedTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = verticalArrangement,
     ) {
+        if (icon != null && iconAboveLabel) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(iconSize),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = label,
-                color = if (selected) White else Gray,
+                color = contentColor,
                 style = labelStyle,
             )
-            if (icon != null) {
+            if (icon != null && !iconAboveLabel) {
                 Spacer(Modifier.width(1.dp))
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) White else Gray,
+                    tint = contentColor,
                     modifier = Modifier.size(iconSize),
                 )
             }

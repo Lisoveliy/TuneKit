@@ -1,7 +1,12 @@
 package org.lisdev.tunekit.ui.navigation
 
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_settings_gear
+import tunekit.shared.generated.resources.ic_spectrum
+import tunekit.shared.generated.resources.ic_tuning_fork
+import tunekit.shared.generated.resources.ic_wave_sine
 import tunekit.shared.generated.resources.nav_generator
 import tunekit.shared.generated.resources.nav_spectrum
 import tunekit.shared.generated.resources.nav_tuner
@@ -12,22 +17,24 @@ import tunekit.shared.generated.resources.settings
  *
  * @property id Stable identifier used for state restoration.
  * @property label Localized label displayed in the navigation bar.
+ * @property icon Vector icon displayed above the label in the navigation bar.
  */
 sealed class Destination(
     val id: String,
     val label: StringResource,
+    val icon: DrawableResource,
 ) {
     /** Pitch tuner tool. */
-    data object Tuner : Destination("tuner", Res.string.nav_tuner)
+    data object Tuner : Destination("tuner", Res.string.nav_tuner, Res.drawable.ic_tuning_fork)
 
     /** Spectrum analyzer tool. */
-    data object Spectrum : Destination("spectrum", Res.string.nav_spectrum)
+    data object Spectrum : Destination("spectrum", Res.string.nav_spectrum, Res.drawable.ic_spectrum)
 
     /** Frequency generator tool. */
-    data object Generator : Destination("generator", Res.string.nav_generator)
+    data object Generator : Destination("generator", Res.string.nav_generator, Res.drawable.ic_wave_sine)
 
     /** Application-level settings: language and reset to defaults. */
-    data object Settings : Destination("settings", Res.string.settings)
+    data object Settings : Destination("settings", Res.string.settings, Res.drawable.ic_settings_gear)
 
     companion object {
         /**

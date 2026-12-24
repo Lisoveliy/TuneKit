@@ -20,11 +20,11 @@
   - `core/audio/` — интерфейсы захвата и воспроизведения звука (`expect`), реализация на Android (`AudioRecord`/`AudioTrack`);
   - `core/settings/` — настройки инструментов и настройки приложения (`expect`-хранилища, реализация на Android через DataStore);
   - `features/<tool>/` — экран (Compose) + ViewModel одного инструмента; `features/settings/` — экран настроек приложения (язык, сброс);
-  - `ui/navigation/` — собственная bottom navigation (`Destination`, текстовые табы);
+  - `ui/navigation/` — собственная bottom navigation (`Destination`, табы с иконками и подписями);
   - `ui/locale/` — применение языка приложения (`AppEnvironment`, `expect/actual` + перезапуск композиции);
   - `ui/theme/` — тема, цвета, типографика.
 - State: ViewModel + StateFlow, в Compose — `collectAsState`. Бизнес-логики в UI нет.
-- Навигация: собственная нижняя панель (bottom navigation), без сторонних навигационных библиотек. Табы текстовые, на всю ширину, без иконок; активный — белое подчёркивание. Хаба нет — табы напрямую по инструментам.
+- Навигация: собственная нижняя панель (bottom navigation), без сторонних навигационных библиотек. Табы на всю ширину, с vector-иконками над подписью; активный — белое подчёркивание. Хаба нет — табы напрямую по инструментам.
 - Compose Preview: экраны получают стейт через хелпер-функции (`rememberTunerUiState()` и т.п.). В режиме превью (`LocalInspectionMode`) хелпер возвращает сэмпл-стейт и не создаёт ViewModel: в layoutlib нет рабочего `Dispatchers.Main`, корутины падают.
 
 ## Интерфейс и локализация

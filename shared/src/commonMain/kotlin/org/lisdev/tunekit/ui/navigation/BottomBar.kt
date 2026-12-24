@@ -15,11 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 
 /**
- * Custom bottom navigation bar: a full-width row of text-only tabs on a black
- * background. The active tab is highlighted with a white underline indicator.
+ * Custom bottom navigation bar: a full-width row of tabs on a black
+ * background, each with an icon above its label. The active tab is
+ * highlighted with a white underline indicator.
  *
  * @param currentDestination Destination that is currently selected.
  * @param onDestinationSelected Callback invoked when the user taps a tab.
@@ -71,7 +73,8 @@ fun TuneKitBottomBar(
 }
 
 /**
- * A single text-only tab of the bottom navigation bar.
+ * A single tab of the bottom navigation bar with the destination icon above
+ * its label.
  *
  * @param destination Destination represented by this tab.
  * @param selected Whether the tab is the currently active one.
@@ -90,7 +93,9 @@ private fun NavigationTab(
         selected = selected,
         onClick = onClick,
         modifier = modifier.fillMaxHeight(),
-        contentPadding = PaddingValues(start = 8.dp, top = 18.dp, end = 8.dp, bottom = 8.dp),
+        contentPadding = PaddingValues(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.SpaceBetween,
+        icon = vectorResource(destination.icon),
+        iconAboveLabel = true,
     )
 }

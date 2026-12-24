@@ -2,7 +2,7 @@
 <resources>
     <string name="nav_tuner">Тюнер</string>
     <string name="nav_spectrum">Спектр</string>
-    <string name="nav_generator">Генератор</string>
+    <string name="nav_generator">Ген</string>
     <string name="settings">Настройки</string>
     <string name="menu_hidden_hint">Меню скрыто. Верните его свайпом вверх</string>
 
