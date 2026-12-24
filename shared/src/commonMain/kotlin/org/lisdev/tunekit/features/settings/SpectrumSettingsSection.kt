@@ -20,7 +20,9 @@ import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.settings_section_spectrum
 import tunekit.shared.generated.resources.spectrum_averaging
 import tunekit.shared.generated.resources.spectrum_fft_size
+import tunekit.shared.generated.resources.spectrum_fft_size_description
 import tunekit.shared.generated.resources.spectrum_map_history
+import tunekit.shared.generated.resources.spectrum_overlap_description
 import tunekit.shared.generated.resources.spectrum_option_infinite
 import tunekit.shared.generated.resources.spectrum_option_linear
 import tunekit.shared.generated.resources.spectrum_option_log
@@ -97,12 +99,14 @@ internal fun SpectrumSettingsSection(
             options = fftOptions,
             selected = settings.fftSize,
             onSelect = { value -> onUpdate { it.copy(fftSize = value) } },
+            description = stringResource(Res.string.spectrum_fft_size_description),
         )
         SettingsOptionRow(
             label = stringResource(Res.string.spectrum_overlap),
             options = overlapOptions,
             selected = settings.overlap,
             onSelect = { value -> onUpdate { it.copy(overlap = value) } },
+            description = stringResource(Res.string.spectrum_overlap_description),
         )
         SettingsOptionRow(
             label = stringResource(Res.string.spectrum_averaging),

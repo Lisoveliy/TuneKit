@@ -19,7 +19,9 @@
     <string name="settings_section_tuner">Тюнер</string>
     <string name="settings_section_spectrum">Спектр</string>
     <string name="spectrum_fft_size">Размер FFT</string>
+    <string name="spectrum_fft_size_description">Больший размер FFT даёт лучшее разрешение по частоте, но более редкие обновления.</string>
     <string name="spectrum_overlap">Перекрытие (hop)</string>
+    <string name="spectrum_overlap_description">Чем выше перекрытие, тем чаще обновляется спектр и выше нагрузка на процессор.</string>
     <string name="spectrum_averaging">Усреднение</string>
     <string name="spectrum_scale">Шкала частот</string>
     <string name="spectrum_peak_hold">Удержание пиков</string>

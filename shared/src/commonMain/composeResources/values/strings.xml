@@ -19,7 +19,9 @@
     <string name="settings_section_tuner">Tuner</string>
     <string name="settings_section_spectrum">Spectrum</string>
     <string name="spectrum_fft_size">FFT size</string>
+    <string name="spectrum_fft_size_description">Larger FFT size gives finer frequency resolution but slower updates.</string>
     <string name="spectrum_overlap">Overlap (hop)</string>
+    <string name="spectrum_overlap_description">Higher overlap updates the spectrum more often at a higher CPU load.</string>
     <string name="spectrum_averaging">Averaging</string>
     <string name="spectrum_scale">Frequency scale</string>
     <string name="spectrum_peak_hold">Peak hold</string>
