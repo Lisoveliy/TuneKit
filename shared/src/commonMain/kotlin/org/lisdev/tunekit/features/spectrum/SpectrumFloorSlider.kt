@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
 private val FloorSliderWidth = 78.dp
 
 /** Height of the floor slider overlay. */
-private val FloorSliderHeight = 190.dp
+private val FloorSliderHeight = 160.dp
 
 /** Vertical padding of the slider track inside the overlay. */
 private val FloorTrackPadding = 10.dp
@@ -114,9 +114,19 @@ internal fun SpectrumFloorSlider(
             .semantics { contentDescription = "$description $valueText" }
             .pointerInput(heightPx, enabled) {
                 if (!enabled) return@pointerInput
-                detectTapGestures { offset ->
-                    currentOnFloorChange(floorFromY(offset.y))
-                }
+                detectTapGestures(
+                    onPress = {
+                        active = true
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            active = false
+                        }
+                    },
+                    onTap = { offset ->
+                        currentOnFloorChange(floorFromY(offset.y))
+                    },
+                )
             }
             .pointerInput(heightPx, enabled) {
                 if (!enabled) return@pointerInput

@@ -70,8 +70,8 @@ fun App() {
 /**
  * Maps the tool the user is currently on to the anchor of the global
  * settings screen, so opening the settings from a tool scrolls to that
- * tool's section. When the spectrum and generator destinations are added,
- * map `Spectrum` to [SettingsSection.Spectrum] here.
+ * tool's section. A future generator destination will map to its own
+ * section (currently the general anchor, like the tuner).
  *
  * @param destination Currently selected non-settings destination.
  * @return Section the settings screen should scroll to.

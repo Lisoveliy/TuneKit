@@ -718,9 +718,10 @@ class SpectrumViewModel internal constructor(
         DebugTelemetry.log("spectrum") {
             "fft=${frame.latency.fftSamples} overlap=${settingsNow.overlap.percent} " +
                 "peakHz=${peak?.frequencyHz ?: 0f} peakDb=$peakLevel status=$status " +
-                "sampleDelay=${frame.latency.sampleDelaySamples} " +
-                "fftMs=${frame.latency.fftMs} hopMs=${frame.latency.hopMs} " +
-                "avgMs=${frame.latency.averagingMs} latencyMs=${frame.latency.latencyMs}"
+                "sampleDelay=${frame.latency.sampleDelaySamples} hop=${frame.latency.hopSamples} " +
+                "avg=${frame.latency.averagingTauMs} fftMs=${frame.latency.fftMs} " +
+                "hopMs=${frame.latency.hopMs} avgMs=${frame.latency.averagingMs} " +
+                "latencyMs=${frame.latency.latencyMs}"
         }
     }
 
