@@ -15,7 +15,8 @@
     <string name="settings_reset_message">Settings of all tools will return to their defaults and custom tunings will be deleted.</string>
     <string name="settings_reset_confirm">Reset</string>
 
-    <!-- Spectrum settings section -->
+    <!-- Tool settings sections -->
+    <string name="settings_section_tuner">Tuner</string>
     <string name="settings_section_spectrum">Spectrum</string>
     <string name="spectrum_fft_size">FFT size</string>
     <string name="spectrum_overlap">Overlap (hop)</string>
@@ -92,7 +93,8 @@
     <string name="tuner_mode_auto">Auto</string>
     <string name="tuner_algorithm">Algorithm</string>
     <string name="tuner_algorithm_yin">YIN</string>
-    <string name="tuner_algorithm_fft">FFT</string>
+    <string name="tuner_algorithm_fft">FFT (experimental)</string>
+    <string name="tuner_algorithm_description">YIN is the default stable algorithm. FFT (experimental) is an alternative detector and may be less stable.</string>
     <string name="tuner_sound">Sound</string>
     <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">A4 reference frequency</string>

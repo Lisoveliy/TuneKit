@@ -38,9 +38,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.SpectrumSettings
-import org.lisdev.tunekit.features.tuner.rememberTunerViewModelOrNull
+import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
@@ -122,14 +123,27 @@ internal fun rememberSpectrumSettingsState(): SpectrumSettings {
 }
 
 /**
+ * Returns the tuner settings for the current composition. Inside a Compose
+ * preview it returns the defaults without touching the ViewModel.
+ *
+ * @return Current tuner settings.
+ */
+@Composable
+internal fun rememberTunerSettingsState(): TunerSettings {
+    if (LocalInspectionMode.current) {
+        return TunerSettings()
+    }
+    val viewModel: SettingsViewModel = viewModel()
+    return viewModel.tunerSettings.collectAsState().value
+}
+
+/**
  * Screen of the application settings: the general section (language, reset
  * action, About) plus the sections of rarely changed tool settings, currently
- * the `Spectrum` section. The language and spectrum settings are applied and
- * persisted by [SettingsViewModel]; resetting the tuner is delegated to the
- * tuner ViewModel, which owns the tuner store, while the spectrum defaults
- * are reset through the shared settings repository. The screen scrolls to
- * [initialSection] when it opens, implementing the anchor requested by the
- * tab the user came from.
+ * the `Tuner` and `Spectrum` sections. The language and tool settings are
+ * applied and persisted by [SettingsViewModel] through their shared
+ * repositories. The screen scrolls to [initialSection] when it opens,
+ * implementing the anchor requested by the tab the user came from.
  *
  * @param modifier Modifier for the screen root.
  * @param initialSection Section to scroll to when the screen opens.
@@ -141,15 +155,17 @@ fun SettingsScreen(
 ) {
     val state = rememberSettingsUiState()
     val viewModel = rememberSettingsViewModelOrNull()
-    val tunerViewModel = rememberTunerViewModelOrNull()
+    val tunerSettings = rememberTunerSettingsState()
     val spectrumSettings = rememberSpectrumSettingsState()
     var resetDialogVisible by rememberSaveable { mutableStateOf(false) }
 
     SettingsContent(
         state = state,
+        tunerSettings = tunerSettings,
         spectrumSettings = spectrumSettings,
         initialSection = initialSection,
         onLanguageSelected = { language -> viewModel?.setLanguage(language) },
+        onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
         onResetRequest = { resetDialogVisible = true },
         modifier = modifier,
@@ -159,7 +175,7 @@ fun SettingsScreen(
         ResetConfirmationDialog(
             onConfirm = {
                 resetDialogVisible = false
-                tunerViewModel?.resetToDefaults()
+                viewModel?.resetTunerToDefaults()
                 viewModel?.resetSpectrumToDefaults()
             },
             onDismiss = { resetDialogVisible = false },
@@ -169,16 +185,19 @@ fun SettingsScreen(
 
 /**
  * Content of the settings screen rendered from its state: the language
- * selector comes first, the `Spectrum` section follows, then the reset
- * action and finally the About section with the application name, version,
- * copyright and license notice and website. When [initialSection] is not [SettingsSection.General] the
- * content scrolls to the matching section anchor once the first layout has
- * been measured.
+ * selector comes first, the `Tuner` and `Spectrum` sections follow, then the
+ * reset action and finally the About section with the application name,
+ * version, copyright and license notice and website. When [initialSection]
+ * is not [SettingsSection.General] the content scrolls to the matching
+ * section anchor once the first layout has been measured.
  *
  * @param state Current general settings state.
+ * @param tunerSettings Current tuner settings.
  * @param spectrumSettings Current spectrum analyzer settings.
  * @param initialSection Section to scroll to when the screen opens.
  * @param onLanguageSelected Callback invoked when a language is tapped.
+ * @param onTunerAlgorithmSelected Callback invoked when the tuner pitch
+ * detection algorithm is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
  * spectrum settings.
  * @param onResetRequest Callback invoked when the reset button is tapped.
@@ -187,19 +206,27 @@ fun SettingsScreen(
 @Composable
 internal fun SettingsContent(
     state: SettingsUiState,
+    tunerSettings: TunerSettings,
     spectrumSettings: SpectrumSettings,
     initialSection: SettingsSection,
     onLanguageSelected: (AppLanguage) -> Unit,
+    onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
     onResetRequest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
+    val tunerRequester = remember { BringIntoViewRequester() }
     val spectrumRequester = remember { BringIntoViewRequester() }
 
     LaunchedEffect(initialSection) {
         when (initialSection) {
             SettingsSection.General -> scrollState.scrollTo(0)
+
+            SettingsSection.Tuner -> {
+                withFrameNanos { }
+                tunerRequester.bringIntoView()
+            }
 
             SettingsSection.Spectrum -> {
                 withFrameNanos { }
@@ -217,6 +244,14 @@ internal fun SettingsContent(
         LanguageSelector(
             language = state.language,
             onLanguageSelected = onLanguageSelected,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        TunerSettingsSection(
+            settings = tunerSettings,
+            onAlgorithmSelected = onTunerAlgorithmSelected,
+            modifier = Modifier.bringIntoViewRequester(tunerRequester),
         )
 
         Spacer(Modifier.height(24.dp))
@@ -440,9 +475,11 @@ private fun SettingsContentPreview() {
     TuneKitTheme {
         SettingsContent(
             state = PreviewSettingsUiState,
+            tunerSettings = TunerSettings(),
             spectrumSettings = SpectrumSettings(),
             initialSection = SettingsSection.General,
             onLanguageSelected = {},
+            onTunerAlgorithmSelected = {},
             onSpectrumUpdate = {},
             onResetRequest = {},
             modifier = Modifier.fillMaxSize(),

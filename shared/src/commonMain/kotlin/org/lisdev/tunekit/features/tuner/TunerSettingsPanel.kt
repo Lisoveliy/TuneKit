@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -49,9 +48,6 @@ import tunekit.shared.generated.resources.symbol_minus
 import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_a4
 import tunekit.shared.generated.resources.tuner_a4_reference
-import tunekit.shared.generated.resources.tuner_algorithm
-import tunekit.shared.generated.resources.tuner_algorithm_fft
-import tunekit.shared.generated.resources.tuner_algorithm_yin
 import tunekit.shared.generated.resources.tuner_decrease
 import tunekit.shared.generated.resources.tuner_increase
 import tunekit.shared.generated.resources.tuner_mode_auto
@@ -90,10 +86,11 @@ internal enum class ThresholdBound {
 
 /**
  * Scrollable settings panel of the tuner shown below the target values
- * block: the mode selector comes first, then the pitch algorithm selector,
- * the sound toggle and the A4 calibration, then the tuning selector and
- * finally the threshold steppers. The panel scrolls vertically when the
- * available space on a particular screen or orientation is not enough.
+ * block: the mode selector comes first, then the sound toggle and the A4
+ * calibration, then the tuning selector and finally the threshold
+ * steppers. The pitch detection algorithm lives in the global settings
+ * screen. The panel scrolls vertically when the available space on a
+ * particular screen or orientation is not enough.
  *
  * The panel is keyed by the slowly changing [TunerUiState] and the
  * [TunerTargetState] slice: the per-frame cents/frequency updates of the
@@ -102,8 +99,6 @@ internal enum class ThresholdBound {
  * @param state Current settings state (settings, tunings, overlays).
  * @param target Current target slice (status, target, tuning note index).
  * @param onModeSelected Callback invoked with the selected resolution mode.
- * @param onAlgorithmSelected Callback invoked with the selected pitch
- * detection algorithm.
  * @param onSoundChanged Callback invoked with the new beep-on-hit state.
  * @param onA4Step Callback invoked with the A4 reference step: `+1` to
  * increase, `-1` to decrease.
@@ -117,7 +112,6 @@ internal fun TunerSettingsPanel(
     state: TunerUiState,
     target: TunerTargetState,
     onModeSelected: (TunerMode) -> Unit,
-    onAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSoundChanged: (Boolean) -> Unit,
     onA4Step: (Int) -> Unit,
     onThresholdStep: (ThresholdBound, Int) -> Unit,
@@ -132,13 +126,6 @@ internal fun TunerSettingsPanel(
         ModeSelector(
             mode = state.settings.mode,
             onModeSelected = onModeSelected,
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        AlgorithmSelector(
-            algorithm = state.settings.pitchAlgorithm,
-            onAlgorithmSelected = onAlgorithmSelected,
         )
 
         Spacer(Modifier.height(12.dp))
@@ -203,48 +190,6 @@ private fun ModeSelector(
             onClick = { onModeSelected(TunerMode.AutoByTuning) },
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-/**
- * Two-option selector of the pitch detection backend with an underline on
- * the active option, matching the mode selector style.
- *
- * @param algorithm Currently selected pitch detection algorithm.
- * @param onAlgorithmSelected Callback invoked when an option is tapped.
- */
-@Composable
-private fun AlgorithmSelector(
-    algorithm: PitchAlgorithm,
-    onAlgorithmSelected: (PitchAlgorithm) -> Unit,
-) {
-    val label = stringResource(Res.string.tuner_algorithm)
-    val yinLabel = stringResource(Res.string.tuner_algorithm_yin)
-    val fftLabel = stringResource(Res.string.tuner_algorithm_fft)
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            color = Gray,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-        ) {
-            UnderlinedTab(
-                label = yinLabel,
-                selected = algorithm == PitchAlgorithm.Yin,
-                onClick = { onAlgorithmSelected(PitchAlgorithm.Yin) },
-                modifier = Modifier.weight(1f),
-            )
-            UnderlinedTab(
-                label = fftLabel,
-                selected = algorithm == PitchAlgorithm.Fft,
-                onClick = { onAlgorithmSelected(PitchAlgorithm.Fft) },
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 

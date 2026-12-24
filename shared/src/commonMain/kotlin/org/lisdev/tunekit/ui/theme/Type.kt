@@ -51,6 +51,12 @@ fun rememberTuneKitTypography(): Typography {
                 fontSize = 32.sp,
                 letterSpacing = 0.sp,
             ),
+            headlineSmall = TextStyle(
+                fontFamily = fontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                letterSpacing = 0.sp,
+            ),
             titleMedium = TextStyle(
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Medium,

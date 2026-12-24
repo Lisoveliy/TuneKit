@@ -15,7 +15,8 @@
     <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
     <string name="settings_reset_confirm">Сбросить</string>
 
-    <!-- Spectrum settings section -->
+    <!-- Tool settings sections -->
+    <string name="settings_section_tuner">Тюнер</string>
     <string name="settings_section_spectrum">Спектр</string>
     <string name="spectrum_fft_size">Размер FFT</string>
     <string name="spectrum_overlap">Перекрытие (hop)</string>
@@ -92,7 +93,8 @@
     <string name="tuner_mode_auto">Авто</string>
     <string name="tuner_algorithm">Алгоритм</string>
     <string name="tuner_algorithm_yin">YIN</string>
-    <string name="tuner_algorithm_fft">FFT</string>
+    <string name="tuner_algorithm_fft">FFT (экспериментальный)</string>
+    <string name="tuner_algorithm_description">YIN — основной алгоритм по умолчанию, стабильный. FFT (экспериментальный) — альтернативный детектор, может работать менее стабильно.</string>
     <string name="tuner_sound">Звук</string>
     <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">Опорная частота A4</string>

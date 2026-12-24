@@ -27,13 +27,13 @@
 - выбор между continuation и primary, отсев гармоник/субгармоник по отношению к трекаемой высоте;
 - сглаживание (`FrequencySmoother` с octave guard), hold 0.15 с, сброс состояния в тишине.
 
-UI и ViewModel знают только `PitchAlgorithm`: `TunerSettingsPanel` → `TunerViewModel.setPitchAlgorithm` → репозиторий и перезапуск `AudioTunerMeasurementSource` с новым детектором. `TunerMeasurementSource` отдаёт кадры `PitchFrame(frequencyHz)` и о бэкенде ничего не знает.
+UI и ViewModel знают только `PitchAlgorithm`: секция Settings → «Тюнер» (`TunerSettingsSection`) → `SettingsViewModel.updateTunerAlgorithm` → общий репозиторий настроек; `TunerViewModel` слушает изменения настроек и перезапускает `AudioTunerMeasurementSource` с новым детектором. `TunerMeasurementSource` отдаёт кадры `PitchFrame(frequencyHz)` и о бэкенде ничего не знает.
 
 ## Как добавить новый бэкенд (FFT/ИИ/…)
 
 1. Реализовать `PitchDetector` в `core/dsp` (свой `windowSize`, буферы без аллокаций на кадр, `analyze` возвращает `PitchAnalysis`).
 2. Добавить значение в `PitchAlgorithm` и ветку в `createPitchDetector`.
-3. Это автоматически даст выбор в `AudioTunerMeasurementSource`; в `TunerSettingsPanel` сейчас явные кнопки YIN/FFT — для нового алгоритма добавить третью кнопку и строку локализации `tuner_algorithm_*`.
+3. Это автоматически даст выбор в `AudioTunerMeasurementSource`; в секции Settings → «Тюнер» (`TunerSettingsSection`) сейчас явные опции YIN/FFT — для нового алгоритма добавить третью опцию и строку локализации `tuner_algorithm_*`.
 4. Персистентность уже общая: `TunerSettingsDto.pitchAlgorithm` хранит имя enum; неизвестное значение читается как `Yin`.
 5. Тесты: синтетические синусы на диапазоне 21 Гц – 4 кГц, тишина/шум, continuation/гармоники (по образцу `FftPitchDetectorTest` и `YinTest`) + прогон реальных PCM из `commonTest/resources/pcm/` через `RealRecordingTunerTest` (детект всех нот и отсутствие октавных уходов). Общий контракт качества — медиана ошибки ≤ 15 центов, ≥ 12 кадров на ноту, допуск 30 центов.
 6. Документацию инструмента (`docs/tools/tuner.md`) обновить характеристиками бэкенда (окно, алгоритм, ограничения); UI/движок не трогаются.
