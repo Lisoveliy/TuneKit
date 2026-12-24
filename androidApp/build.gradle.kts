@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val appVersionBase = "v0.2.0"
+val appVersionBase = "v0.1.1"
 val gitCommitHash = runCatching {
     providers.exec {
         commandLine("git", "rev-parse", "--short=7", "HEAD")
