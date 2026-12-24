@@ -502,7 +502,7 @@ private fun SpectrumModeTabs(
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
     val horizontalPadding = if (compact) 4.dp else 8.dp
-    val labelStyle = MaterialTheme.typography.titleSmall
+    val labelStyle = MaterialTheme.typography.titleMedium
     // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
     // 14/8 dp vertical split keeps the label itself centered in the tab and
     // aligned with the taller text-only top-bar actions.
@@ -563,7 +563,7 @@ private fun SpectrumControls(
     }
     val actionPadding = 4.dp
     val dotGap = if (compact) 2.dp else 4.dp
-    val actionStyle = MaterialTheme.typography.titleSmall
+    val actionStyle = MaterialTheme.typography.titleMedium
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
     }
@@ -654,7 +654,7 @@ private fun TopBarAction(
     dotColor: Color? = null,
     horizontalPadding: Dp = 6.dp,
     dotGap: Dp = 4.dp,
-    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall,
+    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     Row(
         modifier = Modifier
