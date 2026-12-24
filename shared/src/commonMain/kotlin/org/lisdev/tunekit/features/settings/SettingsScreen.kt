@@ -40,10 +40,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlin.math.roundToInt
-import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.settings.AppLanguage
@@ -68,6 +67,7 @@ import tunekit.shared.generated.resources.settings_reset_message
 import tunekit.shared.generated.resources.settings_reset_title
 import tunekit.shared.generated.resources.settings_version
 import tunekit.shared.generated.resources.tuner_cancel
+import kotlin.math.roundToInt
 
 /** Duration of the animated jump from the top to the target section, ms. */
 private const val ANCHOR_SCROLL_DURATION_MS = 600
