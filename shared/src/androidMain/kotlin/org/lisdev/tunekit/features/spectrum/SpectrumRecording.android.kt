@@ -110,7 +110,7 @@ private class AndroidSpectrumRecordingSession(
         baseName = "spectrum-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         if (includeWav) {
             try {
-                val file = File(context.cacheDir, "$baseName.wav")
+                val file = File.createTempFile("spectrum-recording-", ".wav", context.cacheDir)
                 val raf = RandomAccessFile(file, "rw")
                 raf.setLength(0L)
                 raf.write(

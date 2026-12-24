@@ -79,6 +79,8 @@ data class SpectrumRecordingResult(
  * @property a4ReferenceHz A4 reference pitch from the tuner settings, used
  * for the nearest note of the main peak.
  * @property isRecording Whether a recording session is active.
+ * @property isFinalizing Whether the last stopped recording is still being
+ * finalized and saved; a new recording cannot start until it completes.
  * @property recordingElapsedSeconds Elapsed recording time in whole
  * seconds for the `MM:SS` timer.
  * @property recordingResult Confirmation of the last finished recording,
@@ -92,6 +94,7 @@ data class SpectrumUiState(
     val isCapturing: Boolean = false,
     val a4ReferenceHz: Float = TunerSettings.DEFAULT_A4,
     val isRecording: Boolean = false,
+    val isFinalizing: Boolean = false,
     val recordingElapsedSeconds: Int = 0,
     val recordingResult: SpectrumRecordingResult? = null,
 )

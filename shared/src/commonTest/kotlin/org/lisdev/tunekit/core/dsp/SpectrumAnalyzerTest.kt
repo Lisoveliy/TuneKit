@@ -107,6 +107,33 @@ class SpectrumAnalyzerTest {
         assertEquals(expectedDb.toFloat(), second[0].levelsDb[bin], 0.15f)
     }
 
+    /** Back-to-back backlog chunks must not make the frame clock go backwards. */
+    @Test
+    fun frameTimestampsStayMonotonicWhenChunksAreDrainedBackToBack() {
+        val analyzer = SpectrumAnalyzer(
+            fftSize = 1024,
+            sampleRate = sampleRate,
+            hopSamples = 256,
+            averagingTauMs = 100,
+        )
+        // The first window fills after two 512-sample chunks; the same
+        // arrival timestamp models queued chunks delivered together.
+        assertTrue(analyzer.feed(FloatArray(512), timestampNanos = 10_000_000_000L).isEmpty())
+        val frames = ArrayList<SpectrumFrame>()
+        frames += analyzer.feed(FloatArray(512), timestampNanos = 10_000_000_000L)
+        frames += analyzer.feed(FloatArray(512), timestampNanos = 10_000_000_000L)
+        frames += analyzer.feed(FloatArray(512), timestampNanos = 10_000_000_000L)
+
+        assertTrue(frames.size >= 4)
+        for (i in 1 until frames.size) {
+            assertTrue(
+                frames[i].timestampSeconds > frames[i - 1].timestampSeconds,
+                "Frame $i went backwards: ${frames[i - 1].timestampSeconds} -> ${frames[i].timestampSeconds}",
+            )
+            assertTrue(frames[i].intervalSeconds > 0f)
+        }
+    }
+
     /** Reset clears samples, averaging and frame numbering. */
     @Test
     fun resetRestartsAnalysis() {

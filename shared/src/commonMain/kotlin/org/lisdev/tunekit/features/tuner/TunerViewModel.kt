@@ -25,7 +25,6 @@ import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
-import org.lisdev.tunekit.core.settings.createTunerStore
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
@@ -70,7 +69,7 @@ class TunerViewModel internal constructor(
      * internal constructor instead.
      */
     constructor() : this(
-        repository = TuningRepository(createTunerStore()),
+        repository = TunerSettingsGraph.repository,
         sourceFactory = { AudioTunerMeasurementSource() },
         signal = AudioSignal(),
         permissionGranted = { isMicrophonePermissionGranted() },

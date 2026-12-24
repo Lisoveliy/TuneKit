@@ -372,11 +372,11 @@ private fun SpectrumTopBarControls(
     )
     val mode = settings.viewMode
     val canRecord = state.microphonePermission == MicrophonePermissionStatus.Granted
-    val recordEnabled = state.isRecording || canRecord
+    val recordEnabled = !state.isFinalizing && (state.isRecording || canRecord)
     val recordColor = when {
         state.isRecording -> AccentGreen
-        canRecord -> White
-        else -> DarkGray
+        !recordEnabled -> DarkGray
+        else -> White
     }
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }

@@ -51,6 +51,26 @@ class TuningRepositoryTest {
     }
 
     @Test
+    fun repeatedLoadDoesNotOverwriteEditsMadeAfterFirstLoad() = runTest {
+        val store = FakeTunerStore(
+            loadResult = TunerLoadResult.Loaded(
+                PersistedTunerState(
+                    settings = TunerSettings(a4Reference = 442f),
+                    customTunings = emptyList(),
+                ),
+            ),
+        )
+        val repository = TuningRepository(store, persistScope = backgroundScope)
+        repository.load()
+        repository.updateSettings { it.copy(a4Reference = 430f) }
+
+        repository.load()
+        runCurrent()
+
+        assertEquals(430f, repository.state.value.settings.a4Reference)
+    }
+
+    @Test
     fun editsBeforeLoadAreReplayedOverTheLoadedSnapshot() = runTest {
         val store = FakeTunerStore(
             loadResult = TunerLoadResult.Loaded(

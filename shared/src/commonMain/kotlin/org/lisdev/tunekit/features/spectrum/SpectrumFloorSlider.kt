@@ -80,7 +80,8 @@ internal fun SpectrumFloorSlider(
 ) {
     val currentFloor by rememberUpdatedState(floorDb)
     val currentOnFloorChange by rememberUpdatedState(onFloorChange)
-    var active by remember { mutableStateOf(false) }
+    var pressActive by remember { mutableStateOf(false) }
+    var dragActive by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(floorDb) }
     var heightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -89,7 +90,7 @@ internal fun SpectrumFloorSlider(
     val labelOffsetPx = with(density) { 22.dp.toPx() }
     val range = SpectrumSettings.FLOOR_MAX_DB - SpectrumSettings.FLOOR_MIN_DB
     val alpha by animateFloatAsState(
-        targetValue = if (active) FLOOR_ACTIVE_ALPHA else FLOOR_IDLE_ALPHA,
+        targetValue = if (pressActive || dragActive) FLOOR_ACTIVE_ALPHA else FLOOR_IDLE_ALPHA,
         label = "spectrum-floor-alpha",
     )
     val valueText = stringResource(
@@ -116,11 +117,11 @@ internal fun SpectrumFloorSlider(
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
-                        active = true
+                        pressActive = true
                         try {
                             tryAwaitRelease()
                         } finally {
-                            active = false
+                            pressActive = false
                         }
                     },
                     onTap = { offset ->
@@ -132,11 +133,11 @@ internal fun SpectrumFloorSlider(
                 if (!enabled) return@pointerInput
                 detectVerticalDragGestures(
                     onDragStart = {
-                        active = true
+                        dragActive = true
                         dragValue = currentFloor
                     },
-                    onDragEnd = { active = false },
-                    onDragCancel = { active = false },
+                    onDragEnd = { dragActive = false },
+                    onDragCancel = { dragActive = false },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         if (heightPx > 0) {

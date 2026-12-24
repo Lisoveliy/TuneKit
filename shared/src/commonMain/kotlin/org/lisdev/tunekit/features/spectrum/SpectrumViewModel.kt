@@ -9,10 +9,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -34,10 +37,9 @@ import org.lisdev.tunekit.core.dsp.waterfallCapacityRows
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
-import org.lisdev.tunekit.core.settings.TunerLoadResult
 import org.lisdev.tunekit.core.settings.TunerSettings
-import org.lisdev.tunekit.core.settings.createTunerStore
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
+import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.time.TimeSource
@@ -61,7 +63,9 @@ import kotlin.time.TimeSource
  *
  * @param repository Shared spectrum settings repository.
  * @param captureFactory Factory of a fresh capture instance per attempt.
- * @param a4Loader Loads the A4 reference pitch from the tuner settings.
+ * @param a4Source Live stream of the tuner A4 reference pitch; the shared
+ * tuner repository emits every change immediately, without waiting for the
+ * debounced DataStore write.
  * @param analysisDispatcher Dispatcher of the capture and analysis loop.
  * @param externalScope Scope for background work; tests inject a test scope
  * so the ViewModel never touches `Dispatchers.Main`.
@@ -76,7 +80,7 @@ import kotlin.time.TimeSource
 class SpectrumViewModel internal constructor(
     private val repository: SpectrumSettingsRepository,
     private val captureFactory: () -> SpectrumCapture,
-    private val a4Loader: suspend () -> Float,
+    private val a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
     private val analysisDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val externalScope: CoroutineScope? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
@@ -96,13 +100,20 @@ class SpectrumViewModel internal constructor(
     constructor() : this(
         repository = SpectrumSettingsGraph.repository,
         captureFactory = { AudioSpectrumCapture() },
-        a4Loader = { loadTunerA4Reference() },
+        a4Source = TunerSettingsGraph.observeA4Reference(),
         externalScope = null,
         audioSession = appAudioSession,
     )
 
     /** Scope of the background work. */
     private val scope: CoroutineScope by lazy { externalScope ?: viewModelScope }
+
+    /**
+     * Scope of the recording finalization. Independent of [scope], so the
+     * WAV/PNG finalization completes even when the ViewModel is cleared and
+     * its viewModelScope is already cancelled.
+     */
+    private val finalizeScope: CoroutineScope = CoroutineScope(SupervisorJob() + recordingDispatcher)
 
     /** Origin of the monotonic frame clock. */
     private val startMark = timeSource.markNow()
@@ -164,7 +175,19 @@ class SpectrumViewModel internal constructor(
 
     init {
         scope.launch { repository.load() }
-        scope.launch { reloadA4() }
+        scope.launch {
+            try {
+                a4Source.collect { reference ->
+                    if (reference.isFinite() && reference > 0f) {
+                        _uiState.update { it.copy(a4ReferenceHz = reference) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the last valid A4 reference if the source fails.
+            }
+        }
         scope.launch {
             audioSession.permission.collect { status ->
                 _uiState.update { it.copy(microphonePermission = status) }
@@ -194,9 +217,6 @@ class SpectrumViewModel internal constructor(
     override fun setScreenActive(active: Boolean) {
         screenActive = active
         updateCaptureGate()
-        if (active) {
-            scope.launch { reloadA4() }
-        }
     }
 
     /**
@@ -234,7 +254,7 @@ class SpectrumViewModel internal constructor(
      * collections fall back to the app-specific directory.
      */
     fun startRecording() {
-        if (recordingActive) return
+        if (recordingActive || _uiState.value.isFinalizing) return
         if (audioSession.permission.value != MicrophonePermissionStatus.Granted) return
         if (!captureActive) return
         val currentSettings = repository.settings.value
@@ -297,13 +317,21 @@ class SpectrumViewModel internal constructor(
         val active = recording
         recording = null
         if (active == null) {
-            _uiState.update { it.copy(isRecording = false, recordingElapsedSeconds = 0) }
+            _uiState.update {
+                it.copy(isRecording = false, isFinalizing = false, recordingElapsedSeconds = 0)
+            }
             return
         }
         active.endElapsedSeconds = currentElapsedSeconds()
-        _uiState.update { it.copy(isRecording = false, recordingElapsedSeconds = 0) }
+        _uiState.update {
+            it.copy(
+                isRecording = false,
+                isFinalizing = true,
+                recordingElapsedSeconds = 0,
+            )
+        }
         DebugTelemetry.log("spectrum") { "recording_stop_requested" }
-        scope.launch { finalizeRecording(active) }
+        finalizeScope.launch { finalizeRecording(active) }
     }
 
     /** Dismisses the recording confirmation dialog after it was shown. */
@@ -443,82 +471,83 @@ class SpectrumViewModel internal constructor(
      * the recording confirmation.
      */
     private suspend fun finalizeRecording(active: ActiveRecording) {
-        val rows: List<SpectrumRecordedRow> = if (active.includePng) {
-            analysisMutex.withLock {
-                active.mapBuffer?.snapshotRows().orEmpty()
-            }
-        } else {
-            emptyList()
-        }
         val durationSeconds = (active.endElapsedSeconds - active.startElapsedSeconds)
             .coerceAtLeast(0.0)
             .toFloat()
         val saved = mutableListOf<String>()
         var failed = active.failed
-        withContext(recordingDispatcher) {
-            if (active.includeWav) {
-                val path = try {
-                    active.session.finishWav()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    DebugTelemetry.log("spectrum") { "recording_error wav_finish=${e.message}" }
-                    null
+        try {
+            // Always wait for an in-flight chunk append before touching the
+            // session or snapshotting rows. WAV-only sessions need this lock
+            // too: otherwise finishWav() can race with appendWav().
+            val rows: List<SpectrumRecordedRow> = analysisMutex.withLock {
+                if (active.includePng) {
+                    active.mapBuffer?.snapshotRows().orEmpty()
+                } else {
+                    emptyList()
                 }
-                if (path != null) saved += path else failed = true
             }
-            if (active.includePng) {
-                val model = SpectrumPngModel(
-                    rows = rows,
-                    fftSize = active.settings.fftSize.samples,
-                    sampleRate = AudioFormatSpec.SAMPLE_RATE,
-                    scale = active.settings.scale.toAxisScale(),
-                    floorDb = active.settings.floorDb,
-                    durationSeconds = durationSeconds,
-                )
-                val path = try {
-                    active.session.savePng(model)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    DebugTelemetry.log("spectrum") { "recording_error png_save=${e.message}" }
-                    null
+            withContext(recordingDispatcher) {
+                if (active.includeWav) {
+                    val path = try {
+                        active.session.finishWav()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        DebugTelemetry.log("spectrum") {
+                            "recording_error wav_finish=${e.message}"
+                        }
+                        null
+                    }
+                    if (path != null) saved += path else failed = true
                 }
-                if (path != null) saved += path else failed = true
+                if (active.includePng) {
+                    val model = SpectrumPngModel(
+                        rows = rows,
+                        fftSize = active.settings.fftSize.samples,
+                        sampleRate = AudioFormatSpec.SAMPLE_RATE,
+                        scale = active.settings.scale.toAxisScale(),
+                        floorDb = active.settings.floorDb,
+                        durationSeconds = durationSeconds,
+                    )
+                    val path = try {
+                        active.session.savePng(model)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        DebugTelemetry.log("spectrum") {
+                            "recording_error png_save=${e.message}"
+                        }
+                        null
+                    }
+                    if (path != null) saved += path else failed = true
+                }
             }
+        } catch (e: CancellationException) {
+            failed = true
+            throw e
+        } catch (e: Exception) {
+            failed = true
+            DebugTelemetry.log("spectrum") { "recording_error finalize=${e.message}" }
+        } finally {
             try {
                 active.session.cancel()
-            } catch (e: CancellationException) {
-                throw e
             } catch (_: Exception) {
                 // Cleanup failures must not turn a saved recording into an error.
             }
-        }
-        _uiState.update {
-            it.copy(
-                recordingResult = SpectrumRecordingResult(
-                    files = saved.toList(),
-                    failed = failed,
-                ),
-            )
-        }
-        DebugTelemetry.log("spectrum") {
-            "recording_stop files=${saved.size} failed=$failed " +
-                "durationMs=${(durationSeconds * 1000f).toLong()}"
-        }
-    }
-
-    /** Reloads the A4 reference pitch from the tuner settings. */
-    private suspend fun reloadA4() {
-        val reference = try {
-            a4Loader()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            TunerSettings.DEFAULT_A4
-        }
-        if (reference.isFinite() && reference > 0f) {
-            _uiState.update { it.copy(a4ReferenceHz = reference) }
+            _uiState.update {
+                it.copy(
+                    isFinalizing = false,
+                    recordingResult = SpectrumRecordingResult(
+                        files = saved.toList(),
+                        failed = failed,
+                    ),
+                )
+            }
+            DebugTelemetry.log("spectrum") {
+                "recording_stop files=${saved.size} failed=$failed " +
+                    "durationMs=${(durationSeconds * 1000f).toLong()}"
+            }
         }
     }
 
@@ -858,27 +887,5 @@ class SpectrumViewModel internal constructor(
 
         /** Nanoseconds in one second as a double. */
         const val NANOS_PER_SECOND = 1_000_000_000.0
-    }
-}
-
-/**
- * Loads the A4 reference pitch from the persisted tuner settings; falls back
- * to the default concert pitch when the store is empty, broken or fails.
- *
- * @return A4 reference frequency in hertz.
- */
-internal suspend fun loadTunerA4Reference(): Float {
-    val result = try {
-        createTunerStore().load()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        return TunerSettings.DEFAULT_A4
-    }
-    return when (result) {
-        is TunerLoadResult.Loaded -> result.state.settings.a4Reference
-        TunerLoadResult.Empty,
-        TunerLoadResult.Error,
-        -> TunerSettings.DEFAULT_A4
     }
 }

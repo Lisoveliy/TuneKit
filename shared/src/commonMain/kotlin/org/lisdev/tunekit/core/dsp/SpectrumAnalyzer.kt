@@ -164,18 +164,29 @@ class SpectrumAnalyzer(
         }
         transform.computeDb(window, 0, rawDb)
 
-        val frameTimeSeconds = if (timestampNanos == NO_TIMESTAMP) {
+        val rawFrameTimeSeconds = if (timestampNanos == NO_TIMESTAMP) {
             samplesFed.toDouble() / sampleRate
         } else {
             val trailingNanos = trailingSamples.toLong() * NANOS_PER_SECOND / sampleRate
             (timestampNanos - trailingNanos) / NANOS_PER_SECOND.toDouble()
         }
         val nominalInterval = hopSamples.toDouble() / sampleRate
-        val intervalSeconds = if (previousFrameTimeSeconds.isNaN()) {
-            nominalInterval
+        val frameTimeSeconds: Double
+        val intervalSeconds: Double
+        val previousTime = previousFrameTimeSeconds
+        if (previousTime.isNaN()) {
+            frameTimeSeconds = rawFrameTimeSeconds
+            intervalSeconds = nominalInterval
+        } else if (rawFrameTimeSeconds > previousTime) {
+            frameTimeSeconds = rawFrameTimeSeconds
+            intervalSeconds = rawFrameTimeSeconds - previousTime
         } else {
-            val measured = frameTimeSeconds - previousFrameTimeSeconds
-            if (measured > 0.0 && measured.isFinite()) measured else nominalInterval
+            // Chunks drained from a capture backlog can arrive almost at the
+            // same moment; subtracting their trailing samples would make the
+            // frame clock move backwards. Keep the frame clock monotonic by
+            // advancing one nominal hop instead.
+            frameTimeSeconds = previousTime + nominalInterval
+            intervalSeconds = nominalInterval
         }
         previousFrameTimeSeconds = frameTimeSeconds
 

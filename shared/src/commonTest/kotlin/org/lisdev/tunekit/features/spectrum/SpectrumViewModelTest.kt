@@ -1,8 +1,12 @@
 package org.lisdev.tunekit.features.spectrum
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -18,6 +22,7 @@ import org.lisdev.tunekit.core.settings.SpectrumOverlap
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumScale
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
+import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -47,17 +52,18 @@ class SpectrumViewModelTest {
     private fun TestScope.newViewModel(
         repository: SpectrumSettingsRepository = newRepository(),
         audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
-        a4Loader: suspend () -> Float = { 440f },
+        a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
         timeSource: TimeSource = TestTimeSource(),
         captureFactory: () -> SpectrumCapture,
         recordingBackend: SpectrumRecordingBackend = FakeSpectrumRecordingBackend(),
         requestLegacyStoragePermission: () -> Unit = {},
+        externalScope: CoroutineScope = backgroundScope,
     ): SpectrumViewModel = SpectrumViewModel(
         repository = repository,
         captureFactory = captureFactory,
-        a4Loader = a4Loader,
+        a4Source = a4Source,
         analysisDispatcher = StandardTestDispatcher(testScheduler),
-        externalScope = backgroundScope,
+        externalScope = externalScope,
         timeSource = timeSource,
         audioSession = audioSession,
         recordingBackend = recordingBackend,
@@ -372,19 +378,22 @@ class SpectrumViewModelTest {
         assertTrue(captures[1].started)
     }
 
-    /** A4 reference is loaded from the tuner and refreshed on screen entry. */
+    /** A4 reference follows live tuner changes and ignores invalid values. */
     @Test
-    fun a4ReferenceLoadsAndRefreshesOnActivation() = runTest {
-        var storedA4 = 432f
+    fun a4ReferenceFollowsTunerChangesLive() = runTest {
+        val a4 = MutableStateFlow(432f)
         val viewModel = newViewModel(
-            a4Loader = { storedA4 },
+            a4Source = a4,
             captureFactory = { FakeSpectrumCapture() },
         )
         runCurrent()
         assertEquals(432f, viewModel.uiState.value.a4ReferenceHz)
 
-        storedA4 = 435f
-        viewModel.setScreenActive(true)
+        a4.value = 435f
+        runCurrent()
+        assertEquals(435f, viewModel.uiState.value.a4ReferenceHz)
+
+        a4.value = Float.NaN
         runCurrent()
         assertEquals(435f, viewModel.uiState.value.a4ReferenceHz)
     }
@@ -724,6 +733,74 @@ class SpectrumViewModelTest {
                 SpectrumRecordFormat.WavAndPng -> error("Unexpected format")
             }
         }
+    }
+
+    /** A new recording cannot start until the previous finalization ends. */
+    @Test
+    fun recordingCannotStartUntilFinalizationCompletes() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.WavAndPng, backend, captures)
+
+        viewModel.stopRecording()
+        assertFalse(viewModel.uiState.value.isRecording)
+        assertTrue(viewModel.uiState.value.isFinalizing)
+
+        viewModel.startRecording()
+        assertFalse(viewModel.uiState.value.isRecording)
+        assertEquals(1, backend.sessions.size)
+
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isFinalizing)
+        assertNotNull(viewModel.uiState.value.recordingResult)
+
+        viewModel.dismissRecordingResult()
+        viewModel.startRecording()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isRecording)
+        assertEquals(2, backend.sessions.size)
+    }
+
+    /** Finalization runs even after the ViewModel scope is cancelled. */
+    @Test
+    fun recordingFinalizationSurvivesCancelledViewModelScope() = runTest {
+        val externalJob = Job()
+        val externalScope = CoroutineScope(StandardTestDispatcher(testScheduler) + externalJob)
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val repository = newRepository()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+            recordingBackend = backend,
+            externalScope = externalScope,
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        viewModel.startRecording()
+        runCurrent()
+        captures.single().send(FloatArray(1024))
+        runCurrent()
+
+        viewModel.stopRecording()
+        externalJob.cancel()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isFinalizing)
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertFalse(result.failed)
+        assertEquals(2, result.files.size)
+        assertTrue(backend.sessions.single().cancelled)
     }
 
     /** A failing PNG save still reports the saved WAV and marks failure. */

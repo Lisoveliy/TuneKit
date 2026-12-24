@@ -63,6 +63,9 @@ internal class TuningRepository(
     /** In-flight save of the persisted state; a new save cancels it. */
     private var persistJob: Job? = null
 
+    /** Whether the initial load has been started; makes [load] idempotent. */
+    private var loadStarted = false
+
     /**
      * Restores the persisted settings and custom tunings once, at start.
      * Settings and tunings take [TunerLoadResult.Loaded]; a fresh store
@@ -70,12 +73,18 @@ internal class TuningRepository(
      * while the load was in flight are replayed over the final snapshot.
      * A failed read leaves the gate closed forever: subsequent saves never
      * overwrite a document that may still be intact, while the UI keeps
-     * working in memory.
+     * working in memory. Subsequent calls return immediately, so the shared
+     * process-wide repository can be loaded by both the tuner and the
+     * spectrum analyzer; a cancelled load resets the flag so a later caller
+     * can retry it.
      */
     suspend fun load() {
+        if (loadStarted) return
+        loadStarted = true
         val result = try {
             store.load()
         } catch (e: CancellationException) {
+            loadStarted = false
             throw e
         } catch (_: Exception) {
             TunerLoadResult.Error
