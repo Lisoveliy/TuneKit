@@ -23,7 +23,6 @@ class TunerPersistedCodecTest {
         val settings = TunerSettings(
             mode = TunerMode.AutoByTuning,
             soundOnHit = true,
-            a4Reference = 432f,
             thresholdMinCents = -8f,
             thresholdMaxCents = 12f,
             selectedTuningId = "custom-abc",
@@ -89,12 +88,11 @@ class TunerPersistedCodecTest {
     }
 
     @Test
-    fun outOfRangeValuesAreClamped() {
+    fun outOfRangeThresholdsAreClampedAndLegacyA4IsIgnored() {
         val decoded = TunerPersistedCodec.decode(
             """{"settings":{"a4Reference":777.0,"thresholdMinCents":-100.0,"thresholdMaxCents":200.0}}""",
         )?.settings
 
-        assertEquals(466f, decoded?.a4Reference)
         assertEquals(-50f, decoded?.thresholdMinCents)
         assertEquals(50f, decoded?.thresholdMaxCents)
     }
@@ -131,7 +129,7 @@ class TunerPersistedCodecTest {
             """
             {"settings":{
               "mode":"AutoByTuning","soundOnHit":true,
-              "a4Reference":1e999,"thresholdMinCents":-1e999,"thresholdMaxCents":1e999
+              "thresholdMinCents":-1e999,"thresholdMaxCents":1e999
             }}
             """.trimIndent(),
         )?.settings
@@ -139,21 +137,29 @@ class TunerPersistedCodecTest {
         // Only the broken fields fall back; the intact neighbours survive.
         assertEquals(TunerMode.AutoByTuning, decoded?.mode)
         assertEquals(true, decoded?.soundOnHit)
-        assertEquals(TunerSettings.DEFAULT_A4, decoded?.a4Reference)
         assertEquals(TunerSettings.DEFAULT_THRESHOLD_MIN, decoded?.thresholdMinCents)
         assertEquals(TunerSettings.DEFAULT_THRESHOLD_MAX, decoded?.thresholdMaxCents)
     }
 
     @Test
-    fun nonFiniteA4ReferenceIsSanitizedOnEncode() {
-        val settings = TunerSettings(a4Reference = Float.NaN)
+    fun legacyA4ReferenceIsExtractedFromTunerDocument() {
+        val raw = """{"settings":{"a4Reference":432.0,"thresholdMinCents":-8.0}}"""
 
-        val encoded = TunerPersistedCodec.encode(settings, emptyList())
-        val decoded = TunerPersistedCodec.decode(encoded)?.settings
+        assertEquals(432f, TunerPersistedCodec.decodeLegacyA4Reference(raw))
+    }
 
-        assertEquals(TunerSettings.DEFAULT_A4, decoded?.a4Reference)
-        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MIN, decoded?.thresholdMinCents)
-        assertEquals(TunerSettings.DEFAULT_THRESHOLD_MAX, decoded?.thresholdMaxCents)
+    @Test
+    fun legacyA4ReferenceExtractionClampsAndHandlesMissingField() {
+        assertEquals(
+            466f,
+            TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"a4Reference":777.0}}"""),
+        )
+        assertEquals(
+            A4Reference.DEFAULT_HZ,
+            TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"a4Reference":1e999}}"""),
+        )
+        assertNull(TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"mode":"Chromatic"}}"""))
+        assertNull(TunerPersistedCodec.decodeLegacyA4Reference("{not a json"))
     }
 
     @Test

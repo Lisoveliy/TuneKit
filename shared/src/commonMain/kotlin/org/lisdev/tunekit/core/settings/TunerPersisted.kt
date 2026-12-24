@@ -30,7 +30,6 @@ import org.lisdev.tunekit.core.music.noteFromSemitone
 internal data class TunerSettingsDto(
     val mode: String = TunerMode.Chromatic.name,
     val soundOnHit: Boolean = false,
-    val a4Reference: Float = TunerSettings.DEFAULT_A4,
     val thresholdMinCents: Float = TunerSettings.DEFAULT_THRESHOLD_MIN,
     val thresholdMaxCents: Float = TunerSettings.DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
@@ -88,6 +87,12 @@ internal object TunerPersistedCodec {
     private const val CUSTOM_TUNINGS_FIELD = "customTunings"
 
     /**
+     * Name of the legacy A4 field kept in documents written by older versions,
+     * where the reference pitch still lived in the tuner settings.
+     */
+    private const val LEGACY_A4_FIELD = "a4Reference"
+
+    /**
      * Encodes settings and user-defined tunings into one JSON document.
      *
      * @param settings Tuner settings to persist.
@@ -123,6 +128,22 @@ internal object TunerPersistedCodec {
             settings = settingsDto.toSettings(tuningIds),
             customTunings = tuningDtos.mapNotNull(CustomTuningDto::toTuning),
         )
+    }.getOrNull()
+
+    /**
+     * Extracts the A4 reference pitch from a tuner document written by older
+     * versions, where the reference lived in the tuner settings. Used once by
+     * the platform application settings store to migrate the stored value.
+     * Returns `null` when the document is unreadable or has no A4 field;
+     * out-of-range values are clamped to the supported range.
+     *
+     * @param raw JSON text of a tuner document.
+     * @return Legacy A4 reference pitch in hertz or `null`.
+     */
+    fun decodeLegacyA4Reference(raw: String): Float? = runCatching {
+        val settings = json.parseToJsonElement(raw).jsonObject[SETTINGS_FIELD] as? JsonObject ?: return null
+        val value = (settings[LEGACY_A4_FIELD] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: return null
+        A4Reference.sanitize(value)
     }.getOrNull()
 
     /**
@@ -163,7 +184,6 @@ internal object TunerPersistedCodec {
         return TunerSettingsDto(
             mode = fieldAsString("mode", defaults.mode),
             soundOnHit = fieldAsBoolean("soundOnHit", defaults.soundOnHit),
-            a4Reference = fieldAsFloat("a4Reference", defaults.a4Reference),
             thresholdMinCents = fieldAsFloat("thresholdMinCents", defaults.thresholdMinCents),
             thresholdMaxCents = fieldAsFloat("thresholdMaxCents", defaults.thresholdMaxCents),
             selectedTuningId = fieldAsString("selectedTuningId", defaults.selectedTuningId),
@@ -191,7 +211,6 @@ internal object TunerPersistedCodec {
 private fun TunerSettings.toDto(): TunerSettingsDto = TunerSettingsDto(
     mode = mode.name,
     soundOnHit = soundOnHit,
-    a4Reference = a4Reference.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_A4,
     thresholdMinCents =
     thresholdMinCents.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_THRESHOLD_MIN,
     thresholdMaxCents =
@@ -202,13 +221,13 @@ private fun TunerSettings.toDto(): TunerSettingsDto = TunerSettingsDto(
 
 /**
  * Converts a decoded settings snapshot into the domain model, sanitizing
- * the values: the mode falls back to [TunerMode.Chromatic], the A4
- * reference and the threshold bounds are clamped to their supported ranges
- * with the lower bound kept at or below the upper one, and the selected
- * tuning falls back to the guitar standard preset when the stored
- * identifier is unknown. Non-finite floats (e.g. `1e999`, which JSON cannot
- * express as a usable value) fall back to their defaults, so a malformed
- * document never produces NaN or infinity in the domain model.
+ * the values: the mode falls back to [TunerMode.Chromatic], the threshold
+ * bounds are clamped to their supported ranges with the lower bound kept at
+ * or below the upper one, and the selected tuning falls back to the guitar
+ * standard preset when the stored identifier is unknown. Non-finite floats
+ * (e.g. `1e999`, which JSON cannot express as a usable value) fall back to
+ * their defaults, so a malformed document never produces NaN or infinity in
+ * the domain model.
  */
 private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): TunerSettings {
     val thresholdMin = thresholdMinCents.sanitize(
@@ -227,11 +246,6 @@ private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): Tun
     return TunerSettings(
         mode = runCatching { TunerMode.valueOf(mode) }.getOrDefault(TunerMode.Chromatic),
         soundOnHit = soundOnHit,
-        a4Reference = a4Reference.sanitize(
-            min = TunerSettings.A4_MIN,
-            max = TunerSettings.A4_MAX,
-            fallback = TunerSettings.DEFAULT_A4,
-        ),
         thresholdMinCents = minOf(thresholdMin, thresholdMax),
         thresholdMaxCents = maxOf(thresholdMin, thresholdMax),
         selectedTuningId = selectedTuningId,

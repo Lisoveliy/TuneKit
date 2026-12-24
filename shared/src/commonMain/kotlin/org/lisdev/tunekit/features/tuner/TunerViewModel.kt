@@ -30,6 +30,8 @@ import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.core.settings.AppSettingsGraph
+import org.lisdev.tunekit.core.settings.AppSettingsRepository
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import kotlin.concurrent.Volatile
@@ -45,7 +47,9 @@ import kotlin.time.TimeSource
  * The measurement-independent state (settings, tunings, editor draft,
  * microphone permission) is owned by [TuningRepository], which also handles
  * persistence; this class only wires the platform input, resolves the
- * measured pitch and exposes user actions.
+ * measured pitch and exposes user actions. The A4 reference pitch is read
+ * from the shared [AppSettingsRepository], where it is calibrated for every
+ * tool in the general section of the settings screen.
  *
  * The measurement part is driven by the captured audio: microphone capture
  * is wrapped into a [TunerMeasurementSource], which runs the streaming
@@ -59,6 +63,7 @@ import kotlin.time.TimeSource
  */
 class TunerViewModel internal constructor(
     private val repository: TuningRepository,
+    private val appSettings: AppSettingsRepository,
     private val sourceFactory: () -> TunerMeasurementSource,
     private val signal: HitSignal,
     private val permissionGranted: () -> Boolean,
@@ -76,6 +81,7 @@ class TunerViewModel internal constructor(
      */
     constructor() : this(
         repository = TunerSettingsGraph.repository,
+        appSettings = AppSettingsGraph.repository,
         sourceFactory = {
             AudioTunerMeasurementSource(
                 algorithm = TunerSettingsGraph.repository.state.value.settings.pitchAlgorithm,
@@ -129,6 +135,7 @@ class TunerViewModel internal constructor(
 
     init {
         scope.launch { repository.load() }
+        scope.launch { appSettings.load() }
         scope.launch {
             audioSession.permission.collect { status ->
                 repository.setMicrophonePermission(status)
@@ -186,16 +193,6 @@ class TunerViewModel internal constructor(
      */
     fun setSoundOnHit(enabled: Boolean) {
         repository.updateSettings { it.copy(soundOnHit = enabled) }
-    }
-
-    /** Increases the A4 reference by one step. */
-    fun increaseA4() {
-        repository.updateSettings { it.increaseA4() }
-    }
-
-    /** Decreases the A4 reference by one step. */
-    fun decreaseA4() {
-        repository.updateSettings { it.decreaseA4() }
     }
 
     /** Increases the lower threshold bound by one step. */
@@ -532,6 +529,7 @@ class TunerViewModel internal constructor(
             frequencyHz = measured,
             settings = state.settings,
             tuning = state.selectedTuning,
+            a4Reference = appSettings.settings.value.a4Reference,
         )
         val previous = _measurement.value
         val targetInThreshold = resolved.status == TunerStatus.InTune

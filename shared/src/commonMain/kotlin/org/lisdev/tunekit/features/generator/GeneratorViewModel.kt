@@ -23,10 +23,10 @@ import org.lisdev.tunekit.core.dsp.SignalGenerator
 import org.lisdev.tunekit.core.dsp.Waveform
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.noteFrequency
+import org.lisdev.tunekit.core.settings.A4Reference
+import org.lisdev.tunekit.core.settings.AppSettingsGraph
 import org.lisdev.tunekit.core.settings.GeneratorSettings
-import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
-import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
 import kotlin.concurrent.Volatile
 
 /**
@@ -39,14 +39,14 @@ import kotlin.concurrent.Volatile
  * automatically. The persistent settings (frequency, waveform, step) come
  * from the shared [GeneratorSettingsGraph] repository and are applied to the
  * synthesizer live, so frequency and waveform changes are seamless with a
- * continuous phase. The A4 reference pitch observed from the shared tuner
- * repository drives the nearest note label and the synthesizer keyboard
- * frequencies.
+ * continuous phase. The A4 reference pitch observed from the shared
+ * application settings drives the nearest note label and the synthesizer
+ * keyboard frequencies.
  *
  * @param repository Shared generator settings repository.
  * @param output Streaming audio output owned by this ViewModel; reused after
  * stops.
- * @param a4Source Live stream of the tuner A4 reference pitch.
+ * @param a4Source Live stream of the shared A4 reference pitch.
  * @param audioSession Shared audio session with the foreground state.
  * @param externalScope Scope for background work; tests inject a test scope
  * so the ViewModel never touches `Dispatchers.Main`.
@@ -55,7 +55,7 @@ import kotlin.concurrent.Volatile
 class GeneratorViewModel internal constructor(
     private val repository: GeneratorSettingsRepository,
     private val output: AudioOutput,
-    private val a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
+    private val a4Source: Flow<Float> = flowOf(A4Reference.DEFAULT_HZ),
     private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
     private val externalScope: CoroutineScope? = null,
     sampleRate: Int = AudioFormatSpec.SAMPLE_RATE,
@@ -70,7 +70,7 @@ class GeneratorViewModel internal constructor(
     constructor() : this(
         repository = GeneratorSettingsGraph.repository,
         output = createAudioOutput(),
-        a4Source = TunerSettingsGraph.observeA4Reference(),
+        a4Source = AppSettingsGraph.observeA4Reference(),
         audioSession = appAudioSession,
     )
 

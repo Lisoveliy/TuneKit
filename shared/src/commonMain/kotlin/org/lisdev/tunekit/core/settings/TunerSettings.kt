@@ -22,12 +22,13 @@ enum class TunerMode {
  * bounds throws [IllegalArgumentException], so [isInTune] can never
  * silently reject every measurement.
  *
+ * The A4 reference pitch is not part of these settings: it is an
+ * application-level parameter shared by every tool and lives in
+ * [AppSettings.a4Reference].
+ *
  * @property mode Target resolution mode.
  * @property soundOnHit Whether a short beep is played when entering the
  * in-tune status.
- * @property a4Reference Reference pitch of `A4` in hertz; affects only
- * note-based targets, note-based tunings follow it while explicit
- * frequencies in tunings do not.
  * @property thresholdMinCents Lower bound of the hit threshold in cents.
  * @property thresholdMaxCents Upper bound of the hit threshold in cents.
  * @property selectedTuningId Identifier of the tuning used in the
@@ -38,7 +39,6 @@ enum class TunerMode {
 data class TunerSettings(
     val mode: TunerMode = TunerMode.Chromatic,
     val soundOnHit: Boolean = false,
-    val a4Reference: Float = DEFAULT_A4,
     val thresholdMinCents: Float = DEFAULT_THRESHOLD_MIN,
     val thresholdMaxCents: Float = DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
@@ -67,16 +67,6 @@ data class TunerSettings(
      */
     fun isWithinHysteresis(centsOffset: Float): Boolean = centsOffset >= thresholdMinCents - HYSTERESIS_CENTS &&
         centsOffset <= thresholdMaxCents + HYSTERESIS_CENTS
-
-    /**
-     * Increases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].
-     */
-    fun increaseA4(): TunerSettings = copy(a4Reference = (a4Reference + A4_STEP).coerceAtMost(A4_MAX))
-
-    /**
-     * Decreases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].
-     */
-    fun decreaseA4(): TunerSettings = copy(a4Reference = (a4Reference - A4_STEP).coerceAtLeast(A4_MIN))
 
     /**
      * Increases the lower threshold bound by [THRESHOLD_STEP]; the bound
@@ -115,18 +105,6 @@ data class TunerSettings(
     )
 
     companion object {
-        /** Lowest supported A4 reference pitch in hertz. */
-        const val A4_MIN = 415f
-
-        /** Highest supported A4 reference pitch in hertz. */
-        const val A4_MAX = 466f
-
-        /** Concert pitch of A4 in hertz. */
-        const val DEFAULT_A4 = 440f
-
-        /** Step of the A4 calibration buttons in hertz. */
-        const val A4_STEP = 1f
-
         /** Absolute limit of both threshold bounds in cents. */
         const val THRESHOLD_LIMIT = 50f
 

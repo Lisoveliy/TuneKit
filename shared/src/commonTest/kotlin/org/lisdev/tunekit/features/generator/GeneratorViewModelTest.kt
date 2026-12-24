@@ -15,9 +15,9 @@ import org.lisdev.tunekit.core.dsp.Waveform
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.noteFrequency
+import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.GeneratorLoadResult
 import org.lisdev.tunekit.core.settings.GeneratorSettings
-import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +41,7 @@ class GeneratorViewModelTest {
         ),
         output: FakeAudioOutput = FakeAudioOutput(),
         audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
-        a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
+        a4Source: Flow<Float> = flowOf(A4Reference.DEFAULT_HZ),
         externalScope: CoroutineScope = backgroundScope,
     ): GeneratorViewModel = GeneratorViewModel(
         repository = repository,
@@ -66,7 +66,7 @@ class GeneratorViewModelTest {
         assertEquals(GeneratorSettings(), viewModel.settings.value)
         assertEquals(GeneratorMode.Oscillator, viewModel.uiState.value.mode)
         assertFalse(viewModel.uiState.value.isPlaying)
-        assertEquals(TunerSettings.DEFAULT_A4, viewModel.uiState.value.a4ReferenceHz)
+        assertEquals(A4Reference.DEFAULT_HZ, viewModel.uiState.value.a4ReferenceHz)
         assertEquals(DEFAULT_KEYBOARD_OCTAVE, viewModel.uiState.value.keyboardOctave)
         assertNull(viewModel.uiState.value.pressedNote)
         assertEquals(0, output.startCalls)

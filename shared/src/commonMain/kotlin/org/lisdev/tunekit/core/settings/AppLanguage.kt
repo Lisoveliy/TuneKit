@@ -44,8 +44,28 @@ enum class AppLanguage(val tag: String?) {
  * @property language Selected interface language.
  * @property noteNaming Convention of note names applied across the tuner,
  * spectrum analyzer and generator.
+ * @property a4Reference Reference pitch of `A4` in hertz shared by the
+ * tuner, the spectrum analyzer and the generator; calibrated in the general
+ * section of the settings screen.
  */
-data class AppSettings(val language: AppLanguage = AppLanguage.System, val noteNaming: NoteNaming = NoteNaming.Letter)
+data class AppSettings(
+    val language: AppLanguage = AppLanguage.System,
+    val noteNaming: NoteNaming = NoteNaming.Letter,
+    val a4Reference: Float = A4Reference.DEFAULT_HZ,
+) {
+
+    /**
+     * Increases the A4 reference by [A4Reference.STEP_HZ], clamped to the
+     * supported range.
+     */
+    fun increaseA4(): AppSettings = copy(a4Reference = A4Reference.stepped(a4Reference, 1))
+
+    /**
+     * Decreases the A4 reference by [A4Reference.STEP_HZ], clamped to the
+     * supported range.
+     */
+    fun decreaseA4(): AppSettings = copy(a4Reference = A4Reference.stepped(a4Reference, -1))
+}
 
 /**
  * Persistent storage of the application-level settings that outlive the
