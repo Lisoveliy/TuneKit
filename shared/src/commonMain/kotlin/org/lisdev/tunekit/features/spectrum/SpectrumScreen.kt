@@ -425,7 +425,7 @@ private fun SpectrumTopBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -469,12 +469,8 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = if (compact) 1.dp else 8.dp
-    val labelStyle = if (compact) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp)
-    } else {
-        MaterialTheme.typography.titleSmall
-    }
+    val horizontalPadding = if (compact) 2.dp else 8.dp
+    val labelStyle = MaterialTheme.typography.titleSmall
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -529,7 +525,7 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
-    val actionPadding = if (compact) 1.dp else 6.dp
+    val actionPadding = if (compact) 1.dp else 4.dp
     val dotGap = if (compact) 2.dp else 4.dp
     val actionStyle = if (compact) {
         MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp)
@@ -557,7 +553,7 @@ private fun SpectrumControls(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (state.isRecording) {
             Box(
@@ -566,14 +562,14 @@ private fun SpectrumControls(
                         start = if (compact) 1.dp else 2.dp,
                         end = if (compact) 1.dp else 2.dp,
                     )
-                    .size(if (compact) 6.dp else 8.dp)
+                    .size(if (compact) 5.dp else 8.dp)
                     .background(AccentGreen, CircleShape),
             )
             Text(
                 text = formatRecordingTimer(state.recordingElapsedSeconds),
                 color = White,
                 style = if (compact) {
-                    MaterialTheme.typography.labelSmall
+                    MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)
                 } else {
                     MaterialTheme.typography.labelMedium
                 },
