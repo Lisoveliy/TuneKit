@@ -7,6 +7,7 @@ import org.lisdev.tunekit.core.dsp.Yin
 import org.lisdev.tunekit.core.dsp.YinPitchDetector
 import org.lisdev.tunekit.testing.loadPcmFixture
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -83,6 +84,49 @@ class RealRecordingTunerTest {
     fun fftDoesNotJumpOctaveUpOnDecayingNotes() {
         assertOctaveJumpAbsent("c2_e_standard.pcm", G4_HZ, PitchAlgorithm.Fft)
         assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ, PitchAlgorithm.Fft)
+    }
+
+    @Test
+    fun decayingNoteTailsDoNotTwitchBeforeFading() {
+        for (algorithm in PitchAlgorithm.entries) {
+            for (fixture in ALL_FIXTURES) {
+                assertDecayTailsSmooth(fixture, algorithm)
+            }
+        }
+    }
+
+    /**
+     * Checks that the last quarter second of every tracked note in a fixture
+     * does not twitch: near the end of the sustain the continuation estimate
+     * used to drift by several cents when its dip flattened and the smoother
+     * pulled the reading away just before the hold froze it. Consecutive
+     * frames of the tail must stay within [MAX_TAIL_STEP_CENTS].
+     */
+    private fun assertDecayTailsSmooth(fixture: String, algorithm: PitchAlgorithm) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
+        val tailFrameCount = ceil(TAIL_WINDOW_SECONDS * SAMPLE_RATE / TunerMeasurementEngine.ANALYSIS_HOP)
+            .toInt()
+        var index = 0
+        while (index < frames.size) {
+            if (frames[index].frequencyHz == null) {
+                index++
+                continue
+            }
+            val start = index
+            while (index < frames.size && frames[index].frequencyHz != null) index++
+            val end = index - 1
+            if (end - start + 1 < tailFrameCount) continue
+            var previous = frames[maxOf(start, end - tailFrameCount + 1)].frequencyHz!!
+            for (frameIndex in maxOf(start, end - tailFrameCount + 1) + 1..end) {
+                val current = frames[frameIndex].frequencyHz!!
+                val step = abs(cents(current, previous))
+                assertTrue(
+                    step <= MAX_TAIL_STEP_CENTS,
+                    "$fixture ($algorithm): tail step ${step} cents at ${frames[frameIndex].timeSeconds} s",
+                )
+                previous = current
+            }
+        }
     }
 
     /**
@@ -206,6 +250,22 @@ class RealRecordingTunerTest {
 
         /** Maximum tolerated frames near an unwanted octave harmonic. */
         const val MAX_OCTAVE_ERROR_FRAMES = 0
+
+        /** Length of the decaying tail checked for twitches, in seconds. */
+        const val TAIL_WINDOW_SECONDS = 0.25f
+
+        /** Maximum accepted frame-to-frame step in the decaying tail, in cents. */
+        const val MAX_TAIL_STEP_CENTS = 1.5f
+
+        /** All real-recording fixtures bundled with the tests. */
+        val ALL_FIXTURES = listOf(
+            "c1_e_standard.pcm",
+            "c1_csharp_standard.pcm",
+            "c1_bass_standard.pcm",
+            "c2_e_standard.pcm",
+            "c2_csharp_standard.pcm",
+            "c2_bass_standard.pcm",
+        )
 
         /** G4 frequency in hertz, the octave above G3. */
         const val G4_HZ = 391.9954f
