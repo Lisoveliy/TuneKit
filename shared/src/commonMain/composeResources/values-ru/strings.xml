@@ -3,6 +3,7 @@
     <string name="nav_tuner">Тюнер</string>
     <string name="nav_spectrum">Спектр</string>
     <string name="settings">Настройки</string>
+    <string name="menu_hidden_hint">Меню скрыто. Верните его свайпом вверх</string>
 
     <!-- Application settings screen -->
     <string name="settings_language">Язык</string>

@@ -3,6 +3,7 @@
     <string name="nav_tuner">Tuner</string>
     <string name="nav_spectrum">Spectrum</string>
     <string name="settings">Settings</string>
+    <string name="menu_hidden_hint">Menu hidden. Swipe up to bring it back</string>
 
     <!-- Application settings screen -->
     <string name="settings_language">Language</string>
