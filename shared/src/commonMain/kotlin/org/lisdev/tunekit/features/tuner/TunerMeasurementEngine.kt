@@ -1,7 +1,8 @@
 package org.lisdev.tunekit.features.tuner
 
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
-import org.lisdev.tunekit.core.dsp.Yin
+import org.lisdev.tunekit.core.dsp.PitchDetector
+import org.lisdev.tunekit.core.dsp.YinPitchDetector
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import kotlin.math.abs
 import kotlin.math.exp
@@ -18,23 +19,22 @@ data class PitchFrame(val frequencyHz: Float?)
 
 /**
  * Streaming measurement pipeline of the tuner. PCM chunks are integrated
- * into a sliding [Yin] window; every time the window is full the frame is
- * analyzed and the window advances by [hop] samples, giving a frame rate
- * of ~43 Hz with the default parameters (23 ms per frame). Raw estimates
- * are smoothed by an exponential moving average whose per-frame factor is
- * derived from [smoothingTauSeconds], so the ~0.3 s response to a pitch
- * change stays the same regardless of the frame rate; single octave
- * outliers are frozen and a sustained jump re-seeds the smoother (see
- * [FrequencySmoother]).
+ * into a sliding window sized by the configured [PitchDetector]; every time
+ * the window is full the frame is analyzed and the window advances by [hop]
+ * samples, giving a frame rate of ~43 Hz with the default parameters (23 ms
+ * per frame). Raw estimates are smoothed by an exponential moving average
+ * whose per-frame factor is derived from [smoothingTauSeconds], so the
+ * ~0.3 s response to a pitch change stays the same regardless of the frame
+ * rate; single octave outliers are frozen and a sustained jump re-seeds the
+ * smoother (see [FrequencySmoother]).
  *
- * While a pitch is tracked, YIN first checks a narrow band around the
- * tracked frequency and verifies the fundamental support of that pitch
- * (odd harmonic support stays as a diagnostic), which keeps a decaying note
- * through noisy frames and rejects subharmonic or octave errors. If the band
- * does not hold, the full search acquires a new note, except for candidates
- * that are a subharmonic of a tracked pitch that is still spectrally present
- * (or below the idle gate) or a harmonic of a note that is still spectrally
- * present.
+ * While a pitch is tracked, the detector first checks a narrow band around
+ * the tracked frequency and verifies the fundamental support of that pitch,
+ * which keeps a decaying note through noisy frames and rejects subharmonic
+ * or octave errors. If the band does not hold, the full search acquires a
+ * new note, except for candidates that are a subharmonic of a tracked pitch
+ * that is still spectrally present (or below the idle gate) or a harmonic of
+ * a note that is still spectrally present.
  *
  * The silence gate is hysteretic: while a pitch is tracked the lower
  * [trackingRmsThreshold] keeps the decaying tail in analysis, but below the
@@ -48,9 +48,10 @@ data class PitchFrame(val frequencyHz: Float?)
  * chunks with [process] and consumes the returned [PitchFrame]s, which
  * makes the whole pipeline unit-testable on the host.
  *
+ * @param detector Pitch detection backend; its [PitchDetector.windowSize]
+ * sets the analysis window, defaults to the YIN detector covering the
+ * detection floor.
  * @param sampleRate Sample rate of the input in hertz.
- * @param windowSize Analysis window in samples; defaults to the YIN window
- * covering the detection floor.
  * @param hop Sliding window hop in samples; defines the frame rate.
  * @param smoothingTauSeconds Time constant of the pitch EMA in seconds.
  * @param silenceRmsThreshold RMS gate used while idle and for acquiring a
@@ -68,8 +69,8 @@ data class PitchFrame(val frequencyHz: Float?)
  * without turning into a long stale reading.
  */
 class TunerMeasurementEngine(
+    private val detector: PitchDetector = YinPitchDetector(),
     private val sampleRate: Int = AudioFormatSpec.SAMPLE_RATE,
-    private val windowSize: Int = Yin.DEFAULT_WINDOW_SIZE,
     private val hop: Int = ANALYSIS_HOP,
     smoothingTauSeconds: Float = SMOOTHING_TAU_SECONDS,
     private val silenceRmsThreshold: Float = SILENCE_RMS_THRESHOLD,
@@ -77,10 +78,8 @@ class TunerMeasurementEngine(
     holdSeconds: Float = SILENCE_HOLD_SECONDS,
 ) {
 
-    private val extractor = Yin(windowSize)
-
     /** Sliding window that assembles the analysis frames from PCM chunks. */
-    private val captureWindow = CaptureWindow(windowSize = windowSize, hop = hop)
+    private val captureWindow = CaptureWindow(windowSize = detector.windowSize, hop = hop)
 
     /** Per-frame EMA factor derived from the frame duration and the tau. */
     private val smoothingAlpha = 1f - exp(-(hop.toFloat() / sampleRate) / smoothingTauSeconds)
@@ -134,8 +133,8 @@ class TunerMeasurementEngine(
 
     /**
      * Analyzes the current full window. The gate is evaluated on the raw
-     * level; while tracking, the extractor first looks near the tracked
-     * pitch and only falls back to the full search for a genuinely new note.
+     * level; while tracking, the detector first looks near the tracked pitch
+     * and only falls back to the full search for a genuinely new note.
      * Below the idle gate a tracked note may only be continued (or confirmed
      * by a primary estimate near the tracked pitch), while a distant new
      * pitch requires the idle gate. Below-gate or unresolved frames are held
@@ -152,20 +151,20 @@ class TunerMeasurementEngine(
         val gateThreshold = if (tracking) trackingRmsThreshold else silenceRmsThreshold
         val gated = level < gateThreshold
         val expected = if (tracking) lastTrackedHz else null
-        val estimate = if (gated) {
+        val analysis = if (gated) {
             null
         } else {
-            extractor.findEstimate(
+            detector.analyze(
                 samples = window,
                 sampleRate = sampleRate,
-                continuationFrequencyHz = expected,
+                expectedFrequencyHz = expected,
             )
         }
-        val primary = estimate?.frequencyHz
-        val continuation = estimate?.continuationFrequencyHz
-        val expectedSupport = estimate?.continuationSupport
-        val expectedFundamentalSupport = estimate?.continuationFundamentalSupport
-        val expectedPitchPresent = Yin.hasFundamentalSupport(expectedFundamentalSupport)
+        val primary = analysis?.primary?.frequencyHz
+        val primaryQuality = analysis?.primary?.quality
+        val continuation = analysis?.continuation?.frequencyHz
+        val continuationQuality = analysis?.continuation?.quality
+        val expectedPitchPresent = analysis?.expectedPitchPresent == true
         val harmonicRejected = primary != null &&
             expected != null &&
             continuation == null &&
@@ -200,10 +199,10 @@ class TunerMeasurementEngine(
             smoothed = null
             gate = when {
                 gated -> "silence"
-                estimate == null -> "invalid"
+                analysis == null -> "invalid"
                 harmonicRejected -> "harmonic"
                 primary != null && !primaryAccepted -> "below_idle"
-                estimate.tau < 0 -> "nodip"
+                analysis.primary == null && analysis.continuation == null -> "nodip"
                 else -> "range"
             }
         }
@@ -211,12 +210,10 @@ class TunerMeasurementEngine(
         frameCount += 1
         if (DebugTelemetry.isEnabled) {
             DebugTelemetry.log("engine") {
-                "f=$frameCount gate=$gate rms=$level tau=${estimate?.tau ?: "-"} " +
-                    "conf=${estimate?.dipValue ?: "-"} contConf=${estimate?.continuationDipValue ?: "-"} " +
-                    "sup=${expectedSupport ?: "-"} fund=${expectedFundamentalSupport ?: "-"} " +
-                    "best=${estimate?.minNormalizedDifference ?: "-"} " +
-                    "bestTau=${estimate?.minNormalizedTau ?: "-"} " +
-                    "cand=${estimate?.candidateFrequencyHz ?: "-"} raw=${rawFrequency ?: "-"} " +
+                "f=$frameCount gate=$gate rms=$level " +
+                    "prim=${primary ?: "-"} primQ=${primaryQuality ?: "-"} " +
+                    "cont=${continuation ?: "-"} contQ=${continuationQuality ?: "-"} " +
+                    "fund=$expectedPitchPresent raw=${rawFrequency ?: "-"} " +
                     "out=${smoothed ?: "-"} trk=$tracking hold=$holdFrames " +
                     "rej=${if (harmonicRejected) "harmonic" else "-"} us=$elapsedMicros"
             }

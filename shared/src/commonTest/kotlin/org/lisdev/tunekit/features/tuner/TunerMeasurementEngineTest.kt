@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.features.tuner
 
+import org.lisdev.tunekit.core.dsp.YinPitchDetector
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -232,7 +233,7 @@ class TunerMeasurementEngineTest {
 
     /** Creates the engine with the compact window used by the tests. */
     private fun engine() = TunerMeasurementEngine(
-        windowSize = WINDOW_SIZE,
+        detector = YinPitchDetector(windowSize = WINDOW_SIZE),
         hop = HOP,
     )
 

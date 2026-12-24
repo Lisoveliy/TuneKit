@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -23,6 +25,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
@@ -70,7 +73,11 @@ class TunerViewModel internal constructor(
      */
     constructor() : this(
         repository = TunerSettingsGraph.repository,
-        sourceFactory = { AudioTunerMeasurementSource() },
+        sourceFactory = {
+            AudioTunerMeasurementSource(
+                algorithm = TunerSettingsGraph.repository.state.value.settings.pitchAlgorithm,
+            )
+        },
         signal = AudioSignal(),
         permissionGranted = { isMicrophonePermissionGranted() },
         externalScope = null,
@@ -111,6 +118,9 @@ class TunerViewModel internal constructor(
     /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null
 
+    /** Pitch algorithm the running pipeline was started with. */
+    private var appliedAlgorithm: PitchAlgorithm? = null
+
     init {
         scope.launch { repository.load() }
         scope.launch {
@@ -127,7 +137,31 @@ class TunerViewModel internal constructor(
                 updateCaptureActive()
             }
         }
+        appliedAlgorithm = repository.state.value.settings.pitchAlgorithm
         startMeasurement()
+        scope.launch {
+            repository.state
+                .map { it.settings.pitchAlgorithm }
+                .distinctUntilChanged()
+                .collect { algorithm ->
+                    if (appliedAlgorithm != algorithm) {
+                        appliedAlgorithm = algorithm
+                        restartMeasurement()
+                    }
+                }
+        }
+    }
+
+    /**
+     * Selects the pitch detection backend: updates the persistent settings
+     * and restarts the measurement pipeline so the next capture attempt runs
+     * with the newly selected detector.
+     *
+     * @param algorithm Selected pitch detection algorithm.
+     */
+    fun setPitchAlgorithm(algorithm: PitchAlgorithm) {
+        if (repository.state.value.settings.pitchAlgorithm == algorithm) return
+        repository.updateSettings { it.copy(pitchAlgorithm = algorithm) }
     }
 
     /**
@@ -331,6 +365,18 @@ class TunerViewModel internal constructor(
         if (!permissionGranted()) return
         if (source != null) return
         captureJob?.cancel()
+        startMeasurement()
+    }
+
+    /**
+     * Cancels the current measurement pipeline, stops its active source and
+     * starts a fresh supervisor loop, so the next source is created with the
+     * current settings (e.g. after a pitch algorithm change).
+     */
+    private fun restartMeasurement() {
+        captureJob?.cancel()
+        source?.stop()
+        source = null
         startMeasurement()
     }
 

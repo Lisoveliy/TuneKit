@@ -1,6 +1,10 @@
 package org.lisdev.tunekit.features.tuner
 
+import org.lisdev.tunekit.core.dsp.FftPitchDetector
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.dsp.PitchDetector
 import org.lisdev.tunekit.core.dsp.Yin
+import org.lisdev.tunekit.core.dsp.YinPitchDetector
 import org.lisdev.tunekit.testing.loadPcmFixture
 import kotlin.math.abs
 import kotlin.math.ln
@@ -65,12 +69,32 @@ class RealRecordingTunerTest {
         assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ)
     }
 
+    @Test
+    fun fftDetectsAllNotesInRealRecordings() {
+        assertTuningDetected("c1_e_standard.pcm", E_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c1_csharp_standard.pcm", C_SHARP_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c1_bass_standard.pcm", BASS_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_e_standard.pcm", E_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_csharp_standard.pcm", C_SHARP_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_bass_standard.pcm", BASS_STANDARD_NOTES, PitchAlgorithm.Fft)
+    }
+
+    @Test
+    fun fftDoesNotJumpOctaveUpOnDecayingNotes() {
+        assertOctaveJumpAbsent("c2_e_standard.pcm", G4_HZ, PitchAlgorithm.Fft)
+        assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ, PitchAlgorithm.Fft)
+    }
+
     /**
      * Checks that a decaying note does not switch to its octave harmonic
      * while its fundamental is still present.
      */
-    private fun assertOctaveJumpAbsent(fixture: String, octaveHz: Float) {
-        val frames = analyze(decodePcm(loadPcmFixture(fixture)))
+    private fun assertOctaveJumpAbsent(
+        fixture: String,
+        octaveHz: Float,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
         val matching = frames.filter { frame ->
             val frequency = frame.frequencyHz ?: return@filter false
             abs(cents(frequency, octaveHz)) <= MAX_CENTS_ERROR
@@ -85,8 +109,12 @@ class RealRecordingTunerTest {
      * Runs the measurement engine over a fixture and checks that every
      * expected note is stably detected inside its trimmed cycle.
      */
-    private fun assertTuningDetected(fixture: String, notes: List<ExpectedNote>) {
-        val frames = analyze(decodePcm(loadPcmFixture(fixture)))
+    private fun assertTuningDetected(
+        fixture: String,
+        notes: List<ExpectedNote>,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
         for (note in notes) {
             val matching = frames.filter { frame ->
                 val frequency = frame.frequencyHz ?: return@filter false
@@ -120,10 +148,15 @@ class RealRecordingTunerTest {
      * Feeds the decoded samples through the production measurement engine
      * and records every pitch frame with its window end time.
      */
-    private fun analyze(samples: FloatArray): List<FrameAt> {
+    private fun analyze(
+        samples: FloatArray,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ): List<FrameAt> {
+        val detector = createTestDetector(algorithm)
+        val windowSize = detector.windowSize
         val engine = TunerMeasurementEngine(
+            detector = detector,
             sampleRate = SAMPLE_RATE,
-            windowSize = Yin.DEFAULT_WINDOW_SIZE,
             hop = TunerMeasurementEngine.ANALYSIS_HOP,
         )
         val frames = mutableListOf<FrameAt>()
@@ -133,13 +166,19 @@ class RealRecordingTunerTest {
             val end = minOf(offset + TunerMeasurementEngine.ANALYSIS_HOP, samples.size)
             val produced = engine.process(samples.copyOfRange(offset, end))
             for (frame in produced) {
-                val endSample = Yin.DEFAULT_WINDOW_SIZE + frameIndex * TunerMeasurementEngine.ANALYSIS_HOP
+                val endSample = windowSize + frameIndex * TunerMeasurementEngine.ANALYSIS_HOP
                 frames += FrameAt(endSample.toFloat() / SAMPLE_RATE, frame.frequencyHz)
                 frameIndex += 1
             }
             offset = end
         }
         return frames
+    }
+
+    /** Creates the detector under test for the given algorithm. */
+    private fun createTestDetector(algorithm: PitchAlgorithm): PitchDetector = when (algorithm) {
+        PitchAlgorithm.Yin -> YinPitchDetector(windowSize = Yin.DEFAULT_WINDOW_SIZE)
+        PitchAlgorithm.Fft -> FftPitchDetector()
     }
 
     /** Signed cents deviation between [measured] and [reference] in hertz. */

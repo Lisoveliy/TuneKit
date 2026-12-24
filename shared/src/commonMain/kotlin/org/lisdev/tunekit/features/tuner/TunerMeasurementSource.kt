@@ -3,6 +3,8 @@ package org.lisdev.tunekit.features.tuner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.lisdev.tunekit.core.audio.AudioCapture
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.dsp.createPitchDetector
 
 /**
  * Source of pitch frames for the tuner measurement loop.
@@ -39,12 +41,15 @@ internal interface TunerMeasurementSource {
  * leaves smoothing state from the previous stream behind.
  *
  * @param capture Capture instance of this attempt.
- * @param engine Streaming measurement pipeline of this attempt.
+ * @param algorithm Pitch detection backend of this attempt.
  */
 internal class AudioTunerMeasurementSource(
     private val capture: AudioCapture = AudioCapture(),
-    private val engine: TunerMeasurementEngine = TunerMeasurementEngine(),
+    algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
 ) : TunerMeasurementSource {
+
+    /** Streaming measurement pipeline of this attempt. */
+    private val engine = TunerMeasurementEngine(detector = createPitchDetector(algorithm))
 
     override fun frames(): Flow<PitchFrame> = flow {
         capture.start().collect { chunk ->

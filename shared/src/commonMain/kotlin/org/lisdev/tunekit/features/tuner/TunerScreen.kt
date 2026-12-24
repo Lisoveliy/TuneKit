@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
@@ -194,8 +195,8 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
  * center line that joins the target note, the current values row that
  * follows the marker and the target values block centered by its first
  * text (tap to swap note and frequency); below them a scrollable settings
- * panel (mode, sound, A4 calibration, tuning, thresholds) fills the rest
- * of the screen. The tuning list and tuning editor are full-screen
+ * panel (mode, algorithm, sound, A4 calibration, tuning, thresholds) fills
+ * the rest of the screen. The tuning list and tuning editor are full-screen
  * overlays covering the whole application.
  *
  * @param modifier Modifier for the screen root.
@@ -218,6 +219,9 @@ fun TunerScreen(
     // updates.
     val onModeSelected: (TunerMode) -> Unit = remember(viewModel) {
         { mode -> viewModel?.setMode(mode) }
+    }
+    val onAlgorithmSelected: (PitchAlgorithm) -> Unit = remember(viewModel) {
+        { algorithm -> viewModel?.setPitchAlgorithm(algorithm) }
     }
     val onSoundChanged: (Boolean) -> Unit = remember(viewModel) {
         { enabled -> viewModel?.setSoundOnHit(enabled) }
@@ -278,6 +282,7 @@ fun TunerScreen(
                 state = state,
                 target = measurement.target,
                 onModeSelected = onModeSelected,
+                onAlgorithmSelected = onAlgorithmSelected,
                 onSoundChanged = onSoundChanged,
                 onA4Step = onA4Step,
                 onThresholdStep = onThresholdStep,
@@ -698,6 +703,7 @@ private fun TunerSettingsPanelPreview() {
             state = PreviewTunerUiState,
             target = PreviewTunerMeasurementState.target,
             onModeSelected = {},
+            onAlgorithmSelected = {},
             onSoundChanged = {},
             onA4Step = {},
             onThresholdStep = { _, _ -> },

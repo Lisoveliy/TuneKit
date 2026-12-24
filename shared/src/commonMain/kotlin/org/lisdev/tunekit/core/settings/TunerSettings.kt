@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.TuningPreset
 
 /**
@@ -31,6 +32,8 @@ enum class TunerMode {
  * @property thresholdMaxCents Upper bound of the hit threshold in cents.
  * @property selectedTuningId Identifier of the tuning used in the
  * [TunerMode.AutoByTuning] mode.
+ * @property pitchAlgorithm Selected pitch detection backend; defaults to
+ * the YIN detector.
  */
 data class TunerSettings(
     val mode: TunerMode = TunerMode.Chromatic,
@@ -39,6 +42,7 @@ data class TunerSettings(
     val thresholdMinCents: Float = DEFAULT_THRESHOLD_MIN,
     val thresholdMaxCents: Float = DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
+    val pitchAlgorithm: PitchAlgorithm = PitchAlgorithm.Yin,
 ) {
     init {
         require(thresholdMinCents <= thresholdMaxCents) {
