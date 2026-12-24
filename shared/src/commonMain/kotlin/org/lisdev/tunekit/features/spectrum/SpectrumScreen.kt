@@ -266,10 +266,6 @@ fun SpectrumScreen(
                 viewModel = viewModel,
                 landscape = landscape,
             )
-            SpectrumInfoHeader(
-                state = state,
-                settings = settings,
-            )
             SpectrumVisualizationArea(
                 state = state,
                 settings = settings,
@@ -859,84 +855,13 @@ private fun spectrumCursorLine(
 }
 
 /**
- * Info strip between the top bar and the visualization: the latency
- * breakdown is on the left above the frequency plot, and the active cursor
- * readout is on the right (wrapped to a right-aligned second line on narrow
- * portrait screens). It is outside the Canvas, so it never overlaps axis
- * labels or the rendered graph.
- */
-@Composable
-private fun SpectrumInfoHeader(
-    state: SpectrumUiState,
-    settings: SpectrumSettings,
-    modifier: Modifier = Modifier,
-) {
-    val fast = rememberSpectrumFastState()
-    val hzUnit = stringResource(Res.string.unit_hz)
-    val latencyText = spectrumLatencyText(settings, fast)
-    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit)
-    val latencyStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 9.sp,
-        lineHeight = 11.sp,
-    )
-    val cursorStyle = MaterialTheme.typography.bodySmall
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        if (cursorLine != null && maxWidth >= 600.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = latencyText,
-                    color = Gray,
-                    style = latencyStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = cursorLine,
-                    color = Gray,
-                    style = cursorStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = latencyText,
-                    color = Gray,
-                    style = latencyStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (cursorLine != null) {
-                    Text(
-                        text = cursorLine,
-                        color = Gray,
-                        style = cursorStyle,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.align(Alignment.End),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Visualization area: the spectrum graph, the waterfall map or both
- * depending on the selected mode. The invisible full-height floor slider
- * belongs to the graph pane (in Both mode it is only on the graph, never on
- * the map). Portrait Both stacks the graph and map with minimal inner gap.
+ * depending on the selected mode. The latency breakdown is overlaid at the
+ * bottom right of the graph above the frequency tick labels, and the cursor
+ * readout is overlaid at the top right of the visualization. The invisible
+ * full-height floor slider belongs to the graph pane (in Both mode it is
+ * only on the graph, never on the map). Portrait Both stacks the graph and
+ * map with minimal inner gap.
  */
 @Composable
 private fun SpectrumVisualizationArea(
@@ -972,6 +897,9 @@ private fun SpectrumVisualizationArea(
     val onFloorChange: (Float) -> Unit = remember(viewModel) {
         { floor -> viewModel?.setFloorDb(floor) }
     }
+    val hzUnit = stringResource(Res.string.unit_hz)
+    val latencyText = spectrumLatencyText(settings, fast)
+    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit)
 
     LaunchedEffect(fast.frameIndex) {
         if (fast.hasFrame) {
@@ -1007,6 +935,7 @@ private fun SpectrumVisualizationArea(
                     onDragFrequency = onGraphDrag,
                     onFloorChange = onFloorChange,
                     withFloorSlider = true,
+                    latencyText = latencyText,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1024,6 +953,7 @@ private fun SpectrumVisualizationArea(
                     onDragMap = onMapDrag,
                     onFloorChange = onFloorChange,
                     withFloorSlider = true,
+                    latencyText = latencyText,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1044,6 +974,7 @@ private fun SpectrumVisualizationArea(
                                 onDragFrequency = onGraphDrag,
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
+                                latencyText = latencyText,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -1078,6 +1009,7 @@ private fun SpectrumVisualizationArea(
                                 onDragFrequency = onGraphDrag,
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
+                                latencyText = latencyText,
                                 bottomInset = 2.dp,
                                 showFrequencyLabels = false,
                                 modifier = Modifier
@@ -1107,11 +1039,24 @@ private fun SpectrumVisualizationArea(
             }
         }
 
+        if (cursorLine != null) {
+            Text(
+                text = cursorLine,
+                color = Gray,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 8.dp),
+            )
+        }
     }
 }
 
 /**
- * Graph pane with its own invisible full-height floor slider.
+ * Graph pane with its own invisible full-height floor slider and the latency
+ * label overlaid at the bottom right above the frequency tick labels.
  */
 @Composable
 private fun SpectrumGraphPane(
@@ -1125,6 +1070,7 @@ private fun SpectrumGraphPane(
     onDragFrequency: (Float) -> Unit,
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
+    latencyText: String? = null,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 22.dp,
     showFrequencyLabels: Boolean = true,
@@ -1151,6 +1097,22 @@ private fun SpectrumGraphPane(
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
+        if (latencyText != null) {
+            Text(
+                text = latencyText,
+                color = Gray,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 8.dp)
+                    .padding(bottom = bottomInset + 2.dp),
+            )
+        }
     }
 }
 
@@ -1170,6 +1132,7 @@ private fun SpectrumMapPane(
     onDragMap: (Float, Double?) -> Unit,
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
+    latencyText: String? = null,
     modifier: Modifier = Modifier,
     topInset: Dp = 12.dp,
 ) {
@@ -1193,6 +1156,22 @@ private fun SpectrumMapPane(
                 onFloorChange = onFloorChange,
                 enabled = !state.isRecording,
                 modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+        if (latencyText != null) {
+            Text(
+                text = latencyText,
+                color = Gray,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 8.dp)
+                    .padding(bottom = 24.dp),
             )
         }
     }
