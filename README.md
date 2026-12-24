@@ -6,6 +6,21 @@
 
 Набор инструментов для работы со звуком.
 
+## Скриншоты
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tuner.png" width="260" alt="Тюнер"><br><sub>Тюнер</sub></td>
+    <td align="center"><img src="docs/screenshots/spectrum.png" width="260" alt="Анализатор спектра"><br><sub>Анализатор спектра</sub></td>
+    <td align="center"><img src="docs/screenshots/generator.png" width="260" alt="Генератор частоты"><br><sub>Генератор частоты</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/generator-synth.png" width="260" alt="Генератор: синтезатор"><br><sub>Генератор: синтезатор</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Настройки"><br><sub>Настройки</sub></td>
+    <td></td>
+  </tr>
+</table>
+
 ## Возможности
 
 ### Тюнер
@@ -42,7 +57,7 @@
 
 ### В планах
 
-- Шумометр с калибровкой, метроном и анализатор аккордов. Подробнее — в [ROADMAP](./docs/ROADMAP.md), спецификации — в [`docs/tools/`](./docs/tools/).
+- Шумометр с калибровкой, метроном и анализатор аккордов; на будущее — измеритель импульсного отклика, АЧХ и ФЧХ (sweep) и, возможно, диктофон. Подробнее — в [ROADMAP](./docs/ROADMAP.md), спецификации — в [`docs/tools/`](./docs/tools/).
 
 ## Сборка
 
@@ -67,7 +82,7 @@
 ## Документация
 
 - [ROADMAP](./docs/ROADMAP.md) — план развития.
-- Спецификации инструментов: [Тюнер](./docs/tools/tuner.md), [Анализ спектра](./docs/tools/spectrum.md), [Генератор частоты](./docs/tools/generator.md).
+- Спецификации инструментов: [Тюнер](./docs/tools/tuner.md), [Анализ спектра](./docs/tools/spectrum.md), [Генератор частоты](./docs/tools/generator.md), [Шумомер](./docs/tools/noisemeter.md).
 - Архитектура: [PitchDetector](./docs/architecture/pitch-detector.md), [аудио, настройки и жизненный цикл экранов](./docs/architecture/foundation.md).
 - Правила работы с кодом — в [AGENTS.md](./AGENTS.md).
 
