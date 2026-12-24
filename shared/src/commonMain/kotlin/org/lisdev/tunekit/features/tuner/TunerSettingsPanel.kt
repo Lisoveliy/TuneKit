@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -45,6 +47,7 @@ import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_tuning_fork
 import tunekit.shared.generated.resources.symbol_minus
 import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_a4
@@ -264,12 +267,23 @@ private fun A4Calibration(
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = a4Label,
-            color = White,
-            style = MaterialTheme.typography.titleSmall,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.semantics { contentDescription = a4Description },
-        )
+        ) {
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_tuning_fork),
+                contentDescription = null,
+                tint = White,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = a4Label,
+                color = White,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
         Spacer(Modifier.weight(1f))
         StepButton(
             symbol = minusSymbol,

@@ -20,6 +20,16 @@ package org.lisdev.tunekit.core.audio
 interface AudioOutput {
 
     /**
+     * Estimated duration in milliseconds of audio queued inside the output
+     * buffer. The generator uses it to keep the stream running until the
+     * fade-out samples have actually been played before releasing the
+     * output, so stopping never cuts a tone abruptly. Implementations without
+     * an internal buffer may leave the default `0`.
+     */
+    val bufferDurationMs: Long
+        get() = 0L
+
+    /**
      * Opens the platform output and starts calling [fill] from a background
      * thread. Each call must fill the entire supplied buffer with mono PCM
      * samples normalized to `-1f..1f`; the buffer is reused between calls and

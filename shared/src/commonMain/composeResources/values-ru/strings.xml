@@ -2,6 +2,7 @@
 <resources>
     <string name="nav_tuner">Тюнер</string>
     <string name="nav_spectrum">Спектр</string>
+    <string name="nav_generator">Ген</string>
     <string name="settings">Настройки</string>
     <string name="menu_hidden_hint">Меню скрыто. Верните его свайпом вверх</string>
 
@@ -51,8 +52,6 @@
     <string name="spectrum_recording_error_title">Ошибка записи</string>
     <string name="spectrum_recording_error_message">Не удалось сохранить часть файлов записи.</string>
     <string name="spectrum_ok">ОК</string>
-    <string name="spectrum_status_live">Сигнал</string>
-    <string name="spectrum_status_silence">Тишина</string>
     <string name="spectrum_latency">Задержка ~%1$d мс · FFT %2$d / HOP %3$s / AVG %4$s</string>
     <string name="spectrum_floor_value">%1$s dBFS</string>
     <string name="spectrum_dbfs_value">%1$s dBFS</string>
@@ -65,6 +64,29 @@
     <string name="spectrum_map_description">Карта спектра</string>
     <string name="spectrum_floor_description">Пол шкалы</string>
     <string name="spectrum_history_description">История карты</string>
+
+    <!-- Frequency generator screen -->
+    <string name="generator_mode_oscillator">Осциллятор</string>
+    <string name="generator_mode_synth">Синтезатор</string>
+    <string name="generator_play">Пуск</string>
+    <string name="generator_stop">Стоп</string>
+    <string name="generator_waveform">Форма волны</string>
+    <string name="generator_waveform_sine">Sine</string>
+    <string name="generator_waveform_square">Square</string>
+    <string name="generator_waveform_saw">Saw</string>
+    <string name="generator_waveform_triangle">Triangle</string>
+    <string name="generator_step">Шаг ±</string>
+    <string name="generator_step_value">%1$s Гц</string>
+    <string name="generator_octave">Октава</string>
+    <string name="generator_octave_down">Ниже октава</string>
+    <string name="generator_octave_up">Выше октава</string>
+    <string name="generator_keyboard_description">Клавиатура нот</string>
+    <string name="generator_scale_description">Шкала частоты</string>
+    <string name="generator_frequency_title">Частота</string>
+    <string name="generator_frequency_description">Изменить частоту</string>
+    <string name="generator_frequency_range_error">Введите значение от %1$s до %2$s Гц</string>
+    <string name="generator_decrease_frequency">Уменьшить частоту</string>
+    <string name="generator_increase_frequency">Увеличить частоту</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>

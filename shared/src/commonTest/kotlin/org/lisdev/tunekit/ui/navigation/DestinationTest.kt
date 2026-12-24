@@ -19,10 +19,15 @@ class DestinationTest {
     fun destinationsAreInitializedInAppOrder() {
         assertEquals("tuner", Destination.Tuner.id)
         assertEquals("spectrum", Destination.Spectrum.id)
+        assertEquals("generator", Destination.Generator.id)
         assertEquals("settings", Destination.Settings.id)
-        assertEquals(listOf(Destination.Tuner, Destination.Spectrum, Destination.Settings), Destination.all)
+        assertEquals(
+            listOf(Destination.Tuner, Destination.Spectrum, Destination.Generator, Destination.Settings),
+            Destination.all,
+        )
         assertEquals(Destination.Tuner, Destination.fromId("tuner"))
         assertEquals(Destination.Spectrum, Destination.fromId("spectrum"))
+        assertEquals(Destination.Generator, Destination.fromId("generator"))
         assertEquals(Destination.Settings, Destination.fromId("settings"))
         assertEquals(Destination.Tuner, Destination.fromId("unknown"))
     }

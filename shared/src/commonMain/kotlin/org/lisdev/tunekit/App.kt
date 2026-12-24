@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.features.generator.GeneratorScreen
 import org.lisdev.tunekit.features.settings.SettingsScreen
 import org.lisdev.tunekit.features.settings.SettingsSection
 import org.lisdev.tunekit.features.settings.rememberSettingsUiState
@@ -118,8 +119,8 @@ fun App() {
 /**
  * Maps the tool the user is currently on to the anchor of the global
  * settings screen, so opening the settings from a tool scrolls to that
- * tool's section. A future generator destination will map to its own
- * section (currently the general anchor).
+ * tool's section. The generator keeps all of its settings on its own screen,
+ * so it maps to the general anchor.
  *
  * @param destination Currently selected non-settings destination.
  * @return Section the settings screen should scroll to.
@@ -127,6 +128,7 @@ fun App() {
 private fun settingsSectionFor(destination: Destination): SettingsSection = when (destination) {
     Destination.Tuner -> SettingsSection.Tuner
     Destination.Spectrum -> SettingsSection.Spectrum
+    Destination.Generator -> SettingsSection.General
     Destination.Settings -> SettingsSection.General
 }
 
@@ -209,6 +211,7 @@ private fun AppContent(
                 when (currentDestination) {
                     Destination.Tuner -> TunerScreen()
                     Destination.Spectrum -> SpectrumScreen()
+                    Destination.Generator -> GeneratorScreen()
                     Destination.Settings -> SettingsScreen(initialSection = settingsInitialSection)
                 }
             }

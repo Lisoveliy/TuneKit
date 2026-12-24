@@ -18,6 +18,8 @@ import org.lisdev.tunekit.core.settings.AppSettingsStore
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.settings.createAppSettingsStore
+import org.lisdev.tunekit.features.generator.GeneratorSettingsGraph
+import org.lisdev.tunekit.features.generator.GeneratorSettingsRepository
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsRepository
 import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
@@ -53,17 +55,20 @@ class SettingsViewModel internal constructor(
     private val store: AppSettingsStore,
     private val spectrumRepository: SpectrumSettingsRepository,
     private val tunerRepository: TuningRepository,
+    private val generatorRepository: GeneratorSettingsRepository,
 ) : ViewModel() {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
      * factory; the shared repositories are resolved from
-     * [SpectrumSettingsGraph] and [TunerSettingsGraph].
+     * [SpectrumSettingsGraph], [TunerSettingsGraph] and
+     * [GeneratorSettingsGraph].
      */
     constructor() : this(
         store = createAppSettingsStore(),
         spectrumRepository = SpectrumSettingsGraph.repository,
         tunerRepository = TunerSettingsGraph.repository,
+        generatorRepository = GeneratorSettingsGraph.repository,
     )
 
     private val _uiState = MutableStateFlow(SettingsUiState(version = AppInfo.versionName))
@@ -83,6 +88,7 @@ class SettingsViewModel internal constructor(
         loadLanguage()
         viewModelScope.launch { spectrumRepository.load() }
         viewModelScope.launch { tunerRepository.load() }
+        viewModelScope.launch { generatorRepository.load() }
     }
 
     /**
@@ -115,9 +121,15 @@ class SettingsViewModel internal constructor(
         tunerRepository.resetToDefaults()
     }
 
+    /** Restores the factory defaults of the frequency generator. */
+    fun resetGeneratorToDefaults() {
+        generatorRepository.resetToDefaults()
+    }
+
     override fun onCleared() {
         spectrumRepository.flush()
         tunerRepository.flush()
+        generatorRepository.flush()
         super.onCleared()
     }
 

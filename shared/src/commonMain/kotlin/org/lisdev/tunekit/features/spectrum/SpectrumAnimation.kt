@@ -16,7 +16,6 @@ import kotlin.time.TimeSource
  * @property peakHold Held-peak snapshot at the freeze moment, if peak hold is
  * enabled.
  * @property holdElapsedSeconds Local hold decay elapsed at the freeze moment.
- * @property status Live/Silence status of the frozen frame.
  */
 class FrozenSpectrumSnapshot(
     val levelsDb: FloatArray,
@@ -24,13 +23,12 @@ class FrozenSpectrumSnapshot(
     val peakLevelDb: Float,
     val peakHold: PeakHoldSnapshot?,
     val holdElapsedSeconds: Double,
-    val status: SpectrumStatus,
 )
 
 /**
  * Captures a homogeneous frozen graph snapshot from one real analysis frame,
- * so the frozen curve, peak marker, values and status all describe the same
- * frame as the newest waterfall row instead of an interpolated transition.
+ * so the frozen curve, peak marker and values all describe the same frame as
+ * the newest waterfall row instead of an interpolated transition.
  *
  * @param fast Fast state of the frame to freeze.
  * @param holdElapsedSeconds Current local peak-hold elapsed time.
@@ -47,7 +45,6 @@ internal fun frozenSpectrumFromFrame(
         peakLevelDb = fast.peakLevelDb,
         peakHold = fast.peakHold,
         holdElapsedSeconds = holdElapsedSeconds,
-        status = fast.status,
     )
 }
 

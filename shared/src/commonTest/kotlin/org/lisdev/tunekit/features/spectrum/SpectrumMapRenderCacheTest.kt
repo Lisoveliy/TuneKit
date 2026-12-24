@@ -214,7 +214,6 @@ class SpectrumMapRenderCacheTest {
             levelsDb = levels,
             peakFrequencyHz = 440f,
             peakLevelDb = -30f,
-            status = SpectrumStatus.Live,
             timestampSeconds = 12.5,
             fftSizeSamples = 1024,
             sampleRateHz = 44_100,
@@ -224,7 +223,6 @@ class SpectrumMapRenderCacheTest {
 
         assertEquals(440f, frozen.peakFrequencyHz)
         assertEquals(-30f, frozen.peakLevelDb)
-        assertEquals(SpectrumStatus.Live, frozen.status)
         assertEquals(0.25, frozen.holdElapsedSeconds, 1e-6)
         assertTrue(levels.contentEquals(frozen.levelsDb))
         assertEquals(false, levels === frozen.levelsDb)
