@@ -42,7 +42,7 @@
 
 ## Проверка
 
-- Перед завершением задачи: `./gradlew :androidApp:assembleDebug` и `./gradlew :shared:allTests`.
+- Перед завершением задачи: `./gradlew ktlintCheck`, `./gradlew :androidApp:assembleDebug` и `./gradlew :shared:allTests`.
 - Юнит-тесты (в том числе DSP и навигации) — в `shared/src/commonTest` (kotlin-test).
 - Каждый инструмент описывается в `docs/tools/<name>.md`.
 

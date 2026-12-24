@@ -49,6 +49,7 @@
 - Android app: `./gradlew :androidApp:assembleDebug`
 - Release APK: `./gradlew :androidApp:assembleRelease`
 - Тесты: `./gradlew :shared:allTests`
+- Линтер: `./gradlew ktlintCheck` (автоформат: `./gradlew ktlintFormat`)
 
 ## Структура
 

@@ -4,6 +4,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.ktlint)
 }
 
 val appVersionBase = "v0.1.1"
@@ -101,5 +102,12 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+}
+
+ktlint {
+    version.set(libs.versions.ktlint.get())
+    filter {
+        exclude { element -> element.relativePath.pathString.contains("generated") }
     }
 }

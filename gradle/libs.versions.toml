@@ -11,6 +11,8 @@ kotlinxCoroutines = "1.9.0"
 kotlinxCollectionsImmutable = "0.5.2"
 composeMultiplatform = "1.12.0"
 kotlin = "2.4.20"
+ktlint = "2.0.0"
+ktlintPlugin = "15.0.1"
 material3 = "1.12.0-alpha03"
 
 [libraries]
@@ -36,4 +38,5 @@ androidMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library",
 composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintPlugin" }
 serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
