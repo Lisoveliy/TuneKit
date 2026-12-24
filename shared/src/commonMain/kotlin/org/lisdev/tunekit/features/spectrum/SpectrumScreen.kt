@@ -7,12 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
@@ -48,6 +51,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.LatencyBreakdown
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.dsp.SpectrumPeak
+import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
 import org.lisdev.tunekit.ui.components.MicrophonePermissionDialog
@@ -123,6 +127,25 @@ private fun previewSpectrumLevels(fftSize: Int): FloatArray {
 }
 
 /**
+ * Synthetic preview waterfall rows over the last ten seconds.
+ *
+ * @param fftSize FFT window length used for the row geometry.
+ */
+private fun previewSpectrumRows(fftSize: Int = 4096): PersistentList<SpectrumMapRow> {
+    val base = previewSpectrumLevels(fftSize)
+    var rows = persistentListOf<SpectrumMapRow>()
+    for (rowIndex in 0 until 11) {
+        val time = 2.0 + rowIndex.toDouble()
+        val offsetDb = ((rowIndex % 4) - 1.5f) * 4f
+        val levelsQ = ByteArray(base.size) { bin ->
+            quantizeDbfs((base[bin] + offsetDb).coerceIn(SPECTRUM_FLOOR_DB, 0f)).toByte()
+        }
+        rows = rows.adding(SpectrumMapRow(timestampSeconds = time, levelsQ = levelsQ))
+    }
+    return rows
+}
+
+/**
  * Sample fast state rendered inside Compose previews; complements
  * [PreviewSpectrumSettings] and [PreviewSpectrumUiState].
  */
@@ -140,9 +163,9 @@ private val PreviewSpectrumFastState = SpectrumFastState(
         sampleRate = AudioFormatSpec.SAMPLE_RATE,
         averagingTauMs = 300,
     ),
-    timestampSeconds = 0.0,
+    timestampSeconds = 12.0,
     intervalSeconds = 2048f / AudioFormatSpec.SAMPLE_RATE,
-    map = SpectrumMapState(rows = persistentListOf()),
+    map = SpectrumMapState(rows = previewSpectrumRows()),
     fftSizeSamples = 4096,
     sampleRateHz = AudioFormatSpec.SAMPLE_RATE,
 )
@@ -515,6 +538,9 @@ private fun SpectrumVisualizationArea(
     val onGraphTap: (Float) -> Unit = remember(viewModel) {
         { frequency -> viewModel?.onSpectrumTap(frequency) }
     }
+    val onMapTap: (Float, Double) -> Unit = remember(viewModel) {
+        { frequency, time -> viewModel?.onMapTap(frequency, time) }
+    }
     val onFloorChange: (Float) -> Unit = remember(viewModel) {
         { floor -> viewModel?.setFloorDb(floor) }
     }
@@ -554,11 +580,81 @@ private fun SpectrumVisualizationArea(
                 )
             }
 
-            SpectrumViewMode.Map,
-            SpectrumViewMode.Both,
-            -> {
-                // Map and Both visualizations are added by the next feature commit.
-                Box(modifier = Modifier.fillMaxSize())
+            SpectrumViewMode.Map -> {
+                SpectrumMapView(
+                    settings = settings,
+                    ui = state,
+                    map = fast.map,
+                    holder = holder,
+                    tick = tick,
+                    renderVersion = renderVersion,
+                    textMeasurer = textMeasurer,
+                    onTapMap = onMapTap,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            SpectrumViewMode.Both -> {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val landscape = maxWidth >= maxHeight
+                    if (landscape) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            SpectrumGraphView(
+                                settings = settings,
+                                ui = state,
+                                holder = holder,
+                                tick = tick,
+                                renderVersion = renderVersion,
+                                textMeasurer = textMeasurer,
+                                onTapFrequency = onGraphTap,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            SpectrumMapView(
+                                settings = settings,
+                                ui = state,
+                                map = fast.map,
+                                holder = holder,
+                                tick = tick,
+                                renderVersion = renderVersion,
+                                textMeasurer = textMeasurer,
+                                onTapMap = onMapTap,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            SpectrumGraphView(
+                                settings = settings,
+                                ui = state,
+                                holder = holder,
+                                tick = tick,
+                                renderVersion = renderVersion,
+                                textMeasurer = textMeasurer,
+                                onTapFrequency = onGraphTap,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            )
+                            SpectrumMapView(
+                                settings = settings,
+                                ui = state,
+                                map = fast.map,
+                                holder = holder,
+                                tick = tick,
+                                renderVersion = renderVersion,
+                                textMeasurer = textMeasurer,
+                                onTapMap = onMapTap,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
 

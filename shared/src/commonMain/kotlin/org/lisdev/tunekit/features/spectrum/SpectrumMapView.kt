@@ -1,0 +1,241 @@
+package org.lisdev.tunekit.features.spectrum
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.audio.AudioFormatSpec
+import org.lisdev.tunekit.core.dsp.FrequencyAxis
+import org.lisdev.tunekit.core.settings.SpectrumSettings
+import org.lisdev.tunekit.ui.theme.DarkGray
+import org.lisdev.tunekit.ui.theme.Gray
+import org.lisdev.tunekit.ui.theme.White
+import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.spectrum_map_description
+import tunekit.shared.generated.resources.spectrum_time_tick
+import kotlin.math.roundToInt
+
+/** Downsampling factor of the map bitmap relative to the plot pixels. */
+private const val MAP_DOWNSAMPLE = 2
+
+/**
+ * Waterfall map: frequency on X (same Log/Linear axis as the graph), time
+ * on Y with the newest rows at the bottom and history scrolling upwards,
+ * level encoded as monochrome black → gray → white (below the scale floor
+ * is black).
+ *
+ * The map raster is produced by [SpectrumMapRenderCache] into an ARGB
+ * buffer, uploaded to the platform bitmap and drawn scaled with the
+ * fractional scroll offset supplied by [holder], so new rows enter smoothly
+ * without per-pixel Compose draw calls. Horizontal time grid lines with
+ * labels, frequency grid lines and the crosshair cursor at the active
+ * frequency (and selected row time, if any) are drawn over the raster.
+ *
+ * @param settings Current spectrum settings.
+ * @param ui Current slow UI state with the active cursor.
+ * @param map Current waterfall history snapshot.
+ * @param holder Frame interpolation holder.
+ * @param tick Display ticker state invalidating the draw phase.
+ * @param renderVersion Render invalidation counter bumped on new frames.
+ * @param textMeasurer Shared text measurer.
+ * @param onTapMap Callback invoked with the frequency and time of a tap or
+ * long press on the map.
+ * @param modifier Modifier for the map root.
+ */
+@Composable
+internal fun SpectrumMapView(
+    settings: SpectrumSettings,
+    ui: SpectrumUiState,
+    map: SpectrumMapState,
+    holder: SpectrumAnimationHolder,
+    tick: State<Long>,
+    renderVersion: State<Int>,
+    textMeasurer: TextMeasurer,
+    onTapMap: (Float, Double) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scale = settings.scale.toAxisScale()
+    val axis = remember(scale) { FrequencyAxis(scale) }
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = Gray)
+    val description = stringResource(Res.string.spectrum_map_description)
+    val historySeconds = settings.mapHistory.seconds
+    val timeAges = remember(historySeconds) { timeGridAges(historySeconds) }
+    val timeLabels = timeAges.map { age -> stringResource(Res.string.spectrum_time_tick, age) }
+    val timeLayouts = remember(timeLabels, labelStyle, textMeasurer) {
+        timeLabels.map { label -> textMeasurer.measure(label, labelStyle) }
+    }
+    val freqTicks = remember(scale) { frequencyAxisTicks(scale) }
+    val freqLayouts = remember(freqTicks, labelStyle, textMeasurer) {
+        freqTicks.map { hz -> textMeasurer.measure(formatFrequencyTick(hz), labelStyle) }
+    }
+    val density = LocalDensity.current
+    val leftInsetPx = with(density) { 40.dp.toPx() }
+    val rightInsetPx = with(density) { 10.dp.toPx() }
+    val topInsetPx = with(density) { 12.dp.toPx() }
+    val bottomInsetPx = with(density) { 22.dp.toPx() }
+    val labelGapPx = with(density) { 4.dp.toPx() }
+    val labelTopGapPx = with(density) { 2.dp.toPx() }
+
+    var widthPx by remember { mutableIntStateOf(0) }
+    var heightPx by remember { mutableIntStateOf(0) }
+    val plotWidthPx = (widthPx - leftInsetPx - rightInsetPx).roundToInt().coerceAtLeast(1)
+    val plotHeightPx = (heightPx - topInsetPx - bottomInsetPx).roundToInt().coerceAtLeast(1)
+    val bitmapWidth = (plotWidthPx / MAP_DOWNSAMPLE).coerceAtLeast(1)
+    val bitmapHeight = (plotHeightPx / MAP_DOWNSAMPLE).coerceAtLeast(1)
+    val bitmap = remember(bitmapWidth, bitmapHeight) {
+        SpectrumMapBitmap(bitmapWidth, bitmapHeight)
+    }
+    val pixels = remember(bitmapWidth, bitmapHeight) {
+        IntArray(bitmapWidth * bitmapHeight)
+    }
+    val renderCache = remember { SpectrumMapRenderCache() }
+    val currentOnTapMap by rememberUpdatedState(onTapMap)
+    val currentHistorySeconds by rememberUpdatedState(historySeconds)
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged {
+                widthPx = it.width
+                heightPx = it.height
+            }
+            .semantics { contentDescription = description }
+            .pointerInput(widthPx, heightPx, scale) {
+                fun tapAt(offset: Offset) {
+                    if (widthPx <= 0 || heightPx <= 0) return
+                    val left = leftInsetPx
+                    val right = widthPx - rightInsetPx
+                    val top = topInsetPx
+                    val bottom = heightPx - bottomInsetPx
+                    if (right <= left || bottom <= top) return
+                    if (offset.x < left || offset.x > right || offset.y < top || offset.y > bottom) return
+                    val frequencyFraction = ((offset.x - left) / (right - left)).coerceIn(0f, 1f)
+                    val ageFraction = ((bottom - offset.y) / (bottom - top)).coerceIn(0f, 1f)
+                    val frequency = axis.frequencyAt(frequencyFraction)
+                    val ageSeconds = ageFraction * currentHistorySeconds
+                    val timeSeconds = holder.displayNowSeconds() - ageSeconds
+                    currentOnTapMap(frequency, timeSeconds)
+                }
+                detectTapGestures(
+                    onTap = { offset -> tapAt(offset) },
+                    onLongPress = { offset -> tapAt(offset) },
+                )
+            },
+    ) {
+        @Suppress("UNUSED_EXPRESSION")
+        tick.value
+        @Suppress("UNUSED_EXPRESSION")
+        renderVersion.value
+
+        val plotLeft = leftInsetPx
+        val plotRight = size.width - rightInsetPx
+        val plotTop = topInsetPx
+        val plotBottom = size.height - bottomInsetPx
+        if (plotRight <= plotLeft || plotBottom <= plotTop) return@Canvas
+        val plotWidth = plotRight - plotLeft
+        val plotHeight = plotBottom - plotTop
+        val history = settings.mapHistory.seconds.toFloat()
+
+        // Rasterize the waterfall into the bitmap.
+        renderCache.update(
+            rows = map.rows,
+            width = bitmapWidth,
+            fftSize = settings.fftSize.samples,
+            scale = scale,
+        )
+        val newestDisplayTime = holder.displayNowSeconds()
+        renderCache.fillPixels(
+            pixels = pixels,
+            width = bitmapWidth,
+            height = bitmapHeight,
+            newestDisplayTimeSeconds = newestDisplayTime,
+            historySeconds = history,
+            floorDb = settings.floorDb,
+        )
+        bitmap.setPixels(pixels)
+        drawImage(
+            image = bitmap.image,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(bitmapWidth, bitmapHeight),
+            dstOffset = IntOffset(plotLeft.roundToInt(), plotTop.roundToInt()),
+            dstSize = IntSize(plotWidth.roundToInt(), plotHeight.roundToInt()),
+            filterQuality = FilterQuality.Low,
+        )
+
+        // Horizontal time grid and labels.
+        timeAges.forEachIndexed { index, age ->
+            val fraction = (age.toFloat() / history).coerceIn(0f, 1f)
+            val y = plotBottom - fraction * plotHeight
+            drawLine(
+                color = DarkGray,
+                start = Offset(plotLeft, y),
+                end = Offset(plotRight, y),
+                strokeWidth = 1f,
+            )
+            val layout = timeLayouts[index]
+            val textX = (plotLeft - labelGapPx - layout.size.width).coerceAtLeast(0f)
+            drawText(layout, topLeft = Offset(textX, y - layout.size.height / 2f))
+        }
+
+        // Vertical frequency grid and labels.
+        freqTicks.forEachIndexed { index, hz ->
+            val x = plotLeft + axis.fractionOf(hz) * plotWidth
+            drawLine(
+                color = DarkGray,
+                start = Offset(x, plotTop),
+                end = Offset(x, plotBottom),
+                strokeWidth = 1f,
+            )
+            val layout = freqLayouts[index]
+            val textX = (x - layout.size.width / 2f)
+                .coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
+            drawText(layout, topLeft = Offset(textX, plotBottom + labelTopGapPx))
+        }
+
+        // Crosshair cursor: frequency line plus selected row time line.
+        val cursor = ui.cursor
+        if (cursor != null) {
+            val cursorX = plotLeft + axis.fractionOf(cursor.frequencyHz) * plotWidth
+            drawLine(
+                color = White.copy(alpha = 0.6f),
+                start = Offset(cursorX, plotTop),
+                end = Offset(cursorX, plotBottom),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val cursorTime = cursor.mapTimeSeconds
+            if (cursorTime != null && history > 0f) {
+                val age = newestDisplayTime - cursorTime
+                if (age >= 0.0 && age <= history) {
+                    val y = plotBottom - (age.toFloat() / history) * plotHeight
+                    drawLine(
+                        color = White.copy(alpha = 0.6f),
+                        start = Offset(plotLeft, y),
+                        end = Offset(plotRight, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+        }
+    }
+}

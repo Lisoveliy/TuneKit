@@ -51,6 +51,7 @@
     <string name="spectrum_time_tick">−%1$d с</string>
     <string name="spectrum_no_value">—</string>
     <string name="spectrum_plot_description">График спектра</string>
+    <string name="spectrum_map_description">Карта спектра</string>
     <string name="spectrum_floor_description">Пол шкалы</string>
 
     <!-- About section of the settings screen -->

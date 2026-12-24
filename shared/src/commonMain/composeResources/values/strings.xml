@@ -51,6 +51,7 @@
     <string name="spectrum_time_tick">−%1$d s</string>
     <string name="spectrum_no_value">—</string>
     <string name="spectrum_plot_description">Spectrum graph</string>
+    <string name="spectrum_map_description">Waterfall map</string>
     <string name="spectrum_floor_description">Scale floor</string>
 
     <!-- About section of the settings screen -->

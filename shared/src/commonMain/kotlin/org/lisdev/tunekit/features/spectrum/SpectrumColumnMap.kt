@@ -98,6 +98,31 @@ internal class SpectrumColumnMap(
         return maxLevel
     }
 
+    /**
+     * Returns the maximum quantized level of a column from a quantized
+     * waterfall row (bytes in `0..255` over the internal dB scale).
+     *
+     * @param column Column index.
+     * @param levelsQ Quantized row levels, one byte per FFT bin.
+     * @return Maximum quantized column level in `0..255`.
+     */
+    fun maxQuantizedLevel(column: Int, levelsQ: ByteArray): Int {
+        val start = startBins[column]
+        if (start < 0) {
+            if (levelsQ.isEmpty()) return 0
+            val bin = fallbackBins[column].coerceIn(0, levelsQ.lastIndex)
+            return levelsQ[bin].toInt() and 0xFF
+        }
+        val end = endBins[column].coerceAtMost(levelsQ.size)
+        if (start >= end) return 0
+        var maxLevel = 0
+        for (bin in start until end) {
+            val value = levelsQ[bin].toInt() and 0xFF
+            if (value > maxLevel) maxLevel = value
+        }
+        return maxLevel
+    }
+
     /** Interpolated level of a single bin between two frames. */
     private fun binLevel(
         previous: FloatArray?,
