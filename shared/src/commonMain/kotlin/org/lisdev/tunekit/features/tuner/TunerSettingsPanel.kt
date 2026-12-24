@@ -459,55 +459,67 @@ private fun ThresholdBlock(
     val thresholdLabel = stringResource(Res.string.tuner_threshold)
     val minLabel = stringResource(Res.string.tuner_threshold_min)
     val maxLabel = stringResource(Res.string.tuner_threshold_max)
+    val decreaseLabel = stringResource(Res.string.tuner_decrease)
+    val increaseLabel = stringResource(Res.string.tuner_increase)
     Column {
         Text(
             text = thresholdLabel,
             color = White,
             style = MaterialTheme.typography.titleSmall,
         )
+        // The minimum bound uses reversed button logic: the left arrow raises
+        // the minimum (narrowing the range) and the right arrow lowers it.
         ThresholdRow(
             label = minLabel,
             value = settings.thresholdMinCents,
-            onDecrease = { onStep(ThresholdBound.Min, -1) },
-            decreaseEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
-            onIncrease = { onStep(ThresholdBound.Min, 1) },
-            increaseEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
+            leftDescription = increaseLabel,
+            onLeft = { onStep(ThresholdBound.Min, 1) },
+            leftEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
+            rightDescription = decreaseLabel,
+            onRight = { onStep(ThresholdBound.Min, -1) },
+            rightEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
             modifier = Modifier.padding(top = 6.dp),
         )
         ThresholdRow(
             label = maxLabel,
             value = settings.thresholdMaxCents,
-            onDecrease = { onStep(ThresholdBound.Max, -1) },
-            decreaseEnabled = settings.thresholdMaxCents > settings.thresholdMinCents,
-            onIncrease = { onStep(ThresholdBound.Max, 1) },
-            increaseEnabled = settings.thresholdMaxCents < TunerSettings.THRESHOLD_LIMIT,
+            leftDescription = decreaseLabel,
+            onLeft = { onStep(ThresholdBound.Max, -1) },
+            leftEnabled = settings.thresholdMaxCents > settings.thresholdMinCents,
+            rightDescription = increaseLabel,
+            onRight = { onStep(ThresholdBound.Max, 1) },
+            rightEnabled = settings.thresholdMaxCents < TunerSettings.THRESHOLD_LIMIT,
         )
     }
 }
 
 /**
- * A single threshold bound row: label, minus button, value and plus button.
+ * A single threshold bound row: label, left arrow button, value and right
+ * arrow button. Button actions are passed explicitly by side so the minimum
+ * row can reverse them relative to the maximum row.
  *
  * @param label Bound label (`Min` or `Max`).
  * @param value Current bound value in cents.
- * @param onDecrease Callback of the minus button.
- * @param decreaseEnabled Whether the bound can be decreased further.
- * @param onIncrease Callback of the plus button.
- * @param increaseEnabled Whether the bound can be increased further.
+ * @param leftDescription Accessibility description of the left arrow action.
+ * @param onLeft Callback of the left arrow button.
+ * @param leftEnabled Whether the left arrow button is enabled.
+ * @param rightDescription Accessibility description of the right arrow action.
+ * @param onRight Callback of the right arrow button.
+ * @param rightEnabled Whether the right arrow button is enabled.
  * @param modifier Modifier for the row root.
  */
 @Composable
 private fun ThresholdRow(
     label: String,
     value: Float,
-    onDecrease: () -> Unit,
-    decreaseEnabled: Boolean,
-    onIncrease: () -> Unit,
-    increaseEnabled: Boolean,
+    leftDescription: String,
+    onLeft: () -> Unit,
+    leftEnabled: Boolean,
+    rightDescription: String,
+    onRight: () -> Unit,
+    rightEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val decreaseLabel = stringResource(Res.string.tuner_decrease)
-    val increaseLabel = stringResource(Res.string.tuner_increase)
     val unit = stringResource(Res.string.unit_cents)
     Row(
         modifier = modifier
@@ -524,9 +536,9 @@ private fun ThresholdRow(
         Spacer(Modifier.weight(1f))
         TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_left),
-            description = decreaseLabel,
-            enabled = decreaseEnabled,
-            onClick = onDecrease,
+            description = leftDescription,
+            enabled = leftEnabled,
+            onClick = onLeft,
         )
         Text(
             text = stringResource(Res.string.tuner_threshold_value, formatCents(value), unit),
@@ -537,9 +549,9 @@ private fun ThresholdRow(
         )
         TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_right),
-            description = increaseLabel,
-            enabled = increaseEnabled,
-            onClick = onIncrease,
+            description = rightDescription,
+            enabled = rightEnabled,
+            onClick = onRight,
         )
     }
 }
