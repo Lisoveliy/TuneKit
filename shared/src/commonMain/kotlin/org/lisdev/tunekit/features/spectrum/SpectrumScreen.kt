@@ -375,14 +375,14 @@ private fun SpectrumRecordingResultDialog(
 /** Minimum available width for the single-row landscape top bar. */
 private val LANDSCAPE_TOP_BAR_MIN_WIDTH = 640.dp
 
-/** Width reserved for the fixed-width main peak frequency text (headlineSmall, `20000.0 Hz`). */
-private val ValueFrequencyTextWidth = 134.dp
+/** Width reserved for the fixed-width main peak frequency text (displayMedium, `20000.0 Hz`). */
+private val ValueFrequencyTextWidth = 200.dp
 
 /** Width reserved for the fixed-width nearest note label (titleSmall, `C#10`). */
 private val ValueNoteWidth = 34.dp
 
 /** Width of the whole fixed-width frequency slot including the note. */
-private val ValueFrequencySlotWidth = 172.dp
+private val ValueFrequencySlotWidth = 238.dp
 
 /** Width reserved for the peak level value (titleSmall, `−120.0 dBFS`). */
 private val ValueLevelSlotWidth = 94.dp
@@ -391,7 +391,7 @@ private val ValueLevelSlotWidth = 94.dp
 private val ValueStatusSlotWidth = 60.dp
 
 /** Height of the fixed-width values row; values are centered vertically. */
-private val ValueRowHeight = 30.dp
+private val ValueRowHeight = 42.dp
 
 /** Gap between the fixed-width value slots. */
 private val ValueSlotGap = 6.dp
@@ -806,7 +806,7 @@ private fun SpectrumValuesContent(
         val levelSlotWidth = ValueLevelSlotWidth * scale
         val statusSlotWidth = ValueStatusSlotWidth * scale
         val rowHeight = ValueRowHeight * scale
-        val frequencyStyle = MaterialTheme.typography.headlineSmall
+        val frequencyStyle = MaterialTheme.typography.displayMedium
         val secondaryStyle = MaterialTheme.typography.titleSmall
 
         Column(horizontalAlignment = horizontalAlignment) {
