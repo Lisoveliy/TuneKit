@@ -43,6 +43,12 @@ data class PitchFrame(val frequencyHz: Float?)
  * cannot acquire a new note and keep the tracker alive. Idle frames stay
  * behind [silenceRmsThreshold] so background noise never loads the analyzer.
  * A short hold bridges brief losses before silence is reported.
+ * To keep the decaying tail steady, a continuation whose normalized
+ * difference is above [stableContinuationThreshold] is treated as a lost
+ * frame (held at the last stable pitch) instead of being mixed into the
+ * smoothing: as SNR drops the continuation dip flattens and its parabolic
+ * lag estimate drifts by tens of cents, which used to show up as a small
+ * twitch frozen at the end of the sustain.
  *
  * The engine is pure Kotlin (no Android, no coroutines): the caller pushes
  * chunks with [process] and consumes the returned [PitchFrame]s, which
@@ -66,6 +72,10 @@ data class PitchFrame(val frequencyHz: Float?)
  * lose the pitch (or fall below the tracking gate) before silence is
  * declared. A short hold bridges noise bursts and momentary YIN misses
  * without turning into a long stale reading.
+ * @param stableContinuationThreshold Upper bound of the continuation dip
+ * normalized difference accepted for updating the smoothed pitch. A decaying
+ * tail whose dip is flatter than this still tracks toward the last stable
+ * pitch but is held instead of polluting the smoother with a drifted lag.
  */
 class TunerMeasurementEngine(
     private val sampleRate: Int = AudioFormatSpec.SAMPLE_RATE,
@@ -75,6 +85,7 @@ class TunerMeasurementEngine(
     private val silenceRmsThreshold: Float = SILENCE_RMS_THRESHOLD,
     private val trackingRmsThreshold: Float = TRACKING_RMS_THRESHOLD,
     holdSeconds: Float = SILENCE_HOLD_SECONDS,
+    private val stableContinuationThreshold: Float = STABLE_CONTINUATION_THRESHOLD,
 ) {
 
     private val extractor = Yin(windowSize)
@@ -163,6 +174,10 @@ class TunerMeasurementEngine(
         }
         val primary = estimate?.frequencyHz
         val continuation = estimate?.continuationFrequencyHz
+        val continuationConfidence = estimate?.continuationDipValue ?: estimate?.dipValue
+        val stableContinuation = continuation != null &&
+            continuationConfidence != null &&
+            continuationConfidence <= stableContinuationThreshold
         val expectedSupport = estimate?.continuationSupport
         val expectedFundamentalSupport = estimate?.continuationFundamentalSupport
         val expectedPitchPresent = Yin.hasFundamentalSupport(expectedFundamentalSupport)
@@ -175,7 +190,7 @@ class TunerMeasurementEngine(
             !harmonicRejected &&
             (!tracking || !belowIdleGate || nearTracked)
         val rawFrequency = when {
-            continuation != null -> continuation
+            stableContinuation -> continuation
             primaryAccepted -> primary
             else -> null
         }
@@ -309,6 +324,15 @@ class TunerMeasurementEngine(
          * frames before the engine reports silence.
          */
         const val SILENCE_HOLD_SECONDS = 0.15f
+
+        /**
+         * Normalized-difference bound for a continuation estimate to update
+         * the smoothed pitch. The continuation search accepts dips up to
+         * [Yin.CONTINUATION_THRESHOLD] so a decaying note is not dropped
+         * early, but near that edge the lag estimate drifts; frames above
+         * this bound are held at the last stable pitch instead.
+         */
+        const val STABLE_CONTINUATION_THRESHOLD = 0.10f
 
         /**
          * Octave guard in cents: a raw estimate farther than half an
