@@ -42,10 +42,7 @@ expect object LocalAppLocale {
  * @param content Application content to localize.
  */
 @Composable
-fun AppEnvironment(
-    languageTag: String?,
-    content: @Composable () -> Unit,
-) {
+fun AppEnvironment(languageTag: String?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAppLocale provides languageTag) {
         key(languageTag) {
             content()

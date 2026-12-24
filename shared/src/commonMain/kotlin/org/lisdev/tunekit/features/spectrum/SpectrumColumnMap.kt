@@ -55,12 +55,7 @@ internal class SpectrumColumnMap(
      * @return Level of the column in dBFS, or the internal floor when the
      * current frame has no bins.
      */
-    fun levelAt(
-        column: Int,
-        previous: FloatArray?,
-        current: FloatArray,
-        alpha: Float,
-    ): Float {
+    fun levelAt(column: Int, previous: FloatArray?, current: FloatArray, alpha: Float): Float {
         if (current.isEmpty()) return SPECTRUM_FLOOR_DB
         var maxLevel = maxOf(
             interpolatedBinLevel(
@@ -96,11 +91,7 @@ internal class SpectrumColumnMap(
      * @param elapsedSeconds Elapsed time since the snapshot in seconds.
      * @return Held level of the column in dBFS.
      */
-    fun peakHoldLevelAt(
-        column: Int,
-        snapshot: PeakHoldSnapshot,
-        elapsedSeconds: Double,
-    ): Float {
+    fun peakHoldLevelAt(column: Int, snapshot: PeakHoldSnapshot, elapsedSeconds: Double): Float {
         if (snapshot.binCount == 0) return SPECTRUM_FLOOR_DB
         // A snapshot with B bins corresponds to an effective FFT of
         // 2 * (B - 1) (the last bin sits at Nyquist). This lets the map use
@@ -202,11 +193,7 @@ internal class SpectrumColumnMap(
     }
 
     /** Interpolated quantized level between two neighboring bins. */
-    private fun interpolatedQuantizedLevel(
-        levelsQ: ByteArray,
-        lowBin: Int,
-        fraction: Float,
-    ): Float {
+    private fun interpolatedQuantizedLevel(levelsQ: ByteArray, lowBin: Int, fraction: Float): Float {
         val low = lowBin.coerceIn(0, levelsQ.lastIndex)
         val high = (low + 1).coerceAtMost(levelsQ.lastIndex)
         val a = (levelsQ[low].toInt() and 0xFF).toFloat()
@@ -216,12 +203,7 @@ internal class SpectrumColumnMap(
     }
 
     /** Interpolated level of a single bin between two frames. */
-    private fun binLevel(
-        previous: FloatArray?,
-        current: FloatArray,
-        bin: Int,
-        alpha: Float,
-    ): Float {
+    private fun binLevel(previous: FloatArray?, current: FloatArray, bin: Int, alpha: Float): Float {
         val index = bin.coerceIn(0, current.lastIndex)
         val currentLevel = current[index].let {
             if (it.isFinite()) it.coerceIn(SPECTRUM_FLOOR_DB, 0f) else SPECTRUM_FLOOR_DB

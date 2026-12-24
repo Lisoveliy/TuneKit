@@ -65,9 +65,8 @@ data class TunerSettings(
      *
      * @param centsOffset Signed deviation in cents.
      */
-    fun isWithinHysteresis(centsOffset: Float): Boolean =
-        centsOffset >= thresholdMinCents - HYSTERESIS_CENTS &&
-            centsOffset <= thresholdMaxCents + HYSTERESIS_CENTS
+    fun isWithinHysteresis(centsOffset: Float): Boolean = centsOffset >= thresholdMinCents - HYSTERESIS_CENTS &&
+        centsOffset <= thresholdMaxCents + HYSTERESIS_CENTS
 
     /**
      * Increases the A4 reference by [A4_STEP], clamped to [A4_MIN]..[A4_MAX].

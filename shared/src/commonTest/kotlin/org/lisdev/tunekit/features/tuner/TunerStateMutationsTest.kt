@@ -36,7 +36,12 @@ class TunerStateMutationsTest {
         )
 
         var idRequests = 0
-        val saved = assertNotNull(draft.toTuning { idRequests += 1; "custom-new" })
+        val saved = assertNotNull(
+            draft.toTuning {
+                idRequests += 1
+                "custom-new"
+            },
+        )
         assertEquals("custom-existing", saved.id)
         assertEquals("Drop D", saved.customName)
         assertEquals(draftNotes, saved.notes)
@@ -54,7 +59,10 @@ class TunerStateMutationsTest {
     @Test
     fun invalidDraftsAreDiscardedWithoutGeneratingAnIdentifier() {
         var idRequests = 0
-        val newId = { idRequests += 1; "id" }
+        val newId = {
+            idRequests += 1
+            "id"
+        }
 
         assertNull(TuningEditorState(visible = false, name = "Name", notes = draftNotes).toTuning(newId))
         assertNull(TuningEditorState(visible = true, name = "   ", notes = draftNotes).toTuning(newId))
@@ -72,7 +80,12 @@ class TunerStateMutationsTest {
         )
         var idRequests = 0
 
-        assertNull(draft.toTuning { idRequests += 1; "custom-new" })
+        assertNull(
+            draft.toTuning {
+                idRequests += 1
+                "custom-new"
+            },
+        )
         assertEquals(0, idRequests)
     }
 

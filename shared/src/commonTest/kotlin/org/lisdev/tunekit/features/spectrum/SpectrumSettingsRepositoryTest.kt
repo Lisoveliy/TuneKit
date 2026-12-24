@@ -114,7 +114,10 @@ class SpectrumSettingsRepositoryTest {
     fun resetToDefaultsRestoresAndPersistsFactoryState() = runTest {
         val store = FakeSpectrumStore(
             loadResult = SpectrumLoadResult.Loaded(
-                SpectrumSettings(fftSize = SpectrumFftSize.Fft8192, recordFormat = org.lisdev.tunekit.core.settings.SpectrumRecordFormat.Png),
+                SpectrumSettings(
+                    fftSize = SpectrumFftSize.Fft8192,
+                    recordFormat = org.lisdev.tunekit.core.settings.SpectrumRecordFormat.Png,
+                ),
             ),
         )
         val repository = SpectrumSettingsRepository(store, persistScope = backgroundScope)

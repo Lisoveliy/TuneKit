@@ -14,9 +14,7 @@ import kotlin.concurrent.Volatile
  *
  * @param frames Pitch frames emitted by every collection.
  */
-internal class MockTunerSource(
-    private val frames: List<PitchFrame>,
-) : TunerMeasurementSource {
+internal class MockTunerSource(private val frames: List<PitchFrame>) : TunerMeasurementSource {
 
     /** Set by [stop]; makes the running collection end at the next frame. */
     @Volatile

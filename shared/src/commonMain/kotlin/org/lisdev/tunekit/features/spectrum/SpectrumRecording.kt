@@ -12,10 +12,7 @@ import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
  * @property levelsQ Quantized spectrum levels in `0..255` over the internal
  * -120..0 dBFS range.
  */
-internal data class SpectrumRecordedRow(
-    val timeSeconds: Double,
-    val levelsQ: ByteArray,
-)
+internal data class SpectrumRecordedRow(val timeSeconds: Double, val levelsQ: ByteArray)
 
 /**
  * Chronological source of recorded waterfall rows.
@@ -43,15 +40,11 @@ internal object EmptySpectrumRecordedRows : SpectrumRecordedRows {
 
     override val rowCount: Int = 0
 
-    override fun row(index: Int): SpectrumRecordedRow {
-        throw IndexOutOfBoundsException("No recorded rows: $index")
-    }
+    override fun row(index: Int): SpectrumRecordedRow = throw IndexOutOfBoundsException("No recorded rows: $index")
 }
 
 /** In-memory [SpectrumRecordedRows] over a copied list. */
-internal class ListSpectrumRecordedRows(
-    private val rows: List<SpectrumRecordedRow>,
-) : SpectrumRecordedRows {
+internal class ListSpectrumRecordedRows(private val rows: List<SpectrumRecordedRow>) : SpectrumRecordedRows {
 
     override val rowCount: Int
         get() = rows.size

@@ -168,7 +168,8 @@ data class Tuning(
          * @param preset Preset to wrap.
          * @return Tuning with the preset notes and identifier.
          */
-        fun ofPreset(preset: TuningPreset): Tuning = Tuning(id = preset.id, preset = preset, notes = TuningPreset.notesOf(preset))
+        fun ofPreset(preset: TuningPreset): Tuning =
+            Tuning(id = preset.id, preset = preset, notes = TuningPreset.notesOf(preset))
 
         /**
          * All built-in tuning presets.

@@ -393,11 +393,7 @@ private fun EditorNoteRow(
  * @param onConfirm Callback invoked with the built tuning note.
  */
 @Composable
-private fun EntryPickerOverlay(
-    target: EntryPickerTarget,
-    onDismiss: () -> Unit,
-    onConfirm: (TuningNote) -> Unit,
-) {
+private fun EntryPickerOverlay(target: EntryPickerTarget, onDismiss: () -> Unit, onConfirm: (TuningNote) -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -486,11 +482,7 @@ private fun initialPickerState(target: EntryPickerTarget): EntryPickerState = wh
  * @param onConfirm Callback invoked with the built tuning note.
  */
 @Composable
-private fun EntryPickerContent(
-    target: EntryPickerTarget,
-    onDismiss: () -> Unit,
-    onConfirm: (TuningNote) -> Unit,
-) {
+private fun EntryPickerContent(target: EntryPickerTarget, onDismiss: () -> Unit, onConfirm: (TuningNote) -> Unit) {
     var state by rememberSaveable(target, stateSaver = EntryPickerStateSaver) {
         mutableStateOf(initialPickerState(target))
     }

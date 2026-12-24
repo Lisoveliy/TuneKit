@@ -21,11 +21,7 @@ import kotlin.math.roundToInt
  * @param height Output plot height in pixels.
  * @return Row-major ARGB pixels of `width * height` entries.
  */
-internal fun renderSpectrumPngMapPixels(
-    model: SpectrumPngModel,
-    width: Int,
-    height: Int,
-): IntArray {
+internal fun renderSpectrumPngMapPixels(model: SpectrumPngModel, width: Int, height: Int): IntArray {
     require(width > 0 && height > 0) { "PNG plot size must be positive: ${width}x$height" }
     val pixels = IntArray(width * height)
     val duration = model.durationSeconds.toDouble().let { if (it > 0.0 && it.isFinite()) it else 0.0 }
@@ -117,13 +113,7 @@ internal fun renderSpectrumPngMapPixels(
 }
 
 /** Fills one output row from reduced quantized columns. */
-private fun fillRow(
-    pixels: IntArray,
-    rowOffset: Int,
-    width: Int,
-    columns: ByteArray,
-    lut: IntArray,
-) {
+private fun fillRow(pixels: IntArray, rowOffset: Int, width: Int, columns: ByteArray, lut: IntArray) {
     for (column in 0 until width) {
         val q = columns[column].toInt() and 0xFF
         pixels[rowOffset + column] = lut[q]

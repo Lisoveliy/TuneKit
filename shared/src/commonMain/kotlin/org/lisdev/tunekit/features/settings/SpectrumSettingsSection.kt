@@ -22,7 +22,6 @@ import tunekit.shared.generated.resources.spectrum_averaging
 import tunekit.shared.generated.resources.spectrum_dbfs_scale
 import tunekit.shared.generated.resources.spectrum_fft_size
 import tunekit.shared.generated.resources.spectrum_fft_size_description
-import tunekit.shared.generated.resources.spectrum_overlap_description
 import tunekit.shared.generated.resources.spectrum_option_infinite
 import tunekit.shared.generated.resources.spectrum_option_linear
 import tunekit.shared.generated.resources.spectrum_option_log
@@ -34,6 +33,7 @@ import tunekit.shared.generated.resources.spectrum_option_seconds
 import tunekit.shared.generated.resources.spectrum_option_wav
 import tunekit.shared.generated.resources.spectrum_option_wav_png
 import tunekit.shared.generated.resources.spectrum_overlap
+import tunekit.shared.generated.resources.spectrum_overlap_description
 import tunekit.shared.generated.resources.spectrum_peak_hold
 import tunekit.shared.generated.resources.spectrum_record_format
 import tunekit.shared.generated.resources.spectrum_scale

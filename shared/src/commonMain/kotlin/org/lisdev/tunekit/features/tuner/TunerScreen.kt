@@ -209,9 +209,7 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
  * @param modifier Modifier for the screen root.
  */
 @Composable
-fun TunerScreen(
-    modifier: Modifier = Modifier,
-) {
+fun TunerScreen(modifier: Modifier = Modifier) {
     val state = rememberTunerUiState()
     val measurement = rememberTunerMeasurementState()
     val viewModel = rememberTunerViewModelOrNull()

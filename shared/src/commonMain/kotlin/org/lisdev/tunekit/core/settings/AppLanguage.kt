@@ -45,10 +45,7 @@ enum class AppLanguage(val tag: String?) {
  * @property noteNaming Convention of note names applied across the tuner,
  * spectrum analyzer and generator.
  */
-data class AppSettings(
-    val language: AppLanguage = AppLanguage.System,
-    val noteNaming: NoteNaming = NoteNaming.Letter,
-)
+data class AppSettings(val language: AppLanguage = AppLanguage.System, val noteNaming: NoteNaming = NoteNaming.Letter)
 
 /**
  * Persistent storage of the application-level settings that outlive the

@@ -34,10 +34,7 @@ class FrozenSpectrumSnapshot(
  * @param holdElapsedSeconds Current local peak-hold elapsed time.
  * @return Frozen snapshot, or `null` when no frame has arrived yet.
  */
-internal fun frozenSpectrumFromFrame(
-    fast: SpectrumFastState,
-    holdElapsedSeconds: Double,
-): FrozenSpectrumSnapshot? {
+internal fun frozenSpectrumFromFrame(fast: SpectrumFastState, holdElapsedSeconds: Double): FrozenSpectrumSnapshot? {
     if (!fast.hasFrame) return null
     return FrozenSpectrumSnapshot(
         levelsDb = fast.levelsDb.copyOf(),
@@ -192,12 +189,10 @@ internal class SpectrumAnimationHolder {
         previousPeakFrequency + (currentPeakFrequency - previousPeakFrequency) * alpha
 
     /** Interpolated main peak level in dBFS. */
-    fun displayPeakLevel(alpha: Float): Float =
-        previousPeakLevel + (currentPeakLevel - previousPeakLevel) * alpha
+    fun displayPeakLevel(alpha: Float): Float = previousPeakLevel + (currentPeakLevel - previousPeakLevel) * alpha
 
     /** Whether the frame-to-frame interpolation is still running. */
-    fun isTransitionActive(): Boolean =
-        hasFrame && transitionDurationSeconds > 0.0 && interpolationAlpha() < 1f
+    fun isTransitionActive(): Boolean = hasFrame && transitionDurationSeconds > 0.0 && interpolationAlpha() < 1f
 
     /** Elapsed seconds since the latest frame snapshot arrived. */
     fun holdElapsedSeconds(): Double {

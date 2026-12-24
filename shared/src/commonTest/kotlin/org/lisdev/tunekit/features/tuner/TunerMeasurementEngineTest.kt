@@ -268,19 +268,14 @@ class TunerMeasurementEngineTest {
     }
 
     /** Detector returning pre-scripted analysis results in order. */
-    private class ScriptedPitchDetector(
-        private val results: List<PitchAnalysis>,
-    ) : PitchDetector {
+    private class ScriptedPitchDetector(private val results: List<PitchAnalysis>) : PitchDetector {
 
         override val windowSize: Int = WINDOW_SIZE
 
         private var nextIndex = 0
 
-        override fun analyze(
-            samples: FloatArray,
-            sampleRate: Int,
-            expectedFrequencyHz: Float?,
-        ): PitchAnalysis = results.getOrElse(nextIndex++) { PitchAnalysis() }
+        override fun analyze(samples: FloatArray, sampleRate: Int, expectedFrequencyHz: Float?): PitchAnalysis =
+            results.getOrElse(nextIndex++) { PitchAnalysis() }
     }
 
     /** Creates the engine with the compact window used by the tests. */
@@ -294,10 +289,7 @@ class TunerMeasurementEngineTest {
      * carried across the chunks, so the stream is a single uninterrupted
      * sine instead of concatenated phase-restarting pieces.
      */
-    private class SineSource(
-        private val frequencyHz: Float,
-        var amplitude: Float = SINE_AMPLITUDE,
-    ) {
+    private class SineSource(private val frequencyHz: Float, var amplitude: Float = SINE_AMPLITUDE) {
 
         /** Absolute index of the next emitted sample. */
         private var nextSample = 0

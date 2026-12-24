@@ -14,10 +14,7 @@ import org.lisdev.tunekit.ui.theme.White
  * @param modifier Modifier for the title text.
  */
 @Composable
-internal fun SettingsSectionTitle(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+internal fun SettingsSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = White,

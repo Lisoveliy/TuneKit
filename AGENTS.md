@@ -19,8 +19,11 @@
   - `core/music/` — ноты, центы, строи, единицы измерения;
   - `core/audio/` — интерфейсы захвата и воспроизведения звука (`expect`), реализация на Android (`AudioRecord`/`AudioTrack`);
   - `core/settings/` — настройки инструментов и настройки приложения (`expect`-хранилища, реализация на Android через DataStore);
-  - `features/<tool>/` — экран (Compose) + ViewModel одного инструмента; `features/settings/` — экран настроек приложения (язык, сброс);
+  - `core/telemetry/` — debug-телеметрия (`DebugTelemetry`) и запись PCM-дампов на Android;
+  - `features/<tool>/` — экран (Compose) + ViewModel одного инструмента; `features/settings/` — общий экран настроек: язык, конвенция названий нот, секции Tuner/Spectrum, сброс всех инструментов;
   - `ui/navigation/` — собственная bottom navigation (`Destination`, табы с иконками и подписями);
+  - `ui/components/` — общие компоненты (`TuneKitButton`/`TuneKitSquareButton`, `UnderlinedTab`, permission-диалог, `ScreenActivityEffect`);
+  - `ui/notes/` — конвенция названий нот (`NoteLabeler`, `LocalNoteNaming`);
   - `ui/locale/` — применение языка приложения (`AppEnvironment`, `expect/actual` + перезапуск композиции);
   - `ui/theme/` — тема, цвета, типографика.
 - State: ViewModel + StateFlow, в Compose — `collectAsState`. Бизнес-логики в UI нет.
@@ -42,7 +45,7 @@
 
 ## Проверка
 
-- Перед завершением задачи: `./gradlew :androidApp:assembleDebug` и `./gradlew :shared:allTests`.
+- Перед завершением задачи: `./gradlew ktlintCheck`, `./gradlew :androidApp:assembleDebug` и `./gradlew :shared:allTests`.
 - Юнит-тесты (в том числе DSP и навигации) — в `shared/src/commonTest` (kotlin-test).
 - Каждый инструмент описывается в `docs/tools/<name>.md`.
 
@@ -50,3 +53,4 @@
 
 - `docs/ROADMAP.md` — план развития проекта.
 - `docs/tools/<name>.md` — спецификация инструмента.
+- `docs/architecture/` — архитектурные заметки (pitch detector, аудио/настройки/жизненный цикл).

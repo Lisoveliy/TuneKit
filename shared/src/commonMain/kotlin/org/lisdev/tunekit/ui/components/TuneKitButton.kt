@@ -58,14 +58,13 @@ internal const val STEP_REPEAT_INTERVAL_MS = 200L
  * @param containerColor Plate fill color.
  * @param borderColor Outline color.
  */
-private fun Modifier.framedButtonSurface(containerColor: Color, borderColor: Color): Modifier =
-    clip(TuneKitButtonShape)
-        .background(containerColor)
-        .border(
-            width = TuneKitButtonBorderWidth,
-            color = borderColor,
-            shape = TuneKitButtonShape,
-        )
+private fun Modifier.framedButtonSurface(containerColor: Color, borderColor: Color): Modifier = clip(TuneKitButtonShape)
+    .background(containerColor)
+    .border(
+        width = TuneKitButtonBorderWidth,
+        color = borderColor,
+        shape = TuneKitButtonShape,
+    )
 
 /**
  * Resolves the switch-matched fill and outline colors for a framed button:

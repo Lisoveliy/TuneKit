@@ -43,10 +43,7 @@ internal data class TunerSettingsDto(
  * exactly one of the two fields set.
  */
 @Serializable
-internal data class TuningNoteDto(
-    val semitone: Int? = null,
-    val frequencyHz: Float? = null,
-)
+internal data class TuningNoteDto(val semitone: Int? = null, val frequencyHz: Float? = null)
 
 /**
  * Serializable custom tuning: its stable identifier, user display name and
@@ -149,6 +146,7 @@ internal object TunerPersistedCodec {
      */
     private fun JsonElement?.decodeTunings(): List<CustomTuningDto>? = when (this) {
         null, JsonNull -> emptyList()
+
         is JsonArray -> runCatching {
             json.decodeFromJsonElement(ListSerializer(CustomTuningDto.serializer()), this)
         }.getOrNull()
@@ -174,17 +172,20 @@ internal object TunerPersistedCodec {
     }
 
     /** Reads a string field; non-primitive or non-string values fall back. */
-    private fun JsonObject.fieldAsString(field: String, default: String): String = (get(field) as? JsonPrimitive)?.contentOrNull ?: default
+    private fun JsonObject.fieldAsString(field: String, default: String): String =
+        (get(field) as? JsonPrimitive)?.contentOrNull ?: default
 
     /** Reads a boolean field; non-boolean values fall back to [default]. */
-    private fun JsonObject.fieldAsBoolean(field: String, default: Boolean): Boolean = (get(field) as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: default
+    private fun JsonObject.fieldAsBoolean(field: String, default: Boolean): Boolean =
+        (get(field) as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: default
 
     /**
      * Reads a float field. Unparseable values fall back to [default]; a
      * literal that overflows to infinity is returned as-is so that
      * [Float.sanitize] can replace it with the default after clamping.
      */
-    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float = (get(field) as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: default
+    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float =
+        (get(field) as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: default
 }
 
 private fun TunerSettings.toDto(): TunerSettingsDto = TunerSettingsDto(
@@ -244,7 +245,8 @@ private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): Tun
  * values (NaN or infinity) fall back to [fallback] because `coerceIn`
  * returns the non-finite value unchanged and would leak it into the model.
  */
-private fun Float.sanitize(min: Float, max: Float, fallback: Float): Float = if (isFinite()) coerceIn(min, max) else fallback
+private fun Float.sanitize(min: Float, max: Float, fallback: Float): Float =
+    if (isFinite()) coerceIn(min, max) else fallback
 
 private fun Tuning.toDto(): CustomTuningDto = CustomTuningDto(
     id = id,
@@ -254,6 +256,7 @@ private fun Tuning.toDto(): CustomTuningDto = CustomTuningDto(
 
 private fun TuningNote.toDto(): TuningNoteDto = when (this) {
     is TuningNote.ByNote -> TuningNoteDto(semitone = note.semitone)
+
     is TuningNote.ByFrequency -> {
         // A non-finite or out-of-range frequency would make the JSON
         // encoder throw or leave an undetectable note; encode it as an

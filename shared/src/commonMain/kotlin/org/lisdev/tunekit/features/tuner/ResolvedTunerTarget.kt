@@ -16,11 +16,7 @@ import org.lisdev.tunekit.core.settings.TunerSettings
  * has no notes.
  * @property status Status derived from the hit threshold.
  */
-internal data class ResolvedTunerTarget(
-    val target: PitchTarget,
-    val tuningNoteIndex: Int?,
-    val status: TunerStatus,
-)
+internal data class ResolvedTunerTarget(val target: PitchTarget, val tuningNoteIndex: Int?, val status: TunerStatus)
 
 /**
  * Resolves a measured frequency against the active mode.
@@ -36,11 +32,7 @@ internal data class ResolvedTunerTarget(
  * @param tuning Selected tuning, or `null` when none is available.
  * @return Target, tuning index and measurement status.
  */
-internal fun resolveTunerTarget(
-    frequencyHz: Float,
-    settings: TunerSettings,
-    tuning: Tuning?,
-): ResolvedTunerTarget {
+internal fun resolveTunerTarget(frequencyHz: Float, settings: TunerSettings, tuning: Tuning?): ResolvedTunerTarget {
     val tuningTarget = if (settings.mode == TunerMode.AutoByTuning) {
         tuning?.let { nearestInTuning(frequencyHz, settings.a4Reference, it) }
     } else {

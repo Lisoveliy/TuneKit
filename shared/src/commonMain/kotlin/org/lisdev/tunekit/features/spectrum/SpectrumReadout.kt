@@ -34,10 +34,7 @@ internal fun clampCursorFrequency(frequencyHz: Float): Float {
  * @param timeSeconds Query time in seconds.
  * @return Closest row timestamp or `null` when the history is empty.
  */
-internal fun nearestMapRowTime(
-    rows: PersistentList<SpectrumMapRow>,
-    timeSeconds: Double,
-): Double? {
+internal fun nearestMapRowTime(rows: PersistentList<SpectrumMapRow>, timeSeconds: Double): Double? {
     if (rows.isEmpty()) return null
     var low = 0
     var high = rows.size
@@ -109,12 +106,7 @@ internal fun findMapRowAtTime(
  * @param sampleRate Sample rate in hertz.
  * @return Interpolated level in dBFS.
  */
-internal fun mapRowLevelDbAt(
-    row: SpectrumMapRow,
-    frequencyHz: Float,
-    fftSize: Int,
-    sampleRate: Int,
-): Float {
+internal fun mapRowLevelDbAt(row: SpectrumMapRow, frequencyHz: Float, fftSize: Int, sampleRate: Int): Float {
     if (fftSize < 2 || sampleRate <= 0) return SPECTRUM_FLOOR_DB
     val binCount = fftSize / 2 + 1
     if (row.levelsQ.size < binCount) return SPECTRUM_FLOOR_DB

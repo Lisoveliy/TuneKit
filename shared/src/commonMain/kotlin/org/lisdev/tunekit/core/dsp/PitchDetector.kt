@@ -55,10 +55,7 @@ enum class PitchAlgorithm {
  * one minus the normalized difference of the selected period, so both
  * detectors use the same confidence scale.
  */
-data class PitchCandidate(
-    val frequencyHz: Float,
-    val quality: Float,
-)
+data class PitchCandidate(val frequencyHz: Float, val quality: Float)
 
 /**
  * Outcome of analyzing one full window with a [PitchDetector].
@@ -102,11 +99,7 @@ interface PitchDetector {
      * its period, or `null` when no note is tracked.
      * @return Analysis result; empty when the input has no usable pitch.
      */
-    fun analyze(
-        samples: FloatArray,
-        sampleRate: Int,
-        expectedFrequencyHz: Float? = null,
-    ): PitchAnalysis
+    fun analyze(samples: FloatArray, sampleRate: Int, expectedFrequencyHz: Float? = null): PitchAnalysis
 }
 
 /**

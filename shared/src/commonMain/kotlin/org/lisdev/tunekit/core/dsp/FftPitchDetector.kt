@@ -63,11 +63,7 @@ class FftPitchDetector(
     /** Spectral support meter of the expected continuation pitch. */
     private val spectralSupport = PitchSpectralSupport(windowSize)
 
-    override fun analyze(
-        samples: FloatArray,
-        sampleRate: Int,
-        expectedFrequencyHz: Float?,
-    ): PitchAnalysis {
+    override fun analyze(samples: FloatArray, sampleRate: Int, expectedFrequencyHz: Float?): PitchAnalysis {
         if (samples.isEmpty() || sampleRate <= 0) return PitchAnalysis()
         val size = minOf(samples.size, windowSize)
         if (size < MIN_ANALYSIS_SIZE) return PitchAnalysis()
@@ -181,11 +177,7 @@ class FftPitchDetector(
      * Lag interval covered by the continuation search around [frequencyHz],
      * clamped to the analyzed lag grid.
      */
-    private fun continuationBand(
-        frequencyHz: Float,
-        sampleRate: Int,
-        tauMax: Int,
-    ): LagBand? {
+    private fun continuationBand(frequencyHz: Float, sampleRate: Int, tauMax: Int): LagBand? {
         if (!frequencyHz.isFinite() || frequencyHz <= 0f) return null
         val expectedLag = sampleRate / frequencyHz
         if (!expectedLag.isFinite() || expectedLag <= 0f) return null
@@ -211,8 +203,7 @@ class FftPitchDetector(
     }
 
     /** Converts a normalized difference into a `0..1` confidence. */
-    private fun qualityOf(normalizedDifference: Float): Float =
-        (1f - normalizedDifference).coerceIn(0f, 1f)
+    private fun qualityOf(normalizedDifference: Float): Float = (1f - normalizedDifference).coerceIn(0f, 1f)
 
     /** Lag interval of the continuation search. */
     private data class LagBand(val lagMin: Int, val lagMax: Int)

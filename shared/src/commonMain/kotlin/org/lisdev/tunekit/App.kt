@@ -249,10 +249,7 @@ private fun AppContent(
  * hidden; an upward drag restores the bar.
  */
 @Composable
-private fun MenuShowSwipeOverlay(
-    onSwipeUp: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun MenuShowSwipeOverlay(onSwipeUp: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()

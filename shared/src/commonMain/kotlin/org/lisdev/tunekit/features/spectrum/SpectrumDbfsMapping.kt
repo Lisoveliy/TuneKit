@@ -28,11 +28,7 @@ internal const val DBFS_LOG_REFERENCE_DB: Float = 1f
  * @param scale Layout of the dBFS scale.
  * @return Normalized position from `0` (0 dBFS) to `1` (floor).
  */
-internal fun dbfsPosition(
-    levelDb: Float,
-    floorDb: Float,
-    scale: SpectrumDbfsScale,
-): Float {
+internal fun dbfsPosition(levelDb: Float, floorDb: Float, scale: SpectrumDbfsScale): Float {
     val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
     val level = levelDb
         .let { if (it.isFinite()) it else floor }

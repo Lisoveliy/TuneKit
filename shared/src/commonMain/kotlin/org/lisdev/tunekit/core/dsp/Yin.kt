@@ -84,10 +84,7 @@ data class YinEstimate(
  * @param threshold Absolute threshold of the normalized difference below
  * which a dip is accepted as the period estimate.
  */
-class Yin(
-    private val windowSize: Int = DEFAULT_WINDOW_SIZE,
-    private val threshold: Float = DEFAULT_THRESHOLD,
-) {
+class Yin(private val windowSize: Int = DEFAULT_WINDOW_SIZE, private val threshold: Float = DEFAULT_THRESHOLD) {
 
     /**
      * Reused cumulative mean normalized difference buffer, sized for the
@@ -112,8 +109,7 @@ class Yin(
      * @return Estimated fundamental frequency in hertz or `null` when the
      * signal has no detectable pitch inside the supported range.
      */
-    fun findPitch(samples: FloatArray, sampleRate: Int): Float? =
-        findEstimate(samples, sampleRate)?.frequencyHz
+    fun findPitch(samples: FloatArray, sampleRate: Int): Float? = findEstimate(samples, sampleRate)?.frequencyHz
 
     /**
      * Runs the full analysis and returns both the accepted pitch and the
@@ -280,12 +276,7 @@ class Yin(
      * Computes the lag interval covered by the continuation search around
      * [frequencyHz], clamped to the analyzed lag grid.
      */
-    private fun continuationBand(
-        frequencyHz: Float,
-        sampleRate: Int,
-        tauMax: Int,
-        toleranceCents: Float,
-    ): LagBand? {
+    private fun continuationBand(frequencyHz: Float, sampleRate: Int, tauMax: Int, toleranceCents: Float): LagBand? {
         if (!frequencyHz.isFinite() || frequencyHz <= 0f) return null
         val expectedLag = sampleRate / frequencyHz
         if (!expectedLag.isFinite() || expectedLag <= 0f) return null
@@ -360,8 +351,7 @@ class Yin(
          * @return `true` when the fundamental reaches
          * [CONTINUATION_FUNDAMENTAL_RATIO].
          */
-        fun hasFundamentalSupport(fundamentalSupport: Float?): Boolean =
-            hasPitchFundamentalSupport(fundamentalSupport)
+        fun hasFundamentalSupport(fundamentalSupport: Float?): Boolean = hasPitchFundamentalSupport(fundamentalSupport)
 
         /** Alias of [PITCH_MIN_FREQUENCY_HZ]. */
         const val MIN_FREQUENCY_HZ = PITCH_MIN_FREQUENCY_HZ

@@ -33,9 +33,7 @@ internal data class SpectrumSettingsDto(
  * Root document of the spectrum store: a single settings object.
  */
 @Serializable
-internal data class SpectrumStateDto(
-    val settings: SpectrumSettingsDto = SpectrumSettingsDto(),
-)
+internal data class SpectrumStateDto(val settings: SpectrumSettingsDto = SpectrumSettingsDto())
 
 /**
  * Pure codec of the persisted spectrum settings: converts the domain model
@@ -90,8 +88,10 @@ internal object SpectrumPersistedCodec {
         val historySeconds = settingsObject.fieldAsInt("mapHistorySeconds", Int.MIN_VALUE).let { value ->
             when {
                 value != Int.MIN_VALUE -> value
+
                 legacyHistory != null -> legacyMapHistorySeconds(legacyHistory)
                     ?: SpectrumSettings.DEFAULT_MAP_HISTORY_SECONDS
+
                 else -> defaults.mapHistorySeconds
             }
         }

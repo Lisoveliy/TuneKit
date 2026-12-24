@@ -185,10 +185,7 @@ internal fun TunerSettingsPanel(
  * @param onModeSelected Callback invoked when an option is tapped.
  */
 @Composable
-private fun ModeSelector(
-    mode: TunerMode,
-    onModeSelected: (TunerMode) -> Unit,
-) {
+private fun ModeSelector(mode: TunerMode, onModeSelected: (TunerMode) -> Unit) {
     val chromaticLabel = stringResource(Res.string.tuner_mode_chromatic)
     val autoLabel = stringResource(Res.string.tuner_mode_auto)
     Row(
@@ -218,10 +215,7 @@ private fun ModeSelector(
  * @param onToggle Callback invoked when the switch changes.
  */
 @Composable
-private fun SoundToggle(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
+private fun SoundToggle(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     val soundLabel = stringResource(Res.string.tuner_sound)
     Row(
         Modifier
@@ -255,10 +249,7 @@ private fun SoundToggle(
  * increase, `-1` to decrease.
  */
 @Composable
-private fun A4Calibration(
-    settings: TunerSettings,
-    onStep: (Int) -> Unit,
-) {
+private fun A4Calibration(settings: TunerSettings, onStep: (Int) -> Unit) {
     val noteLabels = rememberNoteLabeler()
     val a4Label = noteLabels.label(Note(NoteName.A, 4))
     val a4Description = stringResource(Res.string.tuner_a4_reference)
@@ -323,11 +314,7 @@ private fun A4Calibration(
  * @param onOpenPicker Callback invoked when the row is tapped.
  */
 @Composable
-private fun TuningSelector(
-    state: TunerUiState,
-    target: TunerTargetState,
-    onOpenPicker: () -> Unit,
-) {
+private fun TuningSelector(state: TunerUiState, target: TunerTargetState, onOpenPicker: () -> Unit) {
     val settings = state.settings
     val active = settings.mode == TunerMode.AutoByTuning
     val tuningLabel = stringResource(Res.string.tuner_tuning)
@@ -413,12 +400,7 @@ private fun tuningStatusText(target: TunerTargetState): String {
  * @param modifier Modifier for the row root.
  */
 @Composable
-private fun TuningNotesRow(
-    tuning: Tuning?,
-    selectedIndex: Int?,
-    inTune: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun TuningNotesRow(tuning: Tuning?, selectedIndex: Int?, inTune: Boolean, modifier: Modifier = Modifier) {
     if (tuning == null || tuning.notes.isEmpty()) return
     val unitHz = stringResource(Res.string.unit_hz)
     val noteLabels = rememberNoteLabeler()
@@ -452,10 +434,7 @@ private fun TuningNotesRow(
  * to increase, `-1` to decrease.
  */
 @Composable
-private fun ThresholdBlock(
-    settings: TunerSettings,
-    onStep: (ThresholdBound, Int) -> Unit,
-) {
+private fun ThresholdBlock(settings: TunerSettings, onStep: (ThresholdBound, Int) -> Unit) {
     val thresholdLabel = stringResource(Res.string.tuner_threshold)
     val minLabel = stringResource(Res.string.tuner_threshold_min)
     val maxLabel = stringResource(Res.string.tuner_threshold_max)
@@ -564,7 +543,8 @@ private fun ThresholdRow(
  * @return Localized display name.
  */
 @Composable
-internal fun tuningDisplayName(tuning: Tuning): String = tuning.preset?.let { stringResource(tuningPresetNameRes(it)) } ?: tuning.customName
+internal fun tuningDisplayName(tuning: Tuning): String =
+    tuning.preset?.let { stringResource(tuningPresetNameRes(it)) } ?: tuning.customName
 
 /**
  * String resource of the display name of a tuning preset.
@@ -596,11 +576,7 @@ internal fun tuningPresetNameRes(preset: TuningPreset): StringResource = when (p
  * convention and interface language.
  * @return Display label of the entry.
  */
-internal fun tuningNoteLabel(
-    entry: TuningNote,
-    unitHz: String,
-    noteLabels: NoteLabeler,
-): String = when (entry) {
+internal fun tuningNoteLabel(entry: TuningNote, unitHz: String, noteLabels: NoteLabeler): String = when (entry) {
     is TuningNote.ByNote -> noteLabels.label(entry.note)
     is TuningNote.ByFrequency -> formatHertz(entry.frequency) + " " + unitHz
 }

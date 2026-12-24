@@ -23,8 +23,14 @@ class FftPitchDetectorTest {
             val samples = sine(frequency, SAMPLE_RATE, FftPitchDetector.DEFAULT_WINDOW_SIZE)
             val analysis = detector.analyze(samples, SAMPLE_RATE)
             val primary = assertNotNull(analysis.primary, "No pitch detected for ${frequency}Hz")
-            val tolerance = frequency * if (frequency >= DETECTION_CEILING_HZ) CEILING_MAX_RELATIVE_ERROR else MAX_RELATIVE_ERROR
-            assertEquals(frequency, primary.frequencyHz, tolerance, "Expected ${frequency}Hz, got ${primary.frequencyHz}Hz")
+            val tolerance =
+                frequency * if (frequency >= DETECTION_CEILING_HZ) CEILING_MAX_RELATIVE_ERROR else MAX_RELATIVE_ERROR
+            assertEquals(
+                frequency,
+                primary.frequencyHz,
+                tolerance,
+                "Expected ${frequency}Hz, got ${primary.frequencyHz}Hz",
+            )
             assertTrue(primary.quality >= 0f && primary.quality <= 1f)
         }
     }
@@ -110,14 +116,10 @@ class FftPitchDetectorTest {
     }
 
     /** Builds a pure sine with zero starting phase. */
-    private fun sine(
-        frequencyHz: Float,
-        sampleRate: Int,
-        length: Int,
-        amplitude: Float = SINE_AMPLITUDE,
-    ): FloatArray = FloatArray(length) { index ->
-        amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
-    }
+    private fun sine(frequencyHz: Float, sampleRate: Int, length: Int, amplitude: Float = SINE_AMPLITUDE): FloatArray =
+        FloatArray(length) { index ->
+            amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
+        }
 
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */

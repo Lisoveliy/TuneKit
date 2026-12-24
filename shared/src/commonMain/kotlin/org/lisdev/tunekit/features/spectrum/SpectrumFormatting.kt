@@ -119,10 +119,7 @@ internal fun frequencyAxisTicks(scale: FrequencyAxisScale): List<Float> = when (
  * @param scale Layout of the dBFS scale.
  * @return Levels from top to bottom, starting with 0.
  */
-internal fun dbGridLevels(
-    floorDb: Float,
-    scale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
-): List<Float> {
+internal fun dbGridLevels(floorDb: Float, scale: SpectrumDbfsScale = SpectrumDbfsScale.Linear): List<Float> {
     val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
     return when (scale) {
         SpectrumDbfsScale.Linear -> {
@@ -162,8 +159,11 @@ internal fun timeGridAges(historySeconds: Int): List<Int> {
     val seconds = historySeconds.coerceAtLeast(1)
     return when (seconds) {
         5 -> listOf(1, 2, 3, 4, 5)
+
         10 -> listOf(2, 4, 6, 8, 10)
+
         30 -> listOf(5, 10, 15, 20, 25, 30)
+
         else -> {
             val step = niceTimeStep(seconds)
             buildList {

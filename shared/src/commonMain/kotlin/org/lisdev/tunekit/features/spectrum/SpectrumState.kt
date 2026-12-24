@@ -21,10 +21,7 @@ internal const val SPECTRUM_MAX_MAP_HISTORY_SECONDS: Float = 60f
  * `null` when the cursor was placed on the graph and carries no map point.
  */
 @Immutable
-data class SpectrumCursor(
-    val frequencyHz: Float,
-    val mapTimeSeconds: Double? = null,
-)
+data class SpectrumCursor(val frequencyHz: Float, val mapTimeSeconds: Double? = null)
 
 /**
  * Live readout of the active cursor, updated on every analysis frame.
@@ -51,10 +48,7 @@ data class SpectrumCursorReadout(
  * @property failed Whether at least one requested file could not be saved.
  */
 @Immutable
-data class SpectrumRecordingResult(
-    val files: List<String> = emptyList(),
-    val failed: Boolean = false,
-)
+data class SpectrumRecordingResult(val files: List<String> = emptyList(), val failed: Boolean = false)
 
 /**
  * Slowly changing UI state of the spectrum screen.
@@ -101,10 +95,7 @@ data class SpectrumUiState(
  * internal -120..0 dBFS range.
  */
 @Immutable
-data class SpectrumMapRow(
-    val timestampSeconds: Double,
-    val levelsQ: ByteArray,
-)
+data class SpectrumMapRow(val timestampSeconds: Double, val levelsQ: ByteArray)
 
 /**
  * Immutable waterfall history snapshot exposed to the UI.
@@ -112,9 +103,7 @@ data class SpectrumMapRow(
  * @property rows Rows ordered from oldest to newest.
  */
 @Immutable
-data class SpectrumMapState(
-    val rows: PersistentList<SpectrumMapRow> = persistentListOf(),
-) {
+data class SpectrumMapState(val rows: PersistentList<SpectrumMapRow> = persistentListOf()) {
     /** Timestamp of the newest row, or `null` when the history is empty. */
     val newestTimeSeconds: Double?
         get() = rows.lastOrNull()?.timestampSeconds

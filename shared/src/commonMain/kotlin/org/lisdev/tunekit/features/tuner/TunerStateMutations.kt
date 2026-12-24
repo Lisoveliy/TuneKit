@@ -113,7 +113,8 @@ internal fun TunerUiState.withDeletedTuning(tuningId: String): TunerUiState {
  * Whether [tuningId] identifies a built-in preset, either by its stable
  * preset identifier or by an entry marked as a preset in the current list.
  */
-private fun TunerUiState.hasPresetId(tuningId: String): Boolean = TuningPreset.fromId(tuningId) != null || tunings.any { it.id == tuningId && it.isPreset }
+private fun TunerUiState.hasPresetId(tuningId: String): Boolean =
+    TuningPreset.fromId(tuningId) != null || tunings.any { it.id == tuningId && it.isPreset }
 
 /**
  * Restores the factory state of the tool: default settings, preset tunings

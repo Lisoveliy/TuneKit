@@ -20,16 +20,14 @@ internal const val SPECTRUM_MAP_BLACK: Int = 0xFF000000.toInt()
  * @param dbfsScale Layout of the dBFS scale.
  * @return ARGB colors indexed by quantized level `0..255`.
  */
-internal fun buildSpectrumGrayLut(
-    floorDb: Float,
-    dbfsScale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
-): IntArray = IntArray(256) { q ->
-    val levelDb = dequantizeDbfs(q)
-    if (levelDb <= floorDb) {
-        SPECTRUM_MAP_BLACK
-    } else {
-        val position = dbfsPosition(levelDb, floorDb, dbfsScale)
-        val gray = ((1f - position) * 255f).roundToInt().coerceIn(0, 255)
-        (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
+internal fun buildSpectrumGrayLut(floorDb: Float, dbfsScale: SpectrumDbfsScale = SpectrumDbfsScale.Linear): IntArray =
+    IntArray(256) { q ->
+        val levelDb = dequantizeDbfs(q)
+        if (levelDb <= floorDb) {
+            SPECTRUM_MAP_BLACK
+        } else {
+            val position = dbfsPosition(levelDb, floorDb, dbfsScale)
+            val gray = ((1f - position) * 255f).roundToInt().coerceIn(0, 255)
+            (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
+        }
     }
-}

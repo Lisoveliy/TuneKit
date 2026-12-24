@@ -33,11 +33,7 @@ const val SPECTRUM_MAX_FREQUENCY_HZ: Float = 20_000f
  * @param floorDb Lower bound of the returned level in dBFS.
  * @return Level of the bin in dBFS.
  */
-fun amplitudeToDbfs(
-    magnitude: Double,
-    windowSum: Double,
-    floorDb: Float = SPECTRUM_FLOOR_DB,
-): Float {
+fun amplitudeToDbfs(magnitude: Double, windowSum: Double, floorDb: Float = SPECTRUM_FLOOR_DB): Float {
     if (!(magnitude > 0.0) || !(windowSum > 0.0)) return floorDb
     val amplitude = 2.0 * magnitude / windowSum
     if (!amplitude.isFinite() || amplitude <= 0.0) return floorDb
@@ -54,11 +50,7 @@ fun amplitudeToDbfs(
  * 20 Hz – 20 kHz.
  * @property levelDb Interpolated peak level in dBFS.
  */
-data class SpectrumPeak(
-    val bin: Int,
-    val frequencyHz: Float,
-    val levelDb: Float,
-)
+data class SpectrumPeak(val bin: Int, val frequencyHz: Float, val levelDb: Float)
 
 /**
  * Finds the main peak of a spectrum in the 20 Hz – 20 kHz range.
@@ -76,11 +68,7 @@ data class SpectrumPeak(
  * @param sampleRate Sample rate in hertz.
  * @return Main peak or `null` when no valid bin exists in the range.
  */
-fun findSpectrumPeak(
-    levelsDb: FloatArray,
-    fftSize: Int,
-    sampleRate: Int,
-): SpectrumPeak? {
+fun findSpectrumPeak(levelsDb: FloatArray, fftSize: Int, sampleRate: Int): SpectrumPeak? {
     require(fftSize >= 2 && sampleRate > 0) { "Invalid FFT geometry: $fftSize/$sampleRate" }
     val binCount = fftSize / 2 + 1
     require(levelsDb.size >= binCount) {
@@ -144,12 +132,7 @@ private const val PEAK_EPSILON = 1e-6f
  * @param sampleRate Sample rate in hertz.
  * @return Interpolated level in dBFS.
  */
-fun interpolateLevelDb(
-    levelsDb: FloatArray,
-    frequencyHz: Float,
-    fftSize: Int,
-    sampleRate: Int,
-): Float {
+fun interpolateLevelDb(levelsDb: FloatArray, frequencyHz: Float, fftSize: Int, sampleRate: Int): Float {
     require(fftSize >= 2 && sampleRate > 0) { "Invalid FFT geometry: $fftSize/$sampleRate" }
     val binCount = fftSize / 2 + 1
     require(levelsDb.size >= binCount) {

@@ -31,9 +31,7 @@ internal class FakeSpectrumRecordingBackend : SpectrumRecordingBackend {
  * file. [openRows] snapshots the rows so closing the buffer does not
  * invalidate a model already handed to a fake recording session.
  */
-internal class InMemoryRecordingMapBuffer(
-    private val fftSize: Int,
-) : RecordingMapBuffer {
+internal class InMemoryRecordingMapBuffer(private val fftSize: Int) : RecordingMapBuffer {
 
     private val binCount = fftSize / 2 + 1
     private val rows = mutableListOf<SpectrumRecordedRow>()
@@ -79,9 +77,7 @@ internal class InMemoryRecordingMapBuffer(
  *
  * @param format Format requested by the ViewModel.
  */
-internal class FakeSpectrumRecordingSession(
-    val format: SpectrumRecordFormat,
-) : SpectrumRecordingSession {
+internal class FakeSpectrumRecordingSession(val format: SpectrumRecordFormat) : SpectrumRecordingSession {
 
     val wavChunks = mutableListOf<FloatArray>()
     val pngModels = mutableListOf<SpectrumPngModel>()

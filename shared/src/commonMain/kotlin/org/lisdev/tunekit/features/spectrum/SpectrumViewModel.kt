@@ -28,8 +28,8 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.dsp.PeakHoldSnapshot
-import org.lisdev.tunekit.core.dsp.SmoothPeakHoldTracker
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
+import org.lisdev.tunekit.core.dsp.SmoothPeakHoldTracker
 import org.lisdev.tunekit.core.dsp.SpectrumAnalyzer
 import org.lisdev.tunekit.core.dsp.SpectrumFrame
 import org.lisdev.tunekit.core.dsp.quantizeDbfs
@@ -90,7 +90,8 @@ class SpectrumViewModel internal constructor(
     private val requestLegacyStoragePermission: () -> Unit = {
         requestLegacyStoragePermissionIfNeeded()
     },
-) : ViewModel(), ScreenActivationAware {
+) : ViewModel(),
+    ScreenActivationAware {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
@@ -591,8 +592,7 @@ class SpectrumViewModel internal constructor(
     }
 
     /** Monotonic clock value in seconds on the ViewModel frame clock. */
-    private fun currentElapsedSeconds(): Double =
-        startMark.elapsedNow().inWholeNanoseconds / NANOS_PER_SECOND
+    private fun currentElapsedSeconds(): Double = startMark.elapsedNow().inWholeNanoseconds / NANOS_PER_SECOND
 
     /** Launches the coroutine that refreshes the recording timer. */
     private fun startRecordingTicker() {
@@ -1083,12 +1083,11 @@ class SpectrumViewModel internal constructor(
     }
 
     /** Builds a smoothed peak-hold tracker matching the FFT geometry and hold time. */
-    private fun createPeakHoldTracker(settings: SpectrumSettings): SmoothPeakHoldTracker =
-        SmoothPeakHoldTracker(
-            fftSize = settings.fftSize.samples,
-            sampleRate = AudioFormatSpec.SAMPLE_RATE,
-            holdSeconds = settings.peakHold.seconds?.toFloat(),
-        )
+    private fun createPeakHoldTracker(settings: SpectrumSettings): SmoothPeakHoldTracker = SmoothPeakHoldTracker(
+        fftSize = settings.fftSize.samples,
+        sampleRate = AudioFormatSpec.SAMPLE_RATE,
+        holdSeconds = settings.peakHold.seconds?.toFloat(),
+    )
 
     /** Active recording session and its locked analysis snapshot. */
     private class ActiveRecording(
