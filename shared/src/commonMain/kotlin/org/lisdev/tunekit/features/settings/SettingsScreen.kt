@@ -198,6 +198,7 @@ internal fun SettingsContent(
     LaunchedEffect(initialSection) {
         when (initialSection) {
             SettingsSection.General -> scrollState.scrollTo(0)
+
             SettingsSection.Spectrum -> {
                 withFrameNanos { }
                 spectrumRequester.bringIntoView()

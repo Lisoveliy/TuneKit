@@ -98,16 +98,14 @@ internal object SpectrumPersistedCodec {
     }.getOrNull()
 
     /** Reads a string field; missing, null or non-string values fall back. */
-    private fun JsonObject.fieldAsString(field: String, default: String): String =
-        (get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: default
+    private fun JsonObject.fieldAsString(field: String, default: String): String = (get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: default
 
     /**
      * Reads a float field; missing or unparseable values fall back to
      * [default]. A non-finite literal is passed through so [SpectrumSettings.withFloorDb]
      * replaces it with the default instead of leaking NaN/infinity.
      */
-    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float =
-        (get(field) as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toFloatOrNull() ?: default
+    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float = (get(field) as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toFloatOrNull() ?: default
 }
 
 /** Converts the domain settings into the persisted DTO. */
@@ -145,5 +143,4 @@ private fun SpectrumSettingsDto.toSettings(): SpectrumSettings {
 }
 
 /** Resolves an enum value by name, falling back to [default] on unknown names. */
-private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T =
-    enumValues<T>().firstOrNull { it.name == name } ?: default
+private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T = enumValues<T>().firstOrNull { it.name == name } ?: default

@@ -61,7 +61,8 @@ class TunerViewModel internal constructor(
     private val externalScope: CoroutineScope? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
-) : ViewModel(), ScreenActivationAware {
+) : ViewModel(),
+    ScreenActivationAware {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
