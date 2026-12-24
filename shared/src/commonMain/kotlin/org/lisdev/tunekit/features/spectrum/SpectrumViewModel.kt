@@ -189,6 +189,17 @@ class SpectrumViewModel internal constructor(
     }
 
     /**
+     * Sets the bottom of the dBFS scale, clamped to the supported range and
+     * snapped to the step by [SpectrumSettings.withFloorDb], and persists
+     * the change through the shared repository.
+     *
+     * @param floorDb Requested floor in dBFS.
+     */
+    fun setFloorDb(floorDb: Float) {
+        repository.update { it.withFloorDb(floorDb) }
+    }
+
+    /**
      * Enables or disables peak-hold display and accumulation. Disabling and
      * re-enabling clear the held peaks so accumulation restarts from the
      * next frame.

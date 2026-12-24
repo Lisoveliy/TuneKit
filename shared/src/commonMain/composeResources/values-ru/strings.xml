@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nav_tuner">Тюнер</string>
+    <string name="nav_spectrum">Спектр</string>
     <string name="settings">Настройки</string>
 
     <!-- Application settings screen -->
@@ -32,6 +33,25 @@
     <string name="spectrum_option_percent">%1$d%%</string>
     <string name="spectrum_option_ms">%1$d мс</string>
     <string name="spectrum_option_seconds">%1$d с</string>
+
+    <!-- Spectrum analyzer screen -->
+    <string name="spectrum_mode_spectrum">Спектр</string>
+    <string name="spectrum_mode_map">Карта</string>
+    <string name="spectrum_mode_both">Оба</string>
+    <string name="spectrum_hold">Удерж</string>
+    <string name="spectrum_reset">Сброс</string>
+    <string name="spectrum_status_live">Сигнал</string>
+    <string name="spectrum_status_silence">Тишина</string>
+    <string name="spectrum_latency">Задержка ~%1$d мс</string>
+    <string name="spectrum_floor_value">%1$s dBFS</string>
+    <string name="spectrum_dbfs_value">%1$s dBFS</string>
+    <string name="spectrum_cursor_spectrum">Курсор: %1$s · %2$s</string>
+    <string name="spectrum_cursor_map">Курсор: %1$s · %2$s · %3$s</string>
+    <string name="spectrum_cursor_age">−%1$s с</string>
+    <string name="spectrum_time_tick">−%1$d с</string>
+    <string name="spectrum_no_value">—</string>
+    <string name="spectrum_plot_description">График спектра</string>
+    <string name="spectrum_floor_description">Пол шкалы</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>

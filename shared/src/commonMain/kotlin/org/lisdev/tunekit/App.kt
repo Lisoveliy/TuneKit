@@ -16,6 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import org.lisdev.tunekit.features.settings.SettingsScreen
 import org.lisdev.tunekit.features.settings.SettingsSection
 import org.lisdev.tunekit.features.settings.rememberSettingsUiState
+import org.lisdev.tunekit.features.spectrum.SpectrumScreen
 import org.lisdev.tunekit.features.tuner.TunerScreen
 import org.lisdev.tunekit.ui.locale.AppEnvironment
 import org.lisdev.tunekit.ui.navigation.Destination
@@ -77,6 +78,7 @@ fun App() {
  */
 private fun settingsSectionFor(destination: Destination): SettingsSection = when (destination) {
     Destination.Tuner -> SettingsSection.General
+    Destination.Spectrum -> SettingsSection.Spectrum
     Destination.Settings -> SettingsSection.General
 }
 
@@ -112,6 +114,7 @@ private fun AppContent(
         ) {
             when (currentDestination) {
                 Destination.Tuner -> TunerScreen()
+                Destination.Spectrum -> SpectrumScreen()
                 Destination.Settings -> SettingsScreen(initialSection = settingsInitialSection)
             }
         }

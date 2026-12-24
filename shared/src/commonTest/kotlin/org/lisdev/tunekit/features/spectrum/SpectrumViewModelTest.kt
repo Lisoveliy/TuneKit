@@ -445,6 +445,29 @@ class SpectrumViewModelTest {
         assertFalse(viewModel.uiState.value.isCapturing)
     }
 
+    /** Floor updates snap to 5 dB steps and persist through the repository. */
+    @Test
+    fun floorUpdatesSnapToStep() = runTest {
+        val repository = newRepository()
+        val viewModel = newViewModel(
+            repository = repository,
+            captureFactory = { FakeSpectrumCapture() },
+        )
+        runCurrent()
+
+        viewModel.setFloorDb(-97f)
+        runCurrent()
+        assertEquals(-95f, repository.settings.value.floorDb)
+
+        viewModel.setFloorDb(-30f)
+        runCurrent()
+        assertEquals(-40f, repository.settings.value.floorDb)
+
+        viewModel.setFloorDb(-300f)
+        runCurrent()
+        assertEquals(-120f, repository.settings.value.floorDb)
+    }
+
     /** A never-advancing test clock still drives frame timestamps and map rows. */
     @Test
     fun frameTimestampsUseMonotonicClock() = runTest {

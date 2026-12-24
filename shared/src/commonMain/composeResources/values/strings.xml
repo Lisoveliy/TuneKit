@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nav_tuner">Tuner</string>
+    <string name="nav_spectrum">Spectrum</string>
     <string name="settings">Settings</string>
 
     <!-- Application settings screen -->
@@ -32,6 +33,25 @@
     <string name="spectrum_option_percent">%1$d%%</string>
     <string name="spectrum_option_ms">%1$d ms</string>
     <string name="spectrum_option_seconds">%1$d s</string>
+
+    <!-- Spectrum analyzer screen -->
+    <string name="spectrum_mode_spectrum">Spectrum</string>
+    <string name="spectrum_mode_map">Map</string>
+    <string name="spectrum_mode_both">Both</string>
+    <string name="spectrum_hold">Hold</string>
+    <string name="spectrum_reset">Reset</string>
+    <string name="spectrum_status_live">Live</string>
+    <string name="spectrum_status_silence">Silence</string>
+    <string name="spectrum_latency">Latency ~%1$d ms</string>
+    <string name="spectrum_floor_value">%1$s dBFS</string>
+    <string name="spectrum_dbfs_value">%1$s dBFS</string>
+    <string name="spectrum_cursor_spectrum">Cursor: %1$s · %2$s</string>
+    <string name="spectrum_cursor_map">Cursor: %1$s · %2$s · %3$s</string>
+    <string name="spectrum_cursor_age">−%1$s s</string>
+    <string name="spectrum_time_tick">−%1$d s</string>
+    <string name="spectrum_no_value">—</string>
+    <string name="spectrum_plot_description">Spectrum graph</string>
+    <string name="spectrum_floor_description">Scale floor</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>
