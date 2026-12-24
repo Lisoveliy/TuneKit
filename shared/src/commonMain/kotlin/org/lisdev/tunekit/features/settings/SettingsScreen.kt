@@ -131,14 +131,11 @@ internal fun rememberSpectrumSettingsState(): SpectrumSettings {
  *
  * @param modifier Modifier for the screen root.
  * @param initialSection Section to scroll to when the screen opens.
- * @param onResetApplied Callback invoked after the confirmation dialog was
- * accepted and all settings were reset to defaults.
  */
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     initialSection: SettingsSection = SettingsSection.General,
-    onResetApplied: () -> Unit = {},
 ) {
     val state = rememberSettingsUiState()
     val viewModel = rememberSettingsViewModelOrNull()
@@ -162,7 +159,6 @@ fun SettingsScreen(
                 resetDialogVisible = false
                 tunerViewModel?.resetToDefaults()
                 viewModel?.resetSpectrumToDefaults()
-                onResetApplied()
             },
             onDismiss = { resetDialogVisible = false },
         )

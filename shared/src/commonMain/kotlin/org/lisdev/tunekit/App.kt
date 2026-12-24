@@ -98,10 +98,6 @@ fun App() {
                     onMenuShow = {
                         menuHidden = false
                     },
-                    onSettingsReset = {
-                        menuHintShown = false
-                        menuHintVisible = false
-                    },
                 )
             } else {
                 Box(
@@ -144,8 +140,6 @@ private const val MENU_HINT_DURATION_MS = 3500L
  * @param menuHintVisible Whether the hint toast is visible.
  * @param onMenuHide Callback invoked on a downward swipe over the bar.
  * @param onMenuShow Callback invoked on an upward swipe while hidden.
- * @param onSettingsReset Callback invoked after settings were reset to
- * defaults, used to re-arm the menu hint toast.
  */
 @Composable
 private fun AppContent(
@@ -156,7 +150,6 @@ private fun AppContent(
     menuHintVisible: Boolean,
     onMenuHide: () -> Unit,
     onMenuShow: () -> Unit,
-    onSettingsReset: () -> Unit,
 ) {
     val currentDestination = Destination.fromId(currentDestinationId)
 
@@ -182,10 +175,7 @@ private fun AppContent(
                 when (currentDestination) {
                     Destination.Tuner -> TunerScreen()
                     Destination.Spectrum -> SpectrumScreen()
-                    Destination.Settings -> SettingsScreen(
-                        initialSection = settingsInitialSection,
-                        onResetApplied = onSettingsReset,
-                    )
+                    Destination.Settings -> SettingsScreen(initialSection = settingsInitialSection)
                 }
             }
         }
