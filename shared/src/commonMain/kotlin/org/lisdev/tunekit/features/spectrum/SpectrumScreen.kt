@@ -1109,7 +1109,7 @@ private fun SpectrumGraphPane(
                 softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 8.dp)
+                    .padding(end = 16.dp)
                     .padding(bottom = bottomInset + 2.dp),
             )
         }
@@ -1170,7 +1170,7 @@ private fun SpectrumMapPane(
                 softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 8.dp)
+                    .padding(end = 16.dp)
                     .padding(bottom = 24.dp),
             )
         }
