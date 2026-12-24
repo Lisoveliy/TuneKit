@@ -29,7 +29,7 @@ A set of sound tools for Android.
 
 - Detects pitch from the microphone in real time and shows the deviation from the reference note in cents and hertz.
 - ±50 cent scale: a smooth marker, a fading trail and a green highlight when the note is within the in-tune threshold.
-- Automatically locks onto the nearest note of the selected tuning.
+- Two modes: chromatic (nearest note) and auto by tuning (nearest note of the selected tuning).
 - Built-in tunings: guitar (E Standard, C# Standard, Drop D, Open G, Drop A, Drop B, 7-string E Standard), bass (E Standard), ukulele (G C E A).
 - Custom tunings: create, edit and delete; notes are added by name and octave or by frequency in hertz.
 - Adjustable in-tune threshold in cents (default ±5 cents) and an audible signal when in tune.
