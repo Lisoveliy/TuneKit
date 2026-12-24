@@ -197,11 +197,13 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
  * follows the marker and the target values block centered by its first
  * text (tap to swap note and frequency); below them a scrollable settings
  * panel (mode, sound, A4 calibration, tuning, thresholds) fills the rest
- * of the screen. In portrait, when the full natural height of all settings
- * does not fit the available height, the settings panel is hidden and the
- * scale expands to fill the remaining space while keeping the scale and
- * target values fully on screen. The tuning list and tuning editor are
- * full-screen overlays covering the whole application.
+ * of the screen. In portrait the settings panel always stays available and
+ * scrollable, even on short screens. In landscape, when the full natural
+ * height of all settings does not fit the available height, the settings
+ * panel is hidden and the scale expands or shrinks to fill the remaining
+ * space while keeping the scale, current values and target note/frequency
+ * fully on screen. The tuning list and tuning editor are full-screen
+ * overlays covering the whole application.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -218,7 +220,7 @@ fun TunerScreen(
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val permissionStatus = state.microphonePermission
     // Natural heights of the tuner block and of the full settings content;
-    // used in portrait to hide the settings when they do not fit on screen.
+    // used to hide the settings when they do not fit on screen.
     var naturalTunerHeightPx by remember { mutableIntStateOf(0) }
     var settingsContentHeightPx by remember { mutableIntStateOf(0) }
 
@@ -268,14 +270,18 @@ fun TunerScreen(
         val portrait = maxWidth < maxHeight
         val availableHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
         val measurementsKnown = naturalTunerHeightPx > 0 && settingsContentHeightPx > 0
-        val settingsHidden = portrait &&
+        // Portrait always keeps the settings panel accessible (scrollable)
+        // so even low-resolution phones can reach every tuner setting.
+        // Compact layout is only used in landscape when all settings do not
+        // fit vertically.
+        val settingsHidden = !portrait &&
             availableHeightPx > 0 &&
             measurementsKnown &&
             naturalTunerHeightPx + settingsContentHeightPx > availableHeightPx
-        // In portrait the panel still has to perform one layout pass to report
-        // its natural height; keep it invisible until that measurement is
-        // known so the settings never flash before the compact layout wins.
-        val settingsMeasuring = portrait && !measurementsKnown
+        // In landscape the panel still has to perform one layout pass to
+        // report its natural height; keep it invisible until that measurement
+        // is known so the settings never flash before the compact layout wins.
+        val settingsMeasuring = !portrait && !measurementsKnown
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = if (settingsHidden) {
@@ -383,9 +389,9 @@ fun TunerScreen(
  * fade ticker can rest.
  * @param textMeasurer Shared measurer of the screen's text layouts.
  * @param modifier Modifier for the section root.
- * @param adaptiveHeight Whether the scale canvas should expand to fill the
- * height given to the section (portrait layout with hidden settings); tick
- * sizes scale with the canvas height so everything stays on screen.
+ * @param adaptiveHeight Whether the scale canvas should expand or shrink to
+ * fill the height given to the section (compact layout with hidden settings);
+ * tick sizes scale with the canvas height so everything stays on screen.
  */
 @Composable
 private fun ScaleSection(
