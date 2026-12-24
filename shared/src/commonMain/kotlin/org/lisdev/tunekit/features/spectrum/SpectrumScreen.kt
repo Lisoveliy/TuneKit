@@ -1003,7 +1003,16 @@ private fun SpectrumVisualizationArea(
         }
     }
 
-    Box(modifier = modifier.background(Black)) {
+    BoxWithConstraints(modifier = modifier.background(Black)) {
+        // In landscape Both the graph occupies the left half and the map the
+        // right half; keep the cursor readout over the graph, not the map.
+        val cursorEndPadding = if (
+            settings.viewMode == SpectrumViewMode.Both && maxWidth >= maxHeight
+        ) {
+            maxWidth * 0.5f + 16.dp
+        } else {
+            16.dp
+        }
         when (settings.viewMode) {
             SpectrumViewMode.Spectrum -> {
                 SpectrumGraphPane(
@@ -1127,7 +1136,7 @@ private fun SpectrumVisualizationArea(
             fastState = fastState,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 16.dp, end = 16.dp)
+                .padding(top = 16.dp, end = cursorEndPadding)
                 .graphicsLayer(),
         )
     }
