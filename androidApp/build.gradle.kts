@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val appVersionBase = "v0.1.0"
+val appVersionBase = "v0.2.0"
 val gitCommitHash = runCatching {
     providers.exec {
         commandLine("git", "rev-parse", "--short=7", "HEAD")
@@ -65,7 +65,7 @@ android {
         applicationId = "org.lisdev.tunekit"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
+        versionCode = 2
         versionName = appVersionName
     }
     packaging {

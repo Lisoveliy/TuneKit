@@ -78,7 +78,7 @@ private const val ANCHOR_SCROLL_DURATION_MS = 600
 private val PreviewSettingsUiState = SettingsUiState(
     loaded = true,
     language = AppLanguage.System,
-    version = "v0.1.0-ee242ab",
+    version = "v0.2.0",
 )
 
 /**
