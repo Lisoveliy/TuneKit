@@ -37,6 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
@@ -600,9 +601,11 @@ private fun TopBarAction(
 /**
  * Main peak values of the top bar: latency breakdown line above the
  * frequency, then fixed-width slots for frequency + note, level and
- * Live/Silence status. Fixed slot widths keep the block and its neighbours
- * static regardless of the number of digits; all values are centered
- * vertically inside the row.
+ * Live/Silence status. Slot widths, row height and font sizes follow the
+ * system font scale (capped by the available width) so larger accessibility
+ * fonts do not overflow the slots, while the widths still stay static
+ * regardless of the number of digits. All values are centered vertically
+ * inside the row.
  */
 @Composable
 private fun SpectrumValuesBlock(
@@ -649,89 +652,118 @@ private fun SpectrumValuesBlock(
         if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
     )
     val latencyText = spectrumLatencyText(settings, fast)
+    val density = LocalDensity.current
+    val fontScale = density.fontScale.coerceAtLeast(0.01f)
+    val desiredScale = fontScale.coerceAtLeast(1f)
+    val boxAlignment = when (horizontalAlignment) {
+        Alignment.CenterHorizontally -> Alignment.TopCenter
+        Alignment.End -> Alignment.TopEnd
+        else -> Alignment.TopStart
+    }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier,
-        horizontalAlignment = horizontalAlignment,
+        contentAlignment = boxAlignment,
     ) {
-        Text(
-            text = latencyText,
-            color = Gray,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-            ),
-            maxLines = 1,
-            softWrap = false,
-        )
-        Spacer(Modifier.height(2.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ValueSlotGap),
-        ) {
+        val baseSlotsWidth = ValueFrequencySlotWidth.value +
+            ValueLevelSlotWidth.value +
+            ValueStatusSlotWidth.value
+        val baseGapsWidth = ValueSlotGap.value * 2f
+        val availableWidth = maxWidth.value
+        val maxScale = if (availableWidth.isFinite() && availableWidth > baseGapsWidth) {
+            (availableWidth - baseGapsWidth) / baseSlotsWidth
+        } else {
+            desiredScale
+        }
+        val scale = desiredScale.coerceAtMost(maxScale).coerceAtLeast(0.1f)
+        val spScale = scale / fontScale
+        val frequencyTextWidth = ValueFrequencyTextWidth * scale
+        val noteWidth = ValueNoteWidth * scale
+        val frequencySlotWidth = ValueFrequencySlotWidth * scale
+        val levelSlotWidth = ValueLevelSlotWidth * scale
+        val statusSlotWidth = ValueStatusSlotWidth * scale
+        val rowHeight = ValueRowHeight * scale
+
+        Column(horizontalAlignment = horizontalAlignment) {
+            Text(
+                text = latencyText,
+                color = Gray,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = (9f * spScale).sp,
+                    lineHeight = (11f * spScale).sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+            Spacer(Modifier.height(2.dp * scale))
             Row(
-                modifier = Modifier
-                    .width(ValueFrequencySlotWidth)
-                    .height(ValueRowHeight),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ValueSlotGap),
             ) {
-                Text(
-                    text = frequencyText,
-                    color = if (hasFrame) White else Gray,
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 20.sp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.width(ValueFrequencyTextWidth),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = noteText,
-                    color = Gray,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.width(ValueNoteWidth),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(ValueLevelSlotWidth)
-                    .height(ValueRowHeight),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = levelText,
-                    color = if (hasFrame) White else Gray,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(ValueStatusSlotWidth)
-                    .height(ValueRowHeight),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = statusText,
-                    color = if (live) AccentGreen else Gray,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                Row(
+                    modifier = Modifier
+                        .width(frequencySlotWidth)
+                        .height(rowHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = frequencyText,
+                        color = if (hasFrame) White else Gray,
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = (18f * spScale).sp,
+                            lineHeight = (20f * spScale).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.width(frequencyTextWidth),
+                    )
+                    Spacer(Modifier.width(4.dp * scale))
+                    Text(
+                        text = noteText,
+                        color = Gray,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = (11f * spScale).sp,
+                            lineHeight = (13f * spScale).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.width(noteWidth),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(levelSlotWidth)
+                        .height(rowHeight),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = levelText,
+                        color = if (hasFrame) White else Gray,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = (12f * spScale).sp,
+                            lineHeight = (14f * spScale).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(statusSlotWidth)
+                        .height(rowHeight),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = statusText,
+                        color = if (live) AccentGreen else Gray,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = (11f * spScale).sp,
+                            lineHeight = (13f * spScale).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
