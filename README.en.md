@@ -12,14 +12,14 @@ A set of sound tools for Android.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/en/tuner.png" width="260" alt="Tuner"><br><sub>Tuner</sub></td>
-    <td align="center"><img src="docs/screenshots/en/tuner-auto.png" width="260" alt="Tuner: auto by tuning"><br><sub>Tuner: auto by tuning</sub></td>
+    <td align="center"><img src="docs/screenshots/en/tuner-auto.png" width="260" alt="Tuner"><br><sub>Tuner</sub></td>
     <td align="center"><img src="docs/screenshots/en/spectrum.png" width="260" alt="Spectrum analyzer"><br><sub>Spectrum analyzer</sub></td>
+    <td align="center"><img src="docs/screenshots/en/generator.png" width="260" alt="Frequency generator"><br><sub>Frequency generator</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/en/generator.png" width="260" alt="Frequency generator"><br><sub>Frequency generator</sub></td>
     <td align="center"><img src="docs/screenshots/en/generator-synth.png" width="260" alt="Generator: synth"><br><sub>Generator: synth</sub></td>
     <td align="center"><img src="docs/screenshots/en/settings.png" width="260" alt="Settings"><br><sub>Settings</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -29,7 +29,7 @@ A set of sound tools for Android.
 
 - Detects pitch from the microphone in real time and shows the deviation from the reference note in cents and hertz.
 - ±50 cent scale: a smooth marker, a fading trail and a green highlight when the note is within the in-tune threshold.
-- Two modes: chromatic (nearest note) and auto by tuning (nearest note of the selected tuning).
+- Automatically locks onto the nearest note of the selected tuning.
 - Built-in tunings: guitar (E Standard, C# Standard, Drop D, Open G, Drop A, Drop B, 7-string E Standard), bass (E Standard), ukulele (G C E A).
 - Custom tunings: create, edit and delete; notes are added by name and octave or by frequency in hertz.
 - Adjustable in-tune threshold in cents (default ±5 cents) and an audible signal when in tune.

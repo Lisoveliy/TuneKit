@@ -12,14 +12,14 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/tuner.png" width="260" alt="Тюнер"><br><sub>Тюнер</sub></td>
-    <td align="center"><img src="docs/screenshots/tuner-auto.png" width="260" alt="Тюнер: авто по строю"><br><sub>Тюнер: авто по строю</sub></td>
+    <td align="center"><img src="docs/screenshots/tuner-auto.png" width="260" alt="Тюнер"><br><sub>Тюнер</sub></td>
     <td align="center"><img src="docs/screenshots/spectrum.png" width="260" alt="Анализатор спектра"><br><sub>Анализатор спектра</sub></td>
+    <td align="center"><img src="docs/screenshots/generator.png" width="260" alt="Генератор частоты"><br><sub>Генератор частоты</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/generator.png" width="260" alt="Генератор частоты"><br><sub>Генератор частоты</sub></td>
     <td align="center"><img src="docs/screenshots/generator-synth.png" width="260" alt="Генератор: синтезатор"><br><sub>Генератор: синтезатор</sub></td>
     <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Настройки"><br><sub>Настройки</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -29,7 +29,7 @@
 
 - Определяет высоту звука с микрофона в реальном времени и показывает отклонение от эталонной ноты в центах и герцах.
 - Шкала ±50 центов: плавный маркер, затухающий след и зелёная подсветка, когда нота попала в порог.
-- Два режима: хроматический (по ближайшей ноте) и авто по строю (по ближайшей ноте выбранного строя).
+- Автоматическая привязка к ближайшей ноте выбранного строя.
 - Готовые строи: гитара (E Standard, C# Standard, Drop D, Open G, Drop A, Drop B, 7-струнный E Standard), бас (E Standard), укулеле (G C E A).
 - Собственные строи: создание, редактирование и удаление; ноты добавляются по названию с октавой или по частоте в герцах.
 - Раздельный порог попадания в центах (по умолчанию ±5 центов) и звуковой сигнал при попадании.
