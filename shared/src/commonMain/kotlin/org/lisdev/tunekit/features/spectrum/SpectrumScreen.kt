@@ -65,6 +65,7 @@ import org.lisdev.tunekit.core.settings.SpectrumViewMode
 import org.lisdev.tunekit.ui.components.MicrophonePermissionDialog
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.components.UnderlinedTabIndicatorWidth
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Black
 import org.lisdev.tunekit.ui.theme.DarkGray
@@ -381,6 +382,55 @@ private val TopBarButtonFontSize = 15.sp
 /** Horizontal padding of the top bar content on each side. */
 private val TopBarHorizontalPadding = 2.dp
 
+/** Horizontal padding inside each mode tab on each side. */
+private val TopBarTabHorizontalPadding = 2.dp
+
+/** Spacing between adjacent items of the top bar controls row. */
+private val TopBarButtonSpacing = 2.dp
+
+/** Horizontal padding of a top-bar action button in portrait (compact) and landscape. */
+private val TopBarActionPaddingCompact = 1.dp
+private val TopBarActionPaddingRegular = 2.dp
+
+/** Gap before the optional status dot of a top-bar action button. */
+private val TopBarActionDotGapCompact = 2.dp
+private val TopBarActionDotGapRegular = 4.dp
+
+/** Size of the optional status dot of a top-bar action button. */
+private val TopBarActionStatusDotSize = 5.dp
+
+/** Padding around the recording dot. */
+private val RecordingDotPaddingCompact = 1.dp
+private val RecordingDotPaddingRegular = 2.dp
+
+/** Size of the recording dot in portrait (compact) and landscape. */
+private val RecordingDotSizeCompact = 5.dp
+private val RecordingDotSizeRegular = 8.dp
+
+/** End padding after the recording timer text. */
+private val RecordingTimerEndPaddingCompact = 2.dp
+private val RecordingTimerEndPaddingRegular = 4.dp
+
+/** Horizontal padding of a top-bar action button for the given layout density. */
+private fun topBarActionPadding(compact: Boolean): Dp =
+    if (compact) TopBarActionPaddingCompact else TopBarActionPaddingRegular
+
+/** Gap before an action status dot for the given layout density. */
+private fun topBarActionDotGap(compact: Boolean): Dp =
+    if (compact) TopBarActionDotGapCompact else TopBarActionDotGapRegular
+
+/** Padding around the recording dot for the given layout density. */
+private fun recordingDotPadding(compact: Boolean): Dp =
+    if (compact) RecordingDotPaddingCompact else RecordingDotPaddingRegular
+
+/** Size of the recording dot for the given layout density. */
+private fun recordingDotSize(compact: Boolean): Dp =
+    if (compact) RecordingDotSizeCompact else RecordingDotSizeRegular
+
+/** End padding after the recording timer text for the given layout density. */
+private fun recordingTimerEndPadding(compact: Boolean): Dp =
+    if (compact) RecordingTimerEndPaddingCompact else RecordingTimerEndPaddingRegular
+
 /** Width of the fixed-width main frequency text (displayMedium, `20000.0 Hz`). */
 private val ValueFrequencyTextWidth = 198.dp
 
@@ -531,6 +581,70 @@ private fun SpectrumTopBar(
 }
 
 /**
+ * Top bar row widths computed from measured text widths, all in dp.
+ *
+ * @property tabs Total width of the mode tabs.
+ * @property controls Total width of the recording indicator and action buttons.
+ * @property required Total width of the main row ([tabs] + [controls] plus
+ * the values block in landscape).
+ */
+internal data class SpectrumTopBarWidths(
+    val tabs: Float,
+    val controls: Float,
+    val required: Float,
+)
+
+/**
+ * Computes the spectrum top bar row widths from the measured label widths
+ * using the same layout dimensions as the composables. [valuesWidth] is
+ * included in [SpectrumTopBarWidths.required] only in landscape, where the
+ * values block shares the main row with the tabs and controls.
+ *
+ * @param tabTextWidths Measured text widths of the mode tabs.
+ * @param actionTextWidths Measured text widths of the visible action buttons.
+ * @param actionHasDot Whether each action button has a status dot.
+ * @param timerTextWidth Measured text width of the recording timer.
+ * @param compact Whether the compact portrait dimensions are used.
+ * @param landscape Whether the landscape main row includes the values block.
+ * @param valuesWidth Width required by the values block at its desired scale.
+ */
+internal fun spectrumTopBarWidths(
+    tabTextWidths: List<Float>,
+    actionTextWidths: List<Float>,
+    actionHasDot: List<Boolean>,
+    timerTextWidth: Float,
+    compact: Boolean,
+    landscape: Boolean,
+    valuesWidth: Float,
+): SpectrumTopBarWidths {
+    val tabPadding = TopBarTabHorizontalPadding.value * 2f
+    val tabs = tabTextWidths.sumOf { textWidth ->
+        (maxOf(textWidth, UnderlinedTabIndicatorWidth.value) + tabPadding).toDouble()
+    }.toFloat()
+    val actionPadding = topBarActionPadding(compact).value
+    val dotGap = topBarActionDotGap(compact).value
+    val spacing = TopBarButtonSpacing.value
+    val actions = actionTextWidths.mapIndexed { index, textWidth ->
+        textWidth +
+            actionPadding * 2f +
+            if (actionHasDot.getOrElse(index) { false }) {
+                dotGap + TopBarActionStatusDotSize.value
+            } else {
+                0f
+            }
+    }.sum() + spacing * (actionTextWidths.size - 1).coerceAtLeast(0)
+    val indicator = recordingDotPadding(compact).value * 2f +
+        recordingDotSize(compact).value +
+        spacing +
+        timerTextWidth +
+        recordingTimerEndPadding(compact).value
+    val controls = indicator +
+        if (actionTextWidths.isNotEmpty()) spacing + actions else 0f
+    val required = tabs + controls + if (landscape) valuesWidth else 0f
+    return SpectrumTopBarWidths(tabs = tabs, controls = controls, required = required)
+}
+
+/**
  * Measures the real widths of the top bar contents with [rememberTextMeasurer]
  * and reports whether the recording indicator fits on the main row together
  * with the mode tabs, the action buttons and (in landscape) the peak values
@@ -559,56 +673,51 @@ private fun recordingIndicatorFitsMainRow(
     )
     val timerText = formatRecordingTimer(state.recordingElapsedSeconds)
     val compact = !landscape
-    val actionPaddingPx = with(density) { (if (compact) 1.dp else 2.dp).toPx() }
-    val dotGapPx = with(density) { (if (compact) 2.dp else 4.dp).toPx() }
-    val statusDotPx = with(density) { 5.dp.toPx() }
-    val spacingPx = with(density) { 2.dp.toPx() }
-    val tabHorizontalPaddingPx = with(density) { 2.dp.toPx() }
-    val tabMinWidthPx = with(density) { 36.dp.toPx() }
-    val indicatorDotPaddingPx = with(density) { (if (compact) 1.dp else 2.dp).toPx() }
-    val indicatorDotSizePx = with(density) { (if (compact) 5.dp else 8.dp).toPx() }
-    val timerEndPaddingPx = with(density) { (if (compact) 2.dp else 4.dp).toPx() }
-    val barPaddingPx = with(density) { TopBarHorizontalPadding.toPx() * 2f }
-    val contentWidthPx = with(density) { availableWidth.toPx() } - barPaddingPx
 
-    fun textWidth(text: String, style: TextStyle): Float =
+    fun textWidthDp(text: String, style: TextStyle): Float = with(density) {
         textMeasurer.measure(
             text = text,
             style = style,
             maxLines = 1,
             softWrap = false,
-        ).size.width.toFloat()
+        ).size.width.toDp().value
+    }
 
-    val tabsWidthPx = listOf(spectrumLabel, mapLabel, bothLabel).sumOf { label ->
-        maxOf(
-            textWidth(label, buttonStyle) + tabHorizontalPaddingPx * 2f,
-            tabMinWidthPx,
-        ).toDouble()
-    }.toFloat()
-    val actionWidthsPx = buildList {
+    val actionLabels = buildList {
         if (settings.viewMode != SpectrumViewMode.Map) {
-            add(textWidth(peakLabel, buttonStyle) + actionPaddingPx * 2f + dotGapPx + statusDotPx)
-            add(textWidth(holdLabel, buttonStyle) + actionPaddingPx * 2f + dotGapPx + statusDotPx)
-            add(textWidth(resetLabel, buttonStyle) + actionPaddingPx * 2f)
+            add(peakLabel)
+            add(holdLabel)
+            add(resetLabel)
         }
-        add(textWidth(recordLabel, buttonStyle) + actionPaddingPx * 2f)
+        add(recordLabel)
     }
-    val actionsWidthPx = actionWidthsPx.sum() + spacingPx * (actionWidthsPx.size - 1).coerceAtLeast(0)
-    val indicatorWidthPx = indicatorDotPaddingPx * 2f +
-        indicatorDotSizePx +
-        spacingPx +
-        textWidth(timerText, timerStyle) +
-        timerEndPaddingPx
-    val controlsWidthPx = indicatorWidthPx + spacingPx + actionsWidthPx
-    val neededWidthPx = if (landscape) {
-        val desiredScale = density.fontScale.coerceAtLeast(1f)
-        val valuesWidthDp = (ValueFrequencySlotWidth.value + ValueSlotGap.value + ValueLevelSlotWidth.value) *
-            desiredScale
-        tabsWidthPx + with(density) { valuesWidthDp.dp.toPx() } + controlsWidthPx
-    } else {
-        tabsWidthPx + controlsWidthPx
+    val actionDots = buildList {
+        if (settings.viewMode != SpectrumViewMode.Map) {
+            add(true)
+            add(true)
+            add(false)
+        }
+        add(false)
     }
-    return neededWidthPx <= contentWidthPx
+    val desiredScale = density.fontScale.coerceAtLeast(1f)
+    val valuesWidth = (
+        ValueFrequencySlotWidth.value +
+            ValueSlotGap.value +
+            ValueLevelSlotWidth.value
+        ) * desiredScale
+    val widths = spectrumTopBarWidths(
+        tabTextWidths = listOf(spectrumLabel, mapLabel, bothLabel).map {
+            textWidthDp(it, buttonStyle)
+        },
+        actionTextWidths = actionLabels.map { textWidthDp(it, buttonStyle) },
+        actionHasDot = actionDots,
+        timerTextWidth = textWidthDp(timerText, timerStyle),
+        compact = compact,
+        landscape = landscape,
+        valuesWidth = valuesWidth,
+    )
+    val contentWidth = (availableWidth - TopBarHorizontalPadding * 2).value
+    return widths.required <= contentWidth
 }
 
 /**
@@ -624,7 +733,7 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = 2.dp
+    val horizontalPadding = TopBarTabHorizontalPadding
     val labelStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
     // 9/3 dp vertical split keeps the label itself centered in the tab and
@@ -685,8 +794,8 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
-    val actionPadding = if (compact) 1.dp else 2.dp
-    val dotGap = if (compact) 2.dp else 4.dp
+    val actionPadding = topBarActionPadding(compact)
+    val dotGap = topBarActionDotGap(compact)
     val actionStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
@@ -709,7 +818,7 @@ private fun SpectrumControls(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(TopBarButtonSpacing),
     ) {
         if (state.isRecording && showRecordingIndicator) {
             RecordingIndicator(
@@ -769,22 +878,19 @@ private fun RecordingIndicator(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(TopBarButtonSpacing),
     ) {
         Box(
             modifier = Modifier
-                .padding(
-                    start = if (compact) 1.dp else 2.dp,
-                    end = if (compact) 1.dp else 2.dp,
-                )
-                .size(if (compact) 5.dp else 8.dp)
+                .padding(horizontal = recordingDotPadding(compact))
+                .size(recordingDotSize(compact))
                 .background(AccentGreen, CircleShape),
         )
         Text(
             text = formatRecordingTimer(elapsedSeconds),
             color = White,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(end = if (compact) 2.dp else 4.dp),
+            modifier = Modifier.padding(end = recordingTimerEndPadding(compact)),
         )
     }
 }
@@ -822,7 +928,7 @@ private fun TopBarAction(
             Spacer(Modifier.width(dotGap))
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(TopBarActionStatusDotSize)
                     .background(dotColor, CircleShape),
             )
         }
@@ -1082,10 +1188,11 @@ private fun spectrumCursorLine(
  * Visualization area: the spectrum graph, the waterfall map or both
  * depending on the selected mode. The latency breakdown is overlaid at the
  * bottom right of the graph above the frequency tick labels, and the cursor
- * readout is overlaid at the top right of the visualization. The invisible
- * full-height floor slider belongs to the graph pane (in Both mode it is
- * only on the graph, never on the map). Portrait Both stacks the graph and
- * map with minimal inner gap.
+ * readout is overlaid at the top right of the graph pane (or the map pane in
+ * map-only mode), so in Both mode it always stays over the graph. The
+ * invisible full-height floor slider belongs to the graph pane (in Both mode
+ * it is only on the graph, never on the map). Portrait Both stacks the graph
+ * and map with minimal inner gap.
  */
 @Composable
 private fun SpectrumVisualizationArea(
@@ -1157,16 +1264,7 @@ private fun SpectrumVisualizationArea(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.background(Black)) {
-        // In landscape Both the graph occupies the left half and the map the
-        // right half; keep the cursor readout over the graph, not the map.
-        val cursorEndPadding = if (
-            settings.viewMode == SpectrumViewMode.Both && maxWidth >= maxHeight
-        ) {
-            maxWidth * 0.5f + 16.dp
-        } else {
-            16.dp
-        }
+    Box(modifier = modifier.background(Black)) {
         when (settings.viewMode) {
             SpectrumViewMode.Spectrum -> {
                 SpectrumGraphPane(
@@ -1283,16 +1381,6 @@ private fun SpectrumVisualizationArea(
                 }
             }
         }
-
-        SpectrumCursorOverlay(
-            state = state,
-            settings = settings,
-            fastState = fastState,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 16.dp, end = cursorEndPadding)
-                .graphicsLayer(),
-        )
     }
 }
 
@@ -1397,6 +1485,17 @@ private fun SpectrumGraphPane(
                 .padding(bottom = bottomInset + 2.dp)
                 .graphicsLayer(),
         )
+        if (settings.viewMode != SpectrumViewMode.Map) {
+            SpectrumCursorOverlay(
+                state = state,
+                settings = settings,
+                fastState = fastState,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 16.dp, end = 16.dp)
+                    .graphicsLayer(),
+            )
+        }
     }
 }
 
@@ -1448,6 +1547,17 @@ private fun SpectrumMapPane(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp)
                     .padding(bottom = 24.dp)
+                    .graphicsLayer(),
+            )
+        }
+        if (settings.viewMode == SpectrumViewMode.Map) {
+            SpectrumCursorOverlay(
+                state = state,
+                settings = settings,
+                fastState = fastState,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 16.dp, end = 16.dp)
                     .graphicsLayer(),
             )
         }

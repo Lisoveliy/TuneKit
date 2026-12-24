@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 
+/** Width of the white underline indicator of [UnderlinedTab]. */
+internal val UnderlinedTabIndicatorWidth = 36.dp
+
 /**
  * Text-only tab with a white underline indicator under the active label.
  *
@@ -103,7 +106,7 @@ internal fun UnderlinedTab(
         Box(
             Modifier
                 .padding(top = 4.dp)
-                .width(36.dp)
+                .width(UnderlinedTabIndicatorWidth)
                 .height(2.dp)
                 .background(if (selected) White else Color.Transparent),
         )
