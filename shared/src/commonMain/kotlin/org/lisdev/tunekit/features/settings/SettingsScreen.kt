@@ -184,12 +184,12 @@ fun SettingsScreen(
 }
 
 /**
- * Content of the settings screen rendered from its state: the language
- * selector comes first, the `Tuner` and `Spectrum` sections follow, then the
- * reset action and finally the About section with the application name,
- * version, copyright and license notice and website. When [initialSection]
- * is not [SettingsSection.General] the content scrolls to the matching
- * section anchor once the first layout has been measured.
+ * Content of the settings screen rendered from its state: the `Tuner` and
+ * `Spectrum` sections come first, then the language selector, the reset
+ * action and finally the About section with the application name, version,
+ * copyright, license notice and website. When [initialSection] is not
+ * [SettingsSection.General] the content scrolls to the matching section
+ * anchor once the first layout has been measured.
  *
  * @param state Current general settings state.
  * @param tunerSettings Current tuner settings.
@@ -241,13 +241,6 @@ internal fun SettingsContent(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        LanguageSelector(
-            language = state.language,
-            onLanguageSelected = onLanguageSelected,
-        )
-
-        Spacer(Modifier.height(24.dp))
-
         TunerSettingsSection(
             settings = tunerSettings,
             onAlgorithmSelected = onTunerAlgorithmSelected,
@@ -264,6 +257,13 @@ internal fun SettingsContent(
 
         Spacer(Modifier.height(24.dp))
 
+        LanguageSelector(
+            language = state.language,
+            onLanguageSelected = onLanguageSelected,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
         ResetButton(onClick = onResetRequest)
 
         Spacer(Modifier.height(32.dp))
@@ -273,8 +273,10 @@ internal fun SettingsContent(
 }
 
 /**
- * Language section: a caption followed by a three-option selector with an
- * underline on the active option, matching the bottom navigation style.
+ * Language section placed before the reset action: an enlarged title
+ * matching the other section headers, followed by a three-option selector
+ * with an underline on the active option, matching the bottom navigation
+ * style.
  *
  * @param language Currently selected language.
  * @param onLanguageSelected Callback invoked when an option is tapped.
@@ -285,11 +287,7 @@ private fun LanguageSelector(
     onLanguageSelected: (AppLanguage) -> Unit,
 ) {
     val sectionLabel = stringResource(Res.string.settings_language)
-    Text(
-        text = sectionLabel,
-        color = White,
-        style = MaterialTheme.typography.titleSmall,
-    )
+    SettingsSectionTitle(text = sectionLabel)
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth()) {
         LanguageOption(
