@@ -33,3 +33,11 @@
 - [ROADMAP](./docs/ROADMAP.md) — план развития.
 - Спецификации инструментов — в `docs/tools/`.
 - Правила работы с кодом — в [AGENTS.md](./AGENTS.md).
+
+## Лицензия
+
+TuneKit распространяется под лицензией GNU Affero General Public License v3.0 или более поздней версии (`AGPL-3.0-or-later`) — полный текст в [LICENSE](./LICENSE).
+
+Лицензия действует на все версии TuneKit в этом репозитории, включая все предыдущие коммиты.
+
+Шрифт Fira Code распространяется по лицензии SIL Open Font License 1.1 — текст в [licenses/FiraCode-OFL.txt](./licenses/FiraCode-OFL.txt).
