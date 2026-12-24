@@ -44,11 +44,11 @@ data class PitchFrame(val frequencyHz: Float?)
  * behind [silenceRmsThreshold] so background noise never loads the analyzer.
  * A short hold bridges brief losses before silence is reported.
  * To keep the decaying tail steady, a continuation whose normalized
- * difference is above [stableContinuationThreshold] is treated as a lost
- * frame (held at the last stable pitch) instead of being mixed into the
- * smoothing: as SNR drops the continuation dip flattens and its parabolic
- * lag estimate drifts by tens of cents, which used to show up as a small
- * twitch frozen at the end of the sustain.
+ * difference is above [stableContinuationThreshold] does not update the
+ * smoothing: the engine keeps tracking and emits the last stable pitch until
+ * the detector actually loses the period. As SNR drops the continuation dip
+ * flattens and its parabolic lag estimate drifts by tens of cents, which
+ * used to show up as a small twitch frozen at the end of the sustain.
  *
  * The engine is pure Kotlin (no Android, no coroutines): the caller pushes
  * chunks with [process] and consumes the returned [PitchFrame]s, which
@@ -75,8 +75,8 @@ data class PitchFrame(val frequencyHz: Float?)
  * without turning into a long stale reading.
  * @param stableContinuationThreshold Upper bound of the continuation dip
  * normalized difference accepted for updating the smoothed pitch. A decaying
- * tail whose dip is flatter than this still tracks toward the last stable
- * pitch but is held instead of polluting the smoother with a drifted lag.
+ * tail whose dip is flatter than this keeps tracking at the last stable
+ * pitch instead of polluting the smoother with a drifted lag.
  */
 class TunerMeasurementEngine(
     private val detector: PitchDetector = YinPitchDetector(),
@@ -188,19 +188,27 @@ class TunerMeasurementEngine(
             !harmonicRejected &&
             (!tracking || !belowIdleGate || nearTracked)
         val rawFrequency = when {
-            stableContinuation -> continuation
+            continuation != null -> continuation
             primaryAccepted -> primary
             else -> null
         }
+        val stableUpdate = continuation == null || stableContinuation
         val smoothed: Float?
         val gate: String
         if (rawFrequency != null) {
             tracking = true
             holdFrames = 0
-            val filtered = smoother.smooth(rawFrequency) ?: rawFrequency
-            lastTrackedHz = filtered
-            smoothed = filtered
-            gate = if (continuation != null) "cont" else "ok"
+            if (stableUpdate || lastTrackedHz == null) {
+                val filtered = smoother.smooth(rawFrequency) ?: rawFrequency
+                lastTrackedHz = filtered
+                smoothed = filtered
+                gate = if (continuation != null) "cont" else "ok"
+            } else {
+                // Noisy continuation still carries the decaying note: keep
+                // tracking but freeze the smoother at the last stable pitch.
+                smoothed = lastTrackedHz
+                gate = "cont_hold"
+            }
         } else if (tracking && holdFrames < maxHoldFrames) {
             holdFrames += 1
             smoothed = lastTrackedHz
