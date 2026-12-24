@@ -142,27 +142,6 @@ class TunerPersistedCodecTest {
     }
 
     @Test
-    fun legacyA4ReferenceIsExtractedFromTunerDocument() {
-        val raw = """{"settings":{"a4Reference":432.0,"thresholdMinCents":-8.0}}"""
-
-        assertEquals(432f, TunerPersistedCodec.decodeLegacyA4Reference(raw))
-    }
-
-    @Test
-    fun legacyA4ReferenceExtractionClampsAndHandlesMissingField() {
-        assertEquals(
-            466f,
-            TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"a4Reference":777.0}}"""),
-        )
-        assertEquals(
-            A4Reference.DEFAULT_HZ,
-            TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"a4Reference":1e999}}"""),
-        )
-        assertNull(TunerPersistedCodec.decodeLegacyA4Reference("""{"settings":{"mode":"Chromatic"}}"""))
-        assertNull(TunerPersistedCodec.decodeLegacyA4Reference("{not a json"))
-    }
-
-    @Test
     fun invertedThresholdsAreNormalizedOnDecode() {
         val decoded = TunerPersistedCodec.decode(
             """{"settings":{"thresholdMinCents":10.0,"thresholdMaxCents":-10.0}}""",

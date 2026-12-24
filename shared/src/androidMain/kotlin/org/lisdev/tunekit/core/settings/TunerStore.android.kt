@@ -42,21 +42,6 @@ private val tunerDataStore: DataStore<Preferences> by lazy {
 }
 
 /**
- * Raw tuner JSON document kept in [tunerDataStore], or `null` when nothing
- * is stored or the read fails. Used once by the application settings store
- * to migrate the legacy A4 reference pitch that older versions persisted
- * inside the tuner state.
- */
-internal suspend fun readLegacyTunerStateRaw(): String? = try {
-    tunerDataStore.data.first()[KEY_STATE]
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Log.w(TAG, "Tuner store legacy read failed", e)
-    null
-}
-
-/**
  * [TunerStore] backed by the process-wide [tunerDataStore].
  */
 private class DataStoreTunerStore : TunerStore {

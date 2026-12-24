@@ -22,7 +22,7 @@
 
 ## Настройки и хранение
 
-- Общие настройки приложения (`AppSettings`: `AppLanguage`, `NoteNaming`, опорная частота `a4Reference`) хранятся в `app.preferences_pb` под ключами `language`, `note_naming` и `a4_reference`; их держит process-wide `AppSettingsRepository` (`AppSettingsGraph.repository`). Язык применяется через `AppEnvironment` (`ui/locale/`), конвенция названий нот — через `LocalNoteNaming` (`ui/notes/`), опорная A4 (`A4Reference`: 415–466 Гц, шаг 1 Гц, по умолчанию 440) — общая калибровка тюнера, спектрометра и генератора. При первом чтении после обновления значение `a4Reference` однократно мигрирует из старого документа тюнера в `app.preferences_pb`.
+- Общие настройки приложения (`AppSettings`: `AppLanguage`, `NoteNaming`, опорная частота `a4Reference`) хранятся в `app.preferences_pb` под ключами `language`, `note_naming` и `a4_reference`; их держит process-wide `AppSettingsRepository` (`AppSettingsGraph.repository`). Язык применяется через `AppEnvironment` (`ui/locale/`), конвенция названий нот — через `LocalNoteNaming` (`ui/notes/`), опорная A4 (`A4Reference`: 415–466 Гц, шаг 1 Гц, по умолчанию 440) — общая калибровка тюнера, спектрометра и генератора.
 - У каждого инструмента свой DataStore-файл и JSON-документ под отдельным ключом:
 
 | Инструмент | Файл DataStore | Ключ | Модель и codec | Репозиторий |
@@ -32,7 +32,7 @@
 | Генератор | `generator.preferences_pb` | `generator_state` | `GeneratorSettings`, `GeneratorPersisted.kt` | `GeneratorSettingsRepository` (`GeneratorSettingsGraph`) |
 
 - Один process-wide репозиторий на инструмент (и общий `AppSettingsRepository`) через `*SettingsGraph.repository`; не создавать второй экземпляр стора в фиче. `AppSettingsGraph.observeA4Reference()` отдаёт живую опорную A4 всем инструментам без межфичевых зависимостей; тюнер читает её из `AppSettingsRepository` при разрешении цели.
-- Общий контракт репозиториев: `StateFlow`, идемпотентный `load()`, правки до завершения загрузки буферизуются и применяются поверх загруженного состояния; ошибка чтения навсегда закрывает persistence gate (в памяти остаются дефолты, запись запрещена); trailing debounce 300 мс; `flush()` в `onCleared()`; `resetToDefaults()`.
+- Общий контракт репозиториев: `StateFlow`, идемпотентный `load()` (параллельные вызовы ждут идущую загрузку), правки до завершения загрузки буферизуются и применяются поверх загруженного состояния; ошибка чтения навсегда закрывает persistence gate (в памяти остаются дефолты, запись запрещена); trailing debounce 300 мс; `flush()` в `onCleared()`; `resetToDefaults()` у инструментальных репозиториев (у `AppSettingsRepository` — только `resetA4ToDefault()`: язык и названия нот сохраняются).
 - `SettingsScreen`: секции `Tuner` (алгоритм определения высоты), `Spectrum` (FFT, перекрытие, усреднение, шкалы частот и dBFS, удержание пиков, формат записи), затем общий раздел — язык, конвенция названий нот, опорная A4 (415–466 Гц, кнопки +/−, шаг 1 Гц), сброс и «О программе». При переходе с вкладки инструмента `App.kt` передаёт `initialSection`, и экран прокручивается к якорю; у генератора все настройки на своём экране.
 - Общий сброс сбрасывает настройки тюнера, спектрометра и генератора и возвращает опорную A4 к 440 Гц; язык и конвенция названий нот сохраняются.
 

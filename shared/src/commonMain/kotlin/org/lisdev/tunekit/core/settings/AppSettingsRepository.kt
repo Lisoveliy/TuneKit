@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Process-wide state holder of the application-level settings shared by the
@@ -47,8 +49,8 @@ internal class AppSettingsRepository(
     /** Current application settings. */
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    /** Whether the initial load has been started; makes [load] idempotent. */
-    private var loadStarted = false
+    /** Serializes the initial load so concurrent callers wait for its outcome. */
+    private val loadMutex = Mutex()
 
     /** Whether the initial store load has finished, with any outcome. */
     private var loadComplete = false
@@ -67,35 +69,38 @@ internal class AppSettingsRepository(
 
     /**
      * Restores the stored settings once, at start. Subsequent calls return
-     * immediately, so the settings screen and every tool can share the load.
-     * Edits buffered while the load was in flight are replayed over the
-     * loaded snapshot. A failed read leaves the gate closed forever: later
-     * saves never overwrite a document that may still be intact, while the
-     * UI keeps working in memory. A cancelled load resets the flag so a
-     * later caller can retry it.
+     * immediately, so the settings screen and every tool can share the load;
+     * a caller that arrives while the initial load is still in flight waits
+     * for it and observes the loaded state instead of the defaults. Edits
+     * buffered while the load was in flight are replayed over the loaded
+     * snapshot. A failed read leaves the gate closed forever: later saves
+     * never overwrite a document that may still be intact, while the UI
+     * keeps working in memory. A cancelled load leaves the repository
+     * unloaded, so a later caller retries it.
      */
     suspend fun load() {
-        if (loadStarted) return
-        loadStarted = true
-        val loaded = try {
-            store.load()
-        } catch (e: CancellationException) {
-            loadStarted = false
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        var next = loaded ?: _settings.value
-        for (mutation in pendingMutations) {
-            next = mutation(next)
-        }
-        val hadPending = pendingMutations.isNotEmpty()
-        pendingMutations.clear()
-        _settings.value = next
-        loadComplete = true
-        canPersist = loaded != null
-        if (hadPending && canPersist) {
-            requestPersist()
+        loadMutex.withLock {
+            if (loadComplete) return
+            val result = try {
+                store.load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                AppSettingsLoadResult.Error
+            }
+            val loaded = (result as? AppSettingsLoadResult.Loaded)?.settings
+            var next = loaded ?: _settings.value
+            for (mutation in pendingMutations) {
+                next = mutation(next)
+            }
+            val hadPending = pendingMutations.isNotEmpty()
+            pendingMutations.clear()
+            _settings.value = next
+            loadComplete = true
+            canPersist = loaded != null
+            if (hadPending && canPersist) {
+                requestPersist()
+            }
         }
     }
 

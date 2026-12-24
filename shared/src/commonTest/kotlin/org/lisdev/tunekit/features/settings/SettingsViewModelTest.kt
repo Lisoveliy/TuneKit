@@ -10,6 +10,7 @@ import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.APP_SETTINGS_DEBOUNCE_MS
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.AppSettings
+import org.lisdev.tunekit.core.settings.AppSettingsLoadResult
 import org.lisdev.tunekit.core.settings.AppSettingsRepository
 import org.lisdev.tunekit.core.settings.FakeAppSettingsStore
 import org.lisdev.tunekit.features.generator.FakeGeneratorStore
@@ -46,13 +47,15 @@ class SettingsViewModelTest {
     @Test
     fun loadsSharedSettingsOnStart() = runTest {
         val fixture = createViewModel(
-            FakeAppSettingsStore(
-                loadResult = AppSettings(
-                    language = AppLanguage.Russian,
-                    noteNaming = NoteNaming.Solfeggio,
-                    a4Reference = 432f,
-                ),
-            ),
+            FakeAppSettingsStore().apply {
+                loadResult = AppSettingsLoadResult.Loaded(
+                    AppSettings(
+                        language = AppLanguage.Russian,
+                        noteNaming = NoteNaming.Solfeggio,
+                        a4Reference = 432f,
+                    ),
+                )
+            },
         )
         runCurrent()
 
@@ -95,13 +98,15 @@ class SettingsViewModelTest {
     @Test
     fun resetA4KeepsLanguageAndNoteNaming() = runTest {
         val fixture = createViewModel(
-            FakeAppSettingsStore(
-                loadResult = AppSettings(
-                    language = AppLanguage.English,
-                    noteNaming = NoteNaming.Solfeggio,
-                    a4Reference = 432f,
-                ),
-            ),
+            FakeAppSettingsStore().apply {
+                loadResult = AppSettingsLoadResult.Loaded(
+                    AppSettings(
+                        language = AppLanguage.English,
+                        noteNaming = NoteNaming.Solfeggio,
+                        a4Reference = 432f,
+                    ),
+                )
+            },
         )
         runCurrent()
 

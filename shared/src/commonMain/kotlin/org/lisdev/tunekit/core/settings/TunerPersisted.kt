@@ -87,12 +87,6 @@ internal object TunerPersistedCodec {
     private const val CUSTOM_TUNINGS_FIELD = "customTunings"
 
     /**
-     * Name of the legacy A4 field kept in documents written by older versions,
-     * where the reference pitch still lived in the tuner settings.
-     */
-    private const val LEGACY_A4_FIELD = "a4Reference"
-
-    /**
      * Encodes settings and user-defined tunings into one JSON document.
      *
      * @param settings Tuner settings to persist.
@@ -128,22 +122,6 @@ internal object TunerPersistedCodec {
             settings = settingsDto.toSettings(tuningIds),
             customTunings = tuningDtos.mapNotNull(CustomTuningDto::toTuning),
         )
-    }.getOrNull()
-
-    /**
-     * Extracts the A4 reference pitch from a tuner document written by older
-     * versions, where the reference lived in the tuner settings. Used once by
-     * the platform application settings store to migrate the stored value.
-     * Returns `null` when the document is unreadable or has no A4 field;
-     * out-of-range values are clamped to the supported range.
-     *
-     * @param raw JSON text of a tuner document.
-     * @return Legacy A4 reference pitch in hertz or `null`.
-     */
-    fun decodeLegacyA4Reference(raw: String): Float? = runCatching {
-        val settings = json.parseToJsonElement(raw).jsonObject[SETTINGS_FIELD] as? JsonObject ?: return null
-        val value = (settings[LEGACY_A4_FIELD] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: return null
-        A4Reference.sanitize(value)
     }.getOrNull()
 
     /**

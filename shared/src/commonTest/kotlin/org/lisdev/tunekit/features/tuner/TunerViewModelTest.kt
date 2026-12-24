@@ -16,6 +16,7 @@ import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.settings.AppSettings
+import org.lisdev.tunekit.core.settings.AppSettingsLoadResult
 import org.lisdev.tunekit.core.settings.AppSettingsRepository
 import org.lisdev.tunekit.core.settings.FakeAppSettingsStore
 import org.lisdev.tunekit.core.settings.TunerMode
@@ -58,7 +59,9 @@ class TunerViewModelTest {
     @Test
     fun a4ReferenceFromSharedSettingsTunesTheTarget() = runTest {
         val appSettings = AppSettingsRepository(
-            FakeAppSettingsStore(loadResult = AppSettings(a4Reference = 432f)),
+            FakeAppSettingsStore().apply {
+                loadResult = AppSettingsLoadResult.Loaded(AppSettings(a4Reference = 432f))
+            },
             persistScope = backgroundScope,
         )
         val viewModel = createViewModel(

@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -10,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.music.NoteNaming
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -27,7 +29,7 @@ class AppSettingsRepositoryTest {
             noteNaming = NoteNaming.Solfeggio,
             a4Reference = 432f,
         )
-        val store = FakeAppSettingsStore(loadResult = stored)
+        val store = FakeAppSettingsStore().apply { loadResult = AppSettingsLoadResult.Loaded(stored) }
         val repository = AppSettingsRepository(store, persistScope = backgroundScope)
 
         repository.load()
@@ -38,7 +40,9 @@ class AppSettingsRepositoryTest {
 
     @Test
     fun editsBeforeLoadAreReplayedOverTheLoadedSnapshot() = runTest {
-        val store = FakeAppSettingsStore(loadResult = AppSettings(a4Reference = 432f))
+        val store = FakeAppSettingsStore().apply {
+            loadResult = AppSettingsLoadResult.Loaded(AppSettings(a4Reference = 432f))
+        }
         val repository = AppSettingsRepository(store, persistScope = backgroundScope)
 
         repository.update { it.increaseA4() }
@@ -55,7 +59,7 @@ class AppSettingsRepositoryTest {
 
     @Test
     fun failedLoadNeverWritesOverTheStoredDocument() = runTest {
-        val store = FakeAppSettingsStore().apply { loadError = IllegalStateException("Broken store") }
+        val store = FakeAppSettingsStore().apply { loadResult = AppSettingsLoadResult.Error }
         val repository = AppSettingsRepository(store, persistScope = backgroundScope)
 
         repository.load()
@@ -114,7 +118,7 @@ class AppSettingsRepositoryTest {
             noteNaming = NoteNaming.Solfeggio,
             a4Reference = 432f,
         )
-        val store = FakeAppSettingsStore(loadResult = stored)
+        val store = FakeAppSettingsStore().apply { loadResult = AppSettingsLoadResult.Loaded(stored) }
         val repository = AppSettingsRepository(store, persistScope = backgroundScope)
         repository.load()
 
@@ -139,15 +143,49 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun concurrentLoadWaitsForTheInFlightLoad() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var loadCalls = 0
+        val store = object : AppSettingsStore {
+            override suspend fun load(): AppSettingsLoadResult {
+                loadCalls += 1
+                gate.await()
+                return AppSettingsLoadResult.Loaded(AppSettings(a4Reference = 432f))
+            }
+
+            override suspend fun save(settings: AppSettings) = Unit
+        }
+        val repository = AppSettingsRepository(store, persistScope = backgroundScope)
+
+        val first = launch { repository.load() }
+        runCurrent()
+        var secondFinished = false
+        val second = launch {
+            repository.load()
+            secondFinished = true
+        }
+        runCurrent()
+        assertFalse(secondFinished, "The second caller must wait for the in-flight load")
+
+        gate.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(1, loadCalls)
+        assertTrue(secondFinished)
+        assertEquals(432f, repository.settings.value.a4Reference)
+    }
+
+    @Test
     fun cancelledLoadCanBeRetriedAndReplaysBufferedEdits() = runTest {
         val stored = AppSettings(language = AppLanguage.English, a4Reference = 432f)
         var attempts = 0
         val saves = mutableListOf<AppSettings>()
         val store = object : AppSettingsStore {
-            override suspend fun load(): AppSettings {
+            override suspend fun load(): AppSettingsLoadResult {
                 attempts += 1
                 if (attempts == 1) awaitCancellation()
-                return stored
+                return AppSettingsLoadResult.Loaded(stored)
             }
 
             override suspend fun save(settings: AppSettings) {

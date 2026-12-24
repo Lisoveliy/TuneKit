@@ -1,13 +1,13 @@
 package org.lisdev.tunekit.core.settings
 
 /**
- * In-memory [AppSettingsStore] for host tests: returns a configurable
- * settings snapshot, can fail the read on demand and records every save.
+ * In-memory [AppSettingsStore] for host tests: returns a configurable load
+ * result and records every save.
  */
-internal class FakeAppSettingsStore(var loadResult: AppSettings = AppSettings()) : AppSettingsStore {
+internal class FakeAppSettingsStore : AppSettingsStore {
 
-    /** Exception thrown by [load] when set. */
-    var loadError: Exception? = null
+    /** Result returned by [load]; defaults to loaded default settings. */
+    var loadResult: AppSettingsLoadResult = AppSettingsLoadResult.Loaded(AppSettings())
 
     /** Snapshots passed to [save] in call order. */
     val saves = mutableListOf<AppSettings>()
@@ -16,9 +16,8 @@ internal class FakeAppSettingsStore(var loadResult: AppSettings = AppSettings())
     var loadCalls = 0
         private set
 
-    override suspend fun load(): AppSettings {
+    override suspend fun load(): AppSettingsLoadResult {
         loadCalls += 1
-        loadError?.let { throw it }
         return loadResult
     }
 
