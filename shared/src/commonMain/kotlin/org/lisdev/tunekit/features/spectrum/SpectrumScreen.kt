@@ -375,10 +375,22 @@ private val LANDSCAPE_TOP_BAR_MIN_WIDTH = 640.dp
 /** Font size of the top bar mode tabs and action buttons (titleSmall + 1sp). */
 private val TopBarButtonFontSize = 15.sp
 
+/** Width of the fixed-width main frequency text (displayMedium, `20000.0 Hz`). */
+private val ValueFrequencyTextWidth = 198.dp
+
+/** Width of the fixed-width nearest note label (titleSmall, `C#10`). */
+private val ValueNoteWidth = 35.dp
+
+/** Width of the frequency slot including the nearest note. */
+private val ValueFrequencySlotWidth = 237.dp
+
+/** Width of the fixed-width peak level slot (titleSmall, `−120.0 dBFS`). */
+private val ValueLevelSlotWidth = 95.dp
+
 /** Gap between the frequency text and the nearest note label. */
 private val FrequencyNoteGap = 4.dp
 
-/** Gap between value items of the top bar. */
+/** Gap between the frequency slot and the level slot. */
 private val ValueSlotGap = 6.dp
 
 /** Display ticker period of the visualization (about 60 fps). */
@@ -416,9 +428,7 @@ private fun SpectrumTopBar(
         ) {
             SpectrumModeTabs(settings = settings, viewModel = viewModel)
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp),
+                modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
                 SpectrumValuesBlock(
@@ -484,7 +494,7 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = if (compact) 2.dp else 4.dp
+    val horizontalPadding = 2.dp
     val labelStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
     // 9/3 dp vertical split keeps the label itself centered in the tab and
@@ -544,7 +554,7 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
-    val actionPadding = if (compact) 1.dp else 4.dp
+    val actionPadding = if (compact) 1.dp else 2.dp
     val dotGap = if (compact) 2.dp else 4.dp
     val actionStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
@@ -668,10 +678,10 @@ private fun TopBarAction(
 /**
  * Main peak values of the top bar: the large frequency (`displayMedium`,
  * 32sp) with the nearest note and the level (`titleSmall`, 14sp, matching
- * the tuner secondary labels), all on one row. Text widths are measured and
- * the row scales down only when the actual values do not fit the available
- * width, so the regular readout keeps the tuner sizes instead of shrinking
- * because of worst-case fixed slots.
+ * the tuner secondary labels), all on one row. Slots have fixed widths sized
+ * for the longest values, so the readout never shifts while digits change;
+ * slots and fonts follow the system font scale and shrink together only when
+ * the available width cannot fit them.
  */
 @Composable
 private fun SpectrumValuesBlock(
@@ -752,7 +762,8 @@ private fun SpectrumValuesContent(
         placeholder
     }
     val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
+    val fontScale = density.fontScale.coerceAtLeast(0.01f)
+    val desiredScale = fontScale.coerceAtLeast(1f)
     val boxAlignment = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Alignment.TopCenter
         Alignment.End -> Alignment.TopEnd
@@ -760,74 +771,51 @@ private fun SpectrumValuesContent(
     }
     val frequencyStyle = MaterialTheme.typography.displayMedium
     val secondaryStyle = MaterialTheme.typography.titleSmall
-    val frequencyLayout = remember(textMeasurer, frequencyText, frequencyStyle, density) {
-        textMeasurer.measure(
-            text = frequencyText,
-            style = frequencyStyle,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-    val noteLayout = remember(textMeasurer, noteText, secondaryStyle, density) {
-        textMeasurer.measure(
-            text = noteText,
-            style = secondaryStyle,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-    val levelLayout = remember(textMeasurer, levelText, secondaryStyle, density) {
-        textMeasurer.measure(
-            text = levelText,
-            style = secondaryStyle,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-    val noteGapPx = with(density) { FrequencyNoteGap.toPx() }
-    val slotGapPx = with(density) { ValueSlotGap.toPx() }
-    val naturalWidthPx = frequencyLayout.size.width.toFloat() +
-        noteLayout.size.width +
-        levelLayout.size.width +
-        noteGapPx +
-        slotGapPx
 
     var availableWidthPx by remember { mutableIntStateOf(0) }
     Box(
         modifier = modifier.onSizeChanged { availableWidthPx = it.width },
         contentAlignment = boxAlignment,
     ) {
-        val availablePx = if (availableWidthPx > 0) {
-            availableWidthPx.toFloat()
+        val baseRowWidth = ValueFrequencySlotWidth.value +
+            ValueSlotGap.value +
+            ValueLevelSlotWidth.value
+        val availableWidth = if (availableWidthPx > 0) {
+            with(density) { availableWidthPx.toDp().value }
         } else {
             Float.POSITIVE_INFINITY
         }
-        val fit = if (availablePx.isFinite() && naturalWidthPx > availablePx) {
-            // Small headroom for pixel rounding of the scaled text layouts.
-            (availablePx / naturalWidthPx * 0.995f).coerceAtLeast(0.1f)
+        val maxScale = if (availableWidth.isFinite() && availableWidth > 0f) {
+            availableWidth / baseRowWidth
         } else {
-            1f
+            desiredScale
         }
-        val frequencyFontSize = (frequencyStyle.fontSize.value * fit).sp
-        val secondaryFontSize = (secondaryStyle.fontSize.value * fit).sp
-        val frequencyWidth = with(density) { (frequencyLayout.size.width * fit).toDp() }
-        val noteWidth = with(density) { (noteLayout.size.width * fit).toDp() }
-        val levelWidth = with(density) { (levelLayout.size.width * fit).toDp() }
+        val scale = desiredScale.coerceAtMost(maxScale).coerceAtLeast(0.1f)
+        val spScale = scale / fontScale
+        val frequencyFontSize = (frequencyStyle.fontSize.value * spScale).sp
+        val secondaryFontSize = (secondaryStyle.fontSize.value * spScale).sp
+        val frequencyTextWidth = ValueFrequencyTextWidth * scale
+        val noteWidth = ValueNoteWidth * scale
+        val frequencySlotWidth = ValueFrequencySlotWidth * scale
+        val levelSlotWidth = ValueLevelSlotWidth * scale
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ValueSlotGap * fit),
+            horizontalArrangement = Arrangement.spacedBy(ValueSlotGap * scale),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.width(frequencySlotWidth),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = frequencyText,
                     color = if (hasFrame) White else Gray,
                     style = frequencyStyle.copy(fontSize = frequencyFontSize),
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.width(frequencyWidth),
+                    modifier = Modifier.width(frequencyTextWidth),
                 )
-                Spacer(Modifier.width(FrequencyNoteGap * fit))
+                Spacer(Modifier.width(FrequencyNoteGap * scale))
                 Text(
                     text = noteText,
                     color = Gray,
@@ -837,14 +825,18 @@ private fun SpectrumValuesContent(
                     modifier = Modifier.width(noteWidth),
                 )
             }
-            Text(
-                text = levelText,
-                color = if (hasFrame) White else Gray,
-                style = secondaryStyle.copy(fontSize = secondaryFontSize),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.width(levelWidth),
-            )
+            Box(
+                modifier = Modifier.width(levelSlotWidth),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = levelText,
+                    color = if (hasFrame) White else Gray,
+                    style = secondaryStyle.copy(fontSize = secondaryFontSize),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
