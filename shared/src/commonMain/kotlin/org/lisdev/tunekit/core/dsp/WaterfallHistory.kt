@@ -15,11 +15,7 @@ import kotlin.math.roundToInt
  * @param ceilingDb Upper bound of the encoding range.
  * @return Quantized value in `0..255`.
  */
-fun quantizeDbfs(
-    levelDb: Float,
-    floorDb: Float = SPECTRUM_FLOOR_DB,
-    ceilingDb: Float = SPECTRUM_CEILING_DB,
-): Int {
+fun quantizeDbfs(levelDb: Float, floorDb: Float = SPECTRUM_FLOOR_DB, ceilingDb: Float = SPECTRUM_CEILING_DB): Int {
     require(ceilingDb > floorDb) { "Ceiling must exceed floor" }
     if (levelDb.isNaN()) return 0
     val fraction = ((levelDb - floorDb) / (ceilingDb - floorDb)).coerceIn(0f, 1f)
@@ -34,11 +30,7 @@ fun quantizeDbfs(
  * @param ceilingDb Upper bound of the encoding range.
  * @return Decoded level in dBFS.
  */
-fun dequantizeDbfs(
-    quantized: Int,
-    floorDb: Float = SPECTRUM_FLOOR_DB,
-    ceilingDb: Float = SPECTRUM_CEILING_DB,
-): Float {
+fun dequantizeDbfs(quantized: Int, floorDb: Float = SPECTRUM_FLOOR_DB, ceilingDb: Float = SPECTRUM_CEILING_DB): Float {
     require(ceilingDb > floorDb) { "Ceiling must exceed floor" }
     val clamped = quantized.coerceIn(0, 255)
     return floorDb + (clamped / 255f) * (ceilingDb - floorDb)
@@ -53,11 +45,7 @@ fun dequantizeDbfs(
  * @param historySeconds Requested history duration in seconds.
  * @return Capacity with two spare rows for fractional scrolling.
  */
-fun waterfallCapacityRows(
-    sampleRate: Int,
-    hopSamples: Int,
-    historySeconds: Float,
-): Int {
+fun waterfallCapacityRows(sampleRate: Int, hopSamples: Int, historySeconds: Float): Int {
     require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
     require(hopSamples > 0) { "Hop must be positive: $hopSamples" }
     require(historySeconds > 0f && historySeconds.isFinite()) {

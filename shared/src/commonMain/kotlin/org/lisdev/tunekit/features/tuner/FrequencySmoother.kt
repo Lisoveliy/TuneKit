@@ -46,6 +46,7 @@ internal class FrequencySmoother(
         val previous = smoothed
         val result = when {
             previous == null -> measured
+
             abs(centsBetween(measured, previous)) > octaveGuardCents -> {
                 outlierStreak += 1
                 if (outlierStreak >= guardStreak) {

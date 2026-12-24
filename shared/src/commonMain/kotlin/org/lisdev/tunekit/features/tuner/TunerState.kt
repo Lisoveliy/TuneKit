@@ -59,11 +59,7 @@ internal object TunerTrail {
  * @property mark Monotonic timestamp of the sample.
  */
 @Immutable
-data class TunerTrailPoint(
-    val cents: Float,
-    val inTune: Boolean,
-    val mark: TimeMark,
-)
+data class TunerTrailPoint(val cents: Float, val inTune: Boolean, val mark: TimeMark)
 
 /**
  * Draft state of the tuning editor overlay.

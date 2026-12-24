@@ -85,9 +85,9 @@ import tunekit.shared.generated.resources.spectrum_mode_map
 import tunekit.shared.generated.resources.spectrum_mode_spectrum
 import tunekit.shared.generated.resources.spectrum_no_value
 import tunekit.shared.generated.resources.spectrum_ok
-import tunekit.shared.generated.resources.spectrum_peak
 import tunekit.shared.generated.resources.spectrum_option_ms
 import tunekit.shared.generated.resources.spectrum_option_off
+import tunekit.shared.generated.resources.spectrum_peak
 import tunekit.shared.generated.resources.spectrum_record
 import tunekit.shared.generated.resources.spectrum_recording_error_message
 import tunekit.shared.generated.resources.spectrum_recording_error_title
@@ -248,9 +248,7 @@ internal fun rememberSpectrumViewModelOrNull(): SpectrumViewModel? {
  * @param modifier Modifier for the screen root.
  */
 @Composable
-fun SpectrumScreen(
-    modifier: Modifier = Modifier,
-) {
+fun SpectrumScreen(modifier: Modifier = Modifier) {
     val state = rememberSpectrumUiState()
     val settings = rememberSpectrumSettingsState()
     val viewModel = rememberSpectrumViewModelOrNull()
@@ -329,10 +327,7 @@ fun SpectrumScreen(
  * file locations, or reporting that files could not be saved.
  */
 @Composable
-private fun SpectrumRecordingResultDialog(
-    result: SpectrumRecordingResult,
-    onDismiss: () -> Unit,
-) {
+private fun SpectrumRecordingResultDialog(result: SpectrumRecordingResult, onDismiss: () -> Unit) {
     val title = stringResource(
         if (result.files.isNotEmpty()) {
             Res.string.spectrum_recording_saved_title
@@ -425,8 +420,7 @@ private fun recordingDotPadding(compact: Boolean): Dp =
     if (compact) RecordingDotPaddingCompact else RecordingDotPaddingRegular
 
 /** Size of the recording dot for the given layout density. */
-private fun recordingDotSize(compact: Boolean): Dp =
-    if (compact) RecordingDotSizeCompact else RecordingDotSizeRegular
+private fun recordingDotSize(compact: Boolean): Dp = if (compact) RecordingDotSizeCompact else RecordingDotSizeRegular
 
 /** End padding after the recording timer text for the given layout density. */
 private fun recordingTimerEndPadding(compact: Boolean): Dp =
@@ -589,11 +583,7 @@ private fun SpectrumTopBar(
  * @property required Total width of the main row ([tabs] + [controls] plus
  * the values block in landscape).
  */
-internal data class SpectrumTopBarWidths(
-    val tabs: Float,
-    val controls: Float,
-    val required: Float,
-)
+internal data class SpectrumTopBarWidths(val tabs: Float, val controls: Float, val required: Float)
 
 /**
  * Computes the spectrum top bar row widths from the measured label widths
@@ -725,11 +715,7 @@ private fun recordingIndicatorFitsMainRow(
  * Mode tabs of the top bar: Spectrum, Map and the combined view.
  */
 @Composable
-private fun SpectrumModeTabs(
-    settings: SpectrumSettings,
-    viewModel: SpectrumViewModel?,
-    compact: Boolean = false,
-) {
+private fun SpectrumModeTabs(settings: SpectrumSettings, viewModel: SpectrumViewModel?, compact: Boolean = false) {
     val spectrumLabel = stringResource(Res.string.spectrum_mode_spectrum)
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
@@ -871,11 +857,7 @@ private fun SpectrumControls(
  * on the second level of the top bar when the main row has not enough space.
  */
 @Composable
-private fun RecordingIndicator(
-    elapsedSeconds: Int,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun RecordingIndicator(elapsedSeconds: Int, compact: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -979,10 +961,7 @@ private fun SpectrumValuesBlock(
  * whole readout to every analysis frame.
  */
 @Composable
-private fun rememberSampledFastState(
-    fastState: State<SpectrumFastState>,
-    intervalMs: Long,
-): SpectrumFastState {
+private fun rememberSampledFastState(fastState: State<SpectrumFastState>, intervalMs: Long): SpectrumFastState {
     val sampled by produceState(
         initialValue = SpectrumFastState(),
         key1 = fastState,
@@ -1111,10 +1090,7 @@ private fun SpectrumValuesContent(
  * time constant.
  */
 @Composable
-private fun spectrumLatencyText(
-    settings: SpectrumSettings,
-    fast: SpectrumFastState,
-): String {
+private fun spectrumLatencyText(settings: SpectrumSettings, fast: SpectrumFastState): String {
     val fallback = remember(settings.fftSize, settings.overlap, settings.averaging) {
         LatencyBreakdown(
             sampleDelaySamples = 0,

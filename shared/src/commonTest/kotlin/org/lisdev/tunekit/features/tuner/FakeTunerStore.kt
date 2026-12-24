@@ -9,9 +9,7 @@ import org.lisdev.tunekit.core.settings.TunerStore
  * In-memory [TunerStore] for host tests: returns a configurable load result
  * and records every saved snapshot.
  */
-internal class FakeTunerStore(
-    var loadResult: TunerLoadResult = TunerLoadResult.Empty,
-) : TunerStore {
+internal class FakeTunerStore(var loadResult: TunerLoadResult = TunerLoadResult.Empty) : TunerStore {
 
     /** One persisted snapshot passed to [save]. */
     data class Save(val settings: TunerSettings, val customTunings: List<Tuning>)

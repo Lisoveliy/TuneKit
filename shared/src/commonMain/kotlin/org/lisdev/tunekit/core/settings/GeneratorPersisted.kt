@@ -26,9 +26,7 @@ internal data class GeneratorSettingsDto(
  * Root document of the generator store: a single settings object.
  */
 @Serializable
-internal data class GeneratorStateDto(
-    val settings: GeneratorSettingsDto = GeneratorSettingsDto(),
-)
+internal data class GeneratorStateDto(val settings: GeneratorSettingsDto = GeneratorSettingsDto())
 
 /**
  * Pure codec of the persisted generator settings: converts the domain model

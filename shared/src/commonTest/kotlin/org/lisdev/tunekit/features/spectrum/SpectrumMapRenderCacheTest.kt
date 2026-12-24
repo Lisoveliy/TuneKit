@@ -115,14 +115,18 @@ class SpectrumMapRenderCacheTest {
         val logarithmic = IntArray(1)
 
         cache.fillPixels(
-            linear, 1, 1,
+            linear,
+            1,
+            1,
             newestDisplayTimeSeconds = 0.5,
             historySeconds = 1f,
             floorDb = -100f,
             dbfsScale = SpectrumDbfsScale.Linear,
         )
         cache.fillPixels(
-            logarithmic, 1, 1,
+            logarithmic,
+            1,
+            1,
             newestDisplayTimeSeconds = 0.5,
             historySeconds = 1f,
             floorDb = -100f,

@@ -15,10 +15,7 @@ package org.lisdev.tunekit.features.tuner
  * @param windowSize Number of samples in one analysis window.
  * @param hop Number of samples the window advances after each analysis.
  */
-internal class CaptureWindow(
-    private val windowSize: Int,
-    private val hop: Int,
-) {
+internal class CaptureWindow(private val windowSize: Int, private val hop: Int) {
 
     init {
         require(windowSize > 0) { "Window size must be positive: $windowSize" }

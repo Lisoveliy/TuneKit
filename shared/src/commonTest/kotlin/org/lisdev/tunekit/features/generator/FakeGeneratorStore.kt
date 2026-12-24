@@ -8,9 +8,7 @@ import org.lisdev.tunekit.core.settings.GeneratorStore
  * In-memory [GeneratorStore] for host tests: returns a configurable load
  * result and records every saved snapshot.
  */
-internal class FakeGeneratorStore(
-    var loadResult: GeneratorLoadResult = GeneratorLoadResult.Empty,
-) : GeneratorStore {
+internal class FakeGeneratorStore(var loadResult: GeneratorLoadResult = GeneratorLoadResult.Empty) : GeneratorStore {
 
     /** Snapshots passed to [save] in call order. */
     val saves = mutableListOf<GeneratorSettings>()

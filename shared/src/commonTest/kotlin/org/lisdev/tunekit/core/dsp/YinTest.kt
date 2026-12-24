@@ -234,14 +234,10 @@ class YinTest {
      * full periods inside the window for every tested frequency, which is
      * exactly the input shape YIN expects.
      */
-    private fun sine(
-        frequencyHz: Float,
-        sampleRate: Int,
-        length: Int,
-        amplitude: Float = SINE_AMPLITUDE,
-    ): FloatArray = FloatArray(length) { index ->
-        amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
-    }
+    private fun sine(frequencyHz: Float, sampleRate: Int, length: Int, amplitude: Float = SINE_AMPLITUDE): FloatArray =
+        FloatArray(length) { index ->
+            amplitude * sin(2.0 * PI * frequencyHz * index / sampleRate).toFloat()
+        }
 
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */

@@ -19,11 +19,7 @@ import tunekit.shared.generated.resources.settings
  * @property label Localized label displayed in the navigation bar.
  * @property icon Vector icon displayed above the label in the navigation bar.
  */
-sealed class Destination(
-    val id: String,
-    val label: StringResource,
-    val icon: DrawableResource,
-) {
+sealed class Destination(val id: String, val label: StringResource, val icon: DrawableResource) {
     /** Pitch tuner tool. */
     data object Tuner : Destination("tuner", Res.string.nav_tuner, Res.drawable.ic_tuning_fork)
 

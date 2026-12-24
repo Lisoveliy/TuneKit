@@ -8,9 +8,7 @@ import org.lisdev.tunekit.core.settings.SpectrumStore
  * In-memory [SpectrumStore] for host tests: returns a configurable load
  * result and records every saved snapshot.
  */
-internal class FakeSpectrumStore(
-    var loadResult: SpectrumLoadResult = SpectrumLoadResult.Empty,
-) : SpectrumStore {
+internal class FakeSpectrumStore(var loadResult: SpectrumLoadResult = SpectrumLoadResult.Empty) : SpectrumStore {
 
     /** Snapshots passed to [save] in call order. */
     val saves = mutableListOf<SpectrumSettings>()

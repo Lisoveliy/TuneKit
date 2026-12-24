@@ -39,10 +39,7 @@ val LocalNoteNaming = staticCompositionLocalOf { NoteNaming.Letter }
  * class semitone offset (`0..11`).
  */
 @Immutable
-data class NoteLabeler(
-    val naming: NoteNaming,
-    val solfeggioLabels: List<String>,
-) {
+data class NoteLabeler(val naming: NoteNaming, val solfeggioLabels: List<String>) {
 
     /**
      * Formats a musical note in the configured convention.

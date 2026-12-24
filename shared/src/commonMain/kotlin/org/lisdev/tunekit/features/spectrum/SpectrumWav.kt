@@ -69,12 +69,7 @@ internal fun encodePcm16Le(
  * @param bitsPerSample Bits per sample; only 16-bit PCM is supported.
  * @return Little-endian WAV header of [WAV_HEADER_SIZE] bytes.
  */
-internal fun buildWavHeader(
-    dataBytes: Long,
-    sampleRate: Int,
-    channels: Int = 1,
-    bitsPerSample: Int = 16,
-): ByteArray {
+internal fun buildWavHeader(dataBytes: Long, sampleRate: Int, channels: Int = 1, bitsPerSample: Int = 16): ByteArray {
     require(dataBytes >= 0 && dataBytes <= 0xFFFFFFFFL - 36L) {
         "WAV payload is too large: $dataBytes"
     }

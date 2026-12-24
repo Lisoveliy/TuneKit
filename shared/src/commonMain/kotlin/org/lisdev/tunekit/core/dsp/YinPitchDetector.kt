@@ -19,11 +19,7 @@ class YinPitchDetector(
 
     private val yin = Yin(windowSize = windowSize, threshold = threshold)
 
-    override fun analyze(
-        samples: FloatArray,
-        sampleRate: Int,
-        expectedFrequencyHz: Float?,
-    ): PitchAnalysis {
+    override fun analyze(samples: FloatArray, sampleRate: Int, expectedFrequencyHz: Float?): PitchAnalysis {
         val estimate = yin.findEstimate(
             samples = samples,
             sampleRate = sampleRate,
@@ -52,6 +48,5 @@ class YinPitchDetector(
     }
 
     /** Converts a normalized difference into a `0..1` confidence. */
-    private fun qualityOf(normalizedDifference: Float): Float =
-        (1f - normalizedDifference).coerceIn(0f, 1f)
+    private fun qualityOf(normalizedDifference: Float): Float = (1f - normalizedDifference).coerceIn(0f, 1f)
 }

@@ -10,10 +10,7 @@ import kotlin.math.roundToInt
  * One waterfall strip: a map row pre-reduced to the bitmap column
  * resolution and stored as absolute quantized dB levels (`0..255`).
  */
-internal class SpectrumMapStrip(
-    val timestampSeconds: Double,
-    val columns: ByteArray,
-)
+internal class SpectrumMapStrip(val timestampSeconds: Double, val columns: ByteArray)
 
 /**
  * UI-side cache that turns the waterfall row history into ARGB pixels for
@@ -52,12 +49,7 @@ internal class SpectrumMapRenderCache {
      * @param fftSize FFT size of the rows.
      * @param scale Frequency axis scale.
      */
-    fun update(
-        rows: PersistentList<SpectrumMapRow>,
-        width: Int,
-        fftSize: Int,
-        scale: FrequencyAxisScale,
-    ) {
+    fun update(rows: PersistentList<SpectrumMapRow>, width: Int, fftSize: Int, scale: FrequencyAxisScale) {
         val geometryChanged = width != cachedWidth || fftSize != cachedFftSize || scale != cachedScale
         if (geometryChanged) {
             cachedWidth = width
@@ -256,13 +248,7 @@ internal class SpectrumMapRenderCache {
     }
 
     /** Fills one output pixel row from a single strip. */
-    private fun fillRow(
-        pixels: IntArray,
-        rowOffset: Int,
-        width: Int,
-        columns: ByteArray,
-        lut: IntArray,
-    ) {
+    private fun fillRow(pixels: IntArray, rowOffset: Int, width: Int, columns: ByteArray, lut: IntArray) {
         for (x in 0 until width) {
             val q = columns[x].toInt() and 0xFF
             pixels[rowOffset + x] = lut[q]

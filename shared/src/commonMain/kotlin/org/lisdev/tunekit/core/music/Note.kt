@@ -77,10 +77,7 @@ enum class NoteName(val semitoneOffset: Int, val symbol: String) {
  * @property name Pitch class of the note.
  * @property octave Scientific pitch notation octave, e.g. `4` for `A4`.
  */
-data class Note(
-    val name: NoteName,
-    val octave: Int,
-) {
+data class Note(val name: NoteName, val octave: Int) {
 
     /**
      * Absolute position of the note in semitones counted from `C0`:

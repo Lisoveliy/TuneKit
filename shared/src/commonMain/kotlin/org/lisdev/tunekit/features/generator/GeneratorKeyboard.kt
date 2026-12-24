@@ -23,10 +23,7 @@ internal val WHITE_KEY_SEMITONES: List<Int> = listOf(0, 2, 4, 5, 7, 9, 11)
  * @property boundaryWhiteIndex White key index after which the black key sits.
  * @property semitoneOffset Semitone offset of the black key within the octave.
  */
-internal data class BlackKeyPlacement(
-    val boundaryWhiteIndex: Int,
-    val semitoneOffset: Int,
-)
+internal data class BlackKeyPlacement(val boundaryWhiteIndex: Int, val semitoneOffset: Int)
 
 /** Placements of the five black keys inside one octave. */
 internal val BLACK_KEY_PLACEMENTS: List<BlackKeyPlacement> = listOf(

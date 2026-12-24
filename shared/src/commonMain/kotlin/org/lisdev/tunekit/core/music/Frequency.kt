@@ -67,11 +67,7 @@ fun centsBetween(measuredHz: Float, referenceHz: Float): Float = 1200f * log2(me
  * @property centsOffset Signed deviation of the measured frequency from
  * [frequency] in cents.
  */
-data class PitchTarget(
-    val note: Note?,
-    val frequency: Float,
-    val centsOffset: Float,
-)
+data class PitchTarget(val note: Note?, val frequency: Float, val centsOffset: Float)
 
 /**
  * Finds the nearest chromatic pitch for the measured frequency: the nearest

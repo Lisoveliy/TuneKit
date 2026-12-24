@@ -67,6 +67,5 @@ expect class AudioCapture() {
  * the permission problem apart from a missing or busy microphone, which
  * fails with a plain [IllegalStateException] instead.
  */
-class MicrophonePermissionDeniedException(
-    message: String = "The microphone permission is not granted",
-) : IllegalStateException(message)
+class MicrophonePermissionDeniedException(message: String = "The microphone permission is not granted") :
+    IllegalStateException(message)

@@ -39,9 +39,7 @@ internal interface SpectrumCapture {
  *
  * @param capture Platform capture instance of this attempt.
  */
-internal class AudioSpectrumCapture(
-    private val capture: AudioCapture = AudioCapture(),
-) : SpectrumCapture {
+internal class AudioSpectrumCapture(private val capture: AudioCapture = AudioCapture()) : SpectrumCapture {
 
     override fun start(): Flow<FloatArray> = capture.start()
 

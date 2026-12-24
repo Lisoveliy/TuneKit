@@ -15,10 +15,7 @@ import kotlin.math.sqrt
  * @param fftSize FFT window length in samples; a power of two of at least 2.
  * @param sampleRate Sample rate in hertz.
  */
-class SpectrumTransform(
-    val fftSize: Int,
-    val sampleRate: Int,
-) {
+class SpectrumTransform(val fftSize: Int, val sampleRate: Int) {
 
     init {
         require(sampleRate > 0) { "Sample rate must be positive: $sampleRate" }
@@ -45,11 +42,7 @@ class SpectrumTransform(
      * @param output Destination array of at least [binCount] entries;
      * overwritten with dBFS levels from -120 to 0.
      */
-    fun computeDb(
-        samples: FloatArray,
-        offset: Int = 0,
-        output: FloatArray,
-    ) {
+    fun computeDb(samples: FloatArray, offset: Int = 0, output: FloatArray) {
         require(offset >= 0 && offset + fftSize <= samples.size) {
             "Window [$offset, ${offset + fftSize}) does not fit in ${samples.size} samples"
         }

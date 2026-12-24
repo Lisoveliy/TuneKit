@@ -133,13 +133,10 @@ class PitchDetectorContractTest {
     }
 
     /** Builds a pure sine with zero starting phase. */
-    private fun sine(
-        frequencyHz: Float,
-        length: Int,
-        amplitude: Float = SINE_AMPLITUDE,
-    ): FloatArray = FloatArray(length) { index ->
-        amplitude * sin(2.0 * PI * frequencyHz * index / SAMPLE_RATE).toFloat()
-    }
+    private fun sine(frequencyHz: Float, length: Int, amplitude: Float = SINE_AMPLITUDE): FloatArray =
+        FloatArray(length) { index ->
+            amplitude * sin(2.0 * PI * frequencyHz * index / SAMPLE_RATE).toFloat()
+        }
 
     private companion object {
         /** Sample rate of the synthetic signals in hertz. */

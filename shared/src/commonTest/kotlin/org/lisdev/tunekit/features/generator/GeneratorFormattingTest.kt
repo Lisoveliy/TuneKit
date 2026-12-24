@@ -76,7 +76,7 @@ class GeneratorFormattingTest {
         for (khz in 11..19) {
             assertTrue(
                 ticks.any { it.frequencyHz == khz * 1_000f && !it.major },
-                "Missing minor tick at ${khz} kHz",
+                "Missing minor tick at $khz kHz",
             )
         }
         assertEquals(11, ticks.count { it.frequencyHz in 10_000f..20_000f })

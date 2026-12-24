@@ -9,10 +9,7 @@ import org.lisdev.tunekit.core.music.Tuning
  * @property settings Settings restored from the store.
  * @property customTunings User-defined tunings restored from the store.
  */
-data class PersistedTunerState(
-    val settings: TunerSettings,
-    val customTunings: List<Tuning>,
-)
+data class PersistedTunerState(val settings: TunerSettings, val customTunings: List<Tuning>)
 
 /**
  * Result of reading the persistent tuner store.

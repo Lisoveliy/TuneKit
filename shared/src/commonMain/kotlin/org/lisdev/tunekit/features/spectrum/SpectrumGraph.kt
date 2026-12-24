@@ -18,9 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -209,8 +209,7 @@ internal fun SpectrumGraphView(
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
             val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
-            fun yFor(level: Float): Float =
-                plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
+            fun yFor(level: Float): Float = plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
 
             dbLevels.forEachIndexed { index, level ->
                 val y = yFor(level)
@@ -259,8 +258,7 @@ internal fun SpectrumGraphView(
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
             val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
-            fun yFor(level: Float): Float =
-                plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
+            fun yFor(level: Float): Float = plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
 
             clipRect(left = plotLeft, top = plotTop, right = plotRight, bottom = plotBottom) {
                 val hasFrame = frozen != null || holder.hasFrame()

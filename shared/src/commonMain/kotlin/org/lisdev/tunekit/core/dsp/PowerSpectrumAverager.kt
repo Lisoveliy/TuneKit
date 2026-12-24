@@ -56,11 +56,7 @@ class PowerSpectrumAverager(
      * @param outputDb Destination array of at least [binCount] entries; may
      * be the same array as [inputDb].
      */
-    fun process(
-        inputDb: FloatArray,
-        deltaSeconds: Float,
-        outputDb: FloatArray,
-    ) {
+    fun process(inputDb: FloatArray, deltaSeconds: Float, outputDb: FloatArray) {
         require(inputDb.size >= binCount) { "Input has ${inputDb.size} bins, expected $binCount" }
         require(outputDb.size >= binCount) { "Output has ${outputDb.size} bins, expected $binCount" }
 

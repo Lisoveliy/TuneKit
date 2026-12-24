@@ -59,7 +59,8 @@ class GeneratorViewModel internal constructor(
     private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
     private val externalScope: CoroutineScope? = null,
     sampleRate: Int = AudioFormatSpec.SAMPLE_RATE,
-) : ViewModel(), ScreenActivationAware {
+) : ViewModel(),
+    ScreenActivationAware {
 
     /**
      * Public no-argument constructor used by the platform ViewModel factory;
@@ -400,10 +401,9 @@ class GeneratorViewModel internal constructor(
     }
 
     /** Delay before releasing the output: buffer drain + fade-out + margin. */
-    private fun releaseDelayMs(): Long =
-        output.bufferDurationMs.coerceAtLeast(0L) +
-            SignalGenerator.FADE_DURATION_MS +
-            RELEASE_MARGIN_MS
+    private fun releaseDelayMs(): Long = output.bufferDurationMs.coerceAtLeast(0L) +
+        SignalGenerator.FADE_DURATION_MS +
+        RELEASE_MARGIN_MS
 
     /** Starts the stream if needed and ramps the tone in. */
     private fun startPlayback() {

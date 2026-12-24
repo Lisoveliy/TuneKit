@@ -78,12 +78,6 @@ import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
-import tunekit.shared.generated.resources.ic_arrow_left
-import tunekit.shared.generated.resources.ic_arrow_right
-import tunekit.shared.generated.resources.ic_wave_saw
-import tunekit.shared.generated.resources.ic_wave_sine
-import tunekit.shared.generated.resources.ic_wave_square
-import tunekit.shared.generated.resources.ic_wave_triangle
 import tunekit.shared.generated.resources.generator_decrease_frequency
 import tunekit.shared.generated.resources.generator_frequency_description
 import tunekit.shared.generated.resources.generator_frequency_range_error
@@ -105,6 +99,12 @@ import tunekit.shared.generated.resources.generator_waveform_saw
 import tunekit.shared.generated.resources.generator_waveform_sine
 import tunekit.shared.generated.resources.generator_waveform_square
 import tunekit.shared.generated.resources.generator_waveform_triangle
+import tunekit.shared.generated.resources.ic_arrow_left
+import tunekit.shared.generated.resources.ic_arrow_right
+import tunekit.shared.generated.resources.ic_wave_saw
+import tunekit.shared.generated.resources.ic_wave_sine
+import tunekit.shared.generated.resources.ic_wave_square
+import tunekit.shared.generated.resources.ic_wave_triangle
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_ok
 import tunekit.shared.generated.resources.unit_hz
@@ -181,9 +181,7 @@ internal fun rememberGeneratorViewModelOrNull(): GeneratorViewModel? {
  * @param modifier Modifier for the screen root.
  */
 @Composable
-fun GeneratorScreen(
-    modifier: Modifier = Modifier,
-) {
+fun GeneratorScreen(modifier: Modifier = Modifier) {
     val state = rememberGeneratorUiState()
     val settings = rememberGeneratorSettingsState()
     val viewModel = rememberGeneratorViewModelOrNull()
@@ -579,11 +577,7 @@ private fun GeneratorModeSelector(
  * [AccentGreen] while playing.
  */
 @Composable
-private fun PlayStopButton(
-    isPlaying: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun PlayStopButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(if (isPlaying) Res.string.generator_stop else Res.string.generator_play)
     TuneKitButton(
         label = label,
@@ -1073,11 +1067,7 @@ private data class KeyboardKeyLabel(
 )
 
 /** Pre-measured label of a black key with its position inside the keyboard. */
-private data class PositionedBlackKey(
-    val octaveOffset: Int,
-    val boundaryWhiteIndex: Int,
-    val label: KeyboardKeyLabel,
-)
+private data class PositionedBlackKey(val octaveOffset: Int, val boundaryWhiteIndex: Int, val label: KeyboardKeyLabel)
 
 /**
  * Frequency input dialog opened by tapping the large frequency value:
@@ -1085,11 +1075,7 @@ private data class PositionedBlackKey(
  * range error for invalid text and confirms only valid input.
  */
 @Composable
-private fun GeneratorFrequencyDialog(
-    initialFrequencyHz: Float,
-    onDismiss: () -> Unit,
-    onConfirm: (Float) -> Unit,
-) {
+private fun GeneratorFrequencyDialog(initialFrequencyHz: Float, onDismiss: () -> Unit, onConfirm: (Float) -> Unit) {
     var text by rememberSaveable { mutableStateOf(generatorFrequencyInputText(initialFrequencyHz)) }
     val title = stringResource(Res.string.generator_frequency_title)
     val hzUnit = stringResource(Res.string.unit_hz)

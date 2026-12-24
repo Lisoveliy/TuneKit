@@ -46,12 +46,7 @@ data class SpectrumFrame(
  * @param averagingTauMs Averaging time constant in milliseconds; `0`
  * disables smoothing.
  */
-class SpectrumAnalyzer(
-    val fftSize: Int,
-    val sampleRate: Int,
-    val hopSamples: Int,
-    val averagingTauMs: Int,
-) {
+class SpectrumAnalyzer(val fftSize: Int, val sampleRate: Int, val hopSamples: Int, val averagingTauMs: Int) {
 
     init {
         require(fftSize >= 2) { "FFT size must be at least 2: $fftSize" }

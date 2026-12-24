@@ -76,7 +76,10 @@ class SignalGeneratorTest {
         val fadeOut = generator.renderChunks(fadeSamples + 64)
         val earlyPeak = fadeOut.copyOfRange(0, 100).maxOf { abs(it) }
         assertTrue(earlyPeak > 0.05f, "The fade-out must not cut the tone abruptly, peak=$earlyPeak")
-        assertTrue(fadeOut.copyOfRange(fadeSamples, fadeOut.size).all { it == 0f }, "Tail after fade-out must be silent")
+        assertTrue(
+            fadeOut.copyOfRange(fadeSamples, fadeOut.size).all { it == 0f },
+            "Tail after fade-out must be silent",
+        )
     }
 
     @Test

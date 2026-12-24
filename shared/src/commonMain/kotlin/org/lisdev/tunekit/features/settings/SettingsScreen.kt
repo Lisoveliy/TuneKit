@@ -161,10 +161,7 @@ internal fun rememberTunerSettingsState(): TunerSettings {
  * @param initialSection Section to scroll to when the screen opens.
  */
 @Composable
-fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    initialSection: SettingsSection = SettingsSection.General,
-) {
+fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSection = SettingsSection.General) {
     val state = rememberSettingsUiState()
     val viewModel = rememberSettingsViewModelOrNull()
     val tunerSettings = rememberTunerSettingsState()
@@ -313,10 +310,7 @@ internal fun SettingsContent(
  * @param onLanguageSelected Callback invoked when an option is tapped.
  */
 @Composable
-private fun LanguageSelector(
-    language: AppLanguage,
-    onLanguageSelected: (AppLanguage) -> Unit,
-) {
+private fun LanguageSelector(language: AppLanguage, onLanguageSelected: (AppLanguage) -> Unit) {
     val sectionLabel = stringResource(Res.string.settings_language)
     SettingsSectionTitle(text = sectionLabel)
     Spacer(Modifier.height(8.dp))
@@ -351,12 +345,7 @@ private fun LanguageSelector(
  * @param onClick Callback invoked on tap.
  */
 @Composable
-private fun LanguageOption(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
+private fun LanguageOption(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -387,10 +376,7 @@ private fun LanguageOption(
  * @param onNoteNamingSelected Callback invoked when an option is tapped.
  */
 @Composable
-private fun NoteNamingSelector(
-    noteNaming: NoteNaming,
-    onNoteNamingSelected: (NoteNaming) -> Unit,
-) {
+private fun NoteNamingSelector(noteNaming: NoteNaming, onNoteNamingSelected: (NoteNaming) -> Unit) {
     SettingsOptionRow(
         label = stringResource(Res.string.settings_note_names),
         options = listOf(
@@ -408,9 +394,7 @@ private fun NoteNamingSelector(
  * @param onClick Callback invoked on tap.
  */
 @Composable
-private fun ResetButton(
-    onClick: () -> Unit,
-) {
+private fun ResetButton(onClick: () -> Unit) {
     TuneKitButton(
         label = stringResource(Res.string.settings_reset),
         onClick = onClick,
@@ -428,10 +412,7 @@ private fun ResetButton(
  * @param modifier Modifier for the section root.
  */
 @Composable
-private fun AboutSection(
-    version: String,
-    modifier: Modifier = Modifier,
-) {
+private fun AboutSection(version: String, modifier: Modifier = Modifier) {
     val appName = stringResource(Res.string.app_name)
     val copyright = stringResource(Res.string.app_copyright)
     val license = stringResource(Res.string.app_license)
@@ -482,10 +463,7 @@ private fun AboutSection(
  * @param onDismiss Invoked when the pop-up is dismissed.
  */
 @Composable
-private fun ResetConfirmationDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun ResetConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(Res.string.settings_reset_title)
     val message = stringResource(Res.string.settings_reset_message)
     val confirmLabel = stringResource(Res.string.settings_reset_confirm)

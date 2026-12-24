@@ -52,8 +52,7 @@ private const val PNG_BOTTOM = 64f
  * `WRITE_EXTERNAL_STORAGE`) and fall back to the app-specific media
  * directory when the legacy permission is denied or publishing fails.
  */
-internal actual fun createSpectrumRecordingBackend(): SpectrumRecordingBackend =
-    AndroidSpectrumRecordingBackend()
+internal actual fun createSpectrumRecordingBackend(): SpectrumRecordingBackend = AndroidSpectrumRecordingBackend()
 
 /**
  * Requests `WRITE_EXTERNAL_STORAGE` on Android API 24–28 when it is not
@@ -73,12 +72,11 @@ internal actual fun requestLegacyStoragePermissionIfNeeded() {
 /** Android backend opening [AndroidSpectrumRecordingSession] instances. */
 private class AndroidSpectrumRecordingBackend : SpectrumRecordingBackend {
 
-    override fun openSession(format: SpectrumRecordFormat): SpectrumRecordingSession? =
-        try {
-            AndroidSpectrumRecordingSession(AppContextHolder.context, format)
-        } catch (_: Exception) {
-            null
-        }
+    override fun openSession(format: SpectrumRecordFormat): SpectrumRecordingSession? = try {
+        AndroidSpectrumRecordingSession(AppContextHolder.context, format)
+    } catch (_: Exception) {
+        null
+    }
 
     override fun openMapBuffer(fftSize: Int): RecordingMapBuffer =
         AndroidRecordingMapBuffer(fftSize, AppContextHolder.context.cacheDir)
@@ -90,10 +88,7 @@ private class AndroidSpectrumRecordingBackend : SpectrumRecordingBackend {
  * app cache directory. Memory use stays bounded regardless of recording
  * length; the file is deleted on [close].
  */
-internal class AndroidRecordingMapBuffer(
-    fftSize: Int,
-    cacheDir: File,
-) : RecordingMapBuffer {
+internal class AndroidRecordingMapBuffer(fftSize: Int, cacheDir: File) : RecordingMapBuffer {
 
     private val binCount: Int = fftSize / 2 + 1
     private val recordSize: Int = RECORD_TIMESTAMP_BYTES + binCount
@@ -176,10 +171,8 @@ private const val RECORD_TIMESTAMP_BYTES = 8
  * size and the file is published. PNG rendering happens on the calling
  * background thread.
  */
-private class AndroidSpectrumRecordingSession(
-    private val context: Context,
-    format: SpectrumRecordFormat,
-) : SpectrumRecordingSession {
+private class AndroidSpectrumRecordingSession(private val context: Context, format: SpectrumRecordFormat) :
+    SpectrumRecordingSession {
 
     private val baseName: String
     private val includeWav: Boolean = format == SpectrumRecordFormat.Wav ||
@@ -456,11 +449,7 @@ private class AndroidSpectrumRecordingSession(
     }
 
     /** Saves into the app-specific external media directory. */
-    private fun saveAppSpecific(
-        directoryType: String,
-        fileName: String,
-        write: (File) -> Unit,
-    ): String? = try {
+    private fun saveAppSpecific(directoryType: String, fileName: String, write: (File) -> Unit): String? = try {
         val base = context.getExternalFilesDir(directoryType) ?: File(context.filesDir, directoryType)
         val dir = File(base, "TuneKit")
         if (!dir.exists() && !dir.mkdirs()) return null

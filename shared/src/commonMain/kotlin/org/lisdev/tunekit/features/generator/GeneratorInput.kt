@@ -11,7 +11,7 @@ private const val MAX_GENERATOR_FREQUENCY_INPUT_LENGTH = 12
 /**
  * Filters the raw text typed into the generator frequency field: keeps digits
  * and a single decimal separator, normalizing the comma to a dot so both `.`
- * and the `,` produced by decimal keyboards in locales such as Russian are
+ * and the `, ` produced by decimal keyboards in locales such as Russian are
  * accepted.
  *
  * @param raw Unfiltered text from the field.
@@ -29,7 +29,7 @@ internal fun filterGeneratorFrequencyInput(raw: String): String? {
  * Parses the text of the generator frequency field into a frequency inside
  * the supported `20.0 – 20000.0 Hz` range, rounded to 0.1 Hz.
  *
- * @param text Text of the field, with either `.` or `,` as the decimal
+ * @param text Text of the field, with either `.` or `, ` as the decimal
  * separator.
  * @return Parsed frequency in hertz, or `null` when the text is empty,
  * malformed or outside the generator range.
@@ -48,5 +48,4 @@ internal fun parseGeneratorFrequencyInput(text: String): Float? {
  * @param frequencyHz Frequency in hertz.
  * @return Text representation with one decimal place.
  */
-internal fun generatorFrequencyInputText(frequencyHz: Float): String =
-    formatGeneratorFrequency(frequencyHz)
+internal fun generatorFrequencyInputText(frequencyHz: Float): String = formatGeneratorFrequency(frequencyHz)

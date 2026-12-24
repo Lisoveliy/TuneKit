@@ -120,7 +120,7 @@ class RealRecordingTunerTest {
                 val step = abs(cents(current, previous))
                 assertTrue(
                     step <= MAX_TAIL_STEP_CENTS,
-                    "$fixture ($algorithm): tail step ${step} cents at ${frames[frameIndex].timeSeconds} s",
+                    "$fixture ($algorithm): tail step $step cents at ${frames[frameIndex].timeSeconds} s",
                 )
                 previous = current
             }
@@ -170,7 +170,7 @@ class RealRecordingTunerTest {
             val median = deviations[deviations.size / 2]
             assertTrue(
                 abs(median) <= MAX_MEDIAN_CENTS,
-                "${note.label}: median deviation ${median} cents in $fixture",
+                "${note.label}: median deviation $median cents in $fixture",
             )
         }
     }
@@ -190,10 +190,7 @@ class RealRecordingTunerTest {
      * Feeds the decoded samples through the production measurement engine
      * and records every pitch frame with its window end time.
      */
-    private fun analyze(
-        samples: FloatArray,
-        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
-    ): List<FrameAt> {
+    private fun analyze(samples: FloatArray, algorithm: PitchAlgorithm = PitchAlgorithm.Yin): List<FrameAt> {
         val detector = createTestDetector(algorithm)
         val windowSize = detector.windowSize
         val engine = TunerMeasurementEngine(

@@ -192,13 +192,7 @@ actual class AudioSignal : HitSignal {
  * @param amplitude Peak amplitude of the sine; `0f..1f`.
  * @return 16-bit PCM samples scaled by `Short.MAX_VALUE`.
  */
-private fun beepPcm(
-    frames: Int,
-    frequencyHz: Float,
-    sampleRate: Int,
-    fadeFrames: Int,
-    amplitude: Float,
-): ShortArray {
+private fun beepPcm(frames: Int, frequencyHz: Float, sampleRate: Int, fadeFrames: Int, amplitude: Float): ShortArray {
     val samples = ShortArray(frames)
     for (index in 0 until frames) {
         val fade = when {

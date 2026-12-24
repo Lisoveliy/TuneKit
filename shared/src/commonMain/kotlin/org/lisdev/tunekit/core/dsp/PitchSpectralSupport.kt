@@ -15,9 +15,7 @@ import kotlin.math.sqrt
  * @param windowSize Number of samples of a full analysis window; shorter
  * inputs are analyzed with a rectangular window.
  */
-internal class PitchSpectralSupport(
-    private val windowSize: Int,
-) {
+internal class PitchSpectralSupport(private val windowSize: Int) {
 
     /** Symmetric Hann window matching the one used by the YIN estimator. */
     private val hannWindow = FloatArray(windowSize) { index ->
@@ -36,12 +34,7 @@ internal class PitchSpectralSupport(
      * @param baseFrequencyHz Expected fundamental frequency in hertz.
      * @return Support values or `null` when the frame is silent.
      */
-    fun evaluate(
-        samples: FloatArray,
-        size: Int,
-        sampleRate: Int,
-        baseFrequencyHz: Float,
-    ): Support? {
+    fun evaluate(samples: FloatArray, size: Int, sampleRate: Int, baseFrequencyHz: Float): Support? {
         var energy = 0.0
         for (index in 0 until size) {
             val sample = samples[index].toDouble()
@@ -66,12 +59,7 @@ internal class PitchSpectralSupport(
     }
 
     /** Hann-windowed Goertzel magnitude of one frequency in the frame. */
-    private fun spectralMagnitude(
-        samples: FloatArray,
-        size: Int,
-        sampleRate: Int,
-        frequencyHz: Float,
-    ): Double {
+    private fun spectralMagnitude(samples: FloatArray, size: Int, sampleRate: Int, frequencyHz: Float): Double {
         val coefficient = 2.0 * cos(2.0 * PI * frequencyHz / sampleRate)
         var previous = 0.0
         var previousPrevious = 0.0
@@ -96,10 +84,7 @@ internal class PitchSpectralSupport(
      * @property odd Sum of the 1x, 3x and 5x magnitudes divided by RMS.
      * @property fundamental Magnitude of the 1x fundamental divided by RMS.
      */
-    data class Support(
-        val odd: Float,
-        val fundamental: Float,
-    )
+    data class Support(val odd: Float, val fundamental: Float)
 
     private companion object {
         /** Odd harmonics used by the spectral continuation check. */

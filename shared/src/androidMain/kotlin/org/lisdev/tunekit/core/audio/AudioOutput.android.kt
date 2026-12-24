@@ -83,11 +83,13 @@ private class AndroidAudioOutput : AudioOutput {
                 null
             }
             val created = lowLatencyTrack
-                ?: (if (lowLatencySupported) {
-                    createTrack(attributes, format, safeBytes, lowLatency = true)
-                } else {
-                    null
-                })
+                ?: (
+                    if (lowLatencySupported) {
+                        createTrack(attributes, format, safeBytes, lowLatency = true)
+                    } else {
+                        null
+                    }
+                    )
                 ?: createTrack(attributes, format, safeBytes, lowLatency = false)
                 ?: throw IllegalStateException("AudioTrack initialization failed")
             val startedWithLowLatency = lowLatencyTrack != null
@@ -222,8 +224,9 @@ private class AndroidAudioOutput : AudioOutput {
                 val now = System.nanoTime()
                 if (now - lastStatsAtNanos >= STATS_PERIOD_NANOS) {
                     lastStatsAtNanos = now
+                    val framesPerSec = frames * NANOS_PER_SECOND / (now - startedAtNanos).coerceAtLeast(1L)
                     DebugTelemetry.log("output") {
-                        "stats frames=$frames framesPerSec=${frames * NANOS_PER_SECOND / (now - startedAtNanos).coerceAtLeast(1L)} " +
+                        "stats frames=$frames framesPerSec=$framesPerSec " +
                             "capacityFrames=${activeTrack.bufferCapacityInFrames} " +
                             "bufferFrames=${activeTrack.bufferSizeInFrames} " +
                             "underruns=${activeTrack.underrunCount} perf=${activeTrack.safePerformanceMode()}"
