@@ -14,6 +14,9 @@ enum class SettingsSection(val id: String) {
     /** Top of the settings screen: language, reset and about. */
     General("general"),
 
+    /** Rarely changed settings of the tuner. */
+    Tuner("tuner"),
+
     /** Rarely changed settings of the spectrum analyzer. */
     Spectrum("spectrum"),
 }

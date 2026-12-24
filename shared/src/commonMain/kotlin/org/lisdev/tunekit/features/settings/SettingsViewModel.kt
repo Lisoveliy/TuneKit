@@ -4,17 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.app.AppInfo
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.AppSettingsStore
 import org.lisdev.tunekit.core.settings.SpectrumSettings
+import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.settings.createAppSettingsStore
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsRepository
+import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
+import org.lisdev.tunekit.features.tuner.TuningRepository
 
 /**
  * Immutable UI state of the settings screen exposed by [SettingsViewModel].
@@ -37,24 +44,26 @@ data class SettingsUiState(
  * ViewModel of the settings screen. Owns the application-level language:
  * restores it from the [AppSettingsStore] once at start and persists every
  * selection. Exposes the shared [SpectrumSettingsRepository] state and
- * actions for the `Spectrum` section, so edits there are immediately seen by
- * the spectrum screen (the same repository instance backs it). The build
- * version of [AppInfo] is captured once for the About section. The tuner
- * state itself is not touched here — resetting it goes through the tuner
- * ViewModel, which owns the tuner store.
+ * actions for the `Spectrum` section and the shared tuner repository
+ * settings for the `Tuner` section, so edits there are immediately seen by
+ * the tool screens (the same repository instances back them). The build
+ * version of [AppInfo] is captured once for the About section.
  */
 class SettingsViewModel internal constructor(
     private val store: AppSettingsStore,
     private val spectrumRepository: SpectrumSettingsRepository,
+    private val tunerRepository: TuningRepository,
 ) : ViewModel() {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
-     * factory; the shared repository is resolved from [SpectrumSettingsGraph].
+     * factory; the shared repositories are resolved from
+     * [SpectrumSettingsGraph] and [TunerSettingsGraph].
      */
     constructor() : this(
         store = createAppSettingsStore(),
         spectrumRepository = SpectrumSettingsGraph.repository,
+        tunerRepository = TunerSettingsGraph.repository,
     )
 
     private val _uiState = MutableStateFlow(SettingsUiState(version = AppInfo.versionName))
@@ -65,9 +74,15 @@ class SettingsViewModel internal constructor(
     /** Shared spectrum analyzer settings shown in the `Spectrum` section. */
     val spectrumSettings: StateFlow<SpectrumSettings> = spectrumRepository.settings
 
+    /** Shared tuner settings shown in the `Tuner` section. */
+    val tunerSettings: StateFlow<TunerSettings> = tunerRepository.state
+        .map { it.settings }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TunerSettings())
+
     init {
         loadLanguage()
         viewModelScope.launch { spectrumRepository.load() }
+        viewModelScope.launch { tunerRepository.load() }
     }
 
     /**
@@ -85,8 +100,24 @@ class SettingsViewModel internal constructor(
         spectrumRepository.resetToDefaults()
     }
 
+    /**
+     * Selects the pitch detection backend of the tuner and persists it
+     * through the shared tuner repository.
+     *
+     * @param algorithm Selected pitch detection algorithm.
+     */
+    fun updateTunerAlgorithm(algorithm: PitchAlgorithm) {
+        tunerRepository.updateSettings { it.copy(pitchAlgorithm = algorithm) }
+    }
+
+    /** Restores the factory defaults of the tuner. */
+    fun resetTunerToDefaults() {
+        tunerRepository.resetToDefaults()
+    }
+
     override fun onCleared() {
         spectrumRepository.flush()
+        tunerRepository.flush()
         super.onCleared()
     }
 

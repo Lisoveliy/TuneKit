@@ -15,10 +15,13 @@
     <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
     <string name="settings_reset_confirm">Сбросить</string>
 
-    <!-- Spectrum settings section -->
+    <!-- Tool settings sections -->
+    <string name="settings_section_tuner">Тюнер</string>
     <string name="settings_section_spectrum">Спектр</string>
     <string name="spectrum_fft_size">Размер FFT</string>
+    <string name="spectrum_fft_size_description">Больший размер FFT даёт лучшее разрешение по частоте, но более редкие обновления.</string>
     <string name="spectrum_overlap">Перекрытие (hop)</string>
+    <string name="spectrum_overlap_description">Чем выше перекрытие, тем чаще обновляется спектр и выше нагрузка на процессор.</string>
     <string name="spectrum_averaging">Усреднение</string>
     <string name="spectrum_scale">Шкала частот</string>
     <string name="spectrum_peak_hold">Удержание пиков</string>
@@ -90,6 +93,11 @@
     <!-- Tuner settings panel -->
     <string name="tuner_mode_chromatic">Хроматический</string>
     <string name="tuner_mode_auto">Авто</string>
+    <string name="tuner_algorithm">Алгоритм</string>
+    <string name="tuner_algorithm_yin">YIN</string>
+    <string name="tuner_algorithm_fft">FFT</string>
+    <string name="tuner_algorithm_description_yin">Стабильный и чувствительный алгоритм (по умолчанию).</string>
+    <string name="tuner_algorithm_description_fft">Точный, но более медленный и менее чувствительный (экспериментально).</string>
     <string name="tuner_sound">Звук</string>
     <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">Опорная частота A4</string>

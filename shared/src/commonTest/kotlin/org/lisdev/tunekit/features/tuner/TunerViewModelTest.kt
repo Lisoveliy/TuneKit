@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.audio.HitSignal
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -204,6 +205,38 @@ class TunerViewModelTest {
 
         assertEquals(2, attempts)
         assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
+    }
+
+    @Test
+    fun changingPitchAlgorithmPersistsAndRestartsMeasurement() = runTest {
+        val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
+        var attempts = 0
+        val viewModel = TunerViewModel(
+            repository = repository,
+            sourceFactory = {
+                attempts += 1
+                MockTunerSource(listOf(PitchFrame(440f)))
+            },
+            signal = RecordingSignal(),
+            permissionGranted = { true },
+            measurementDispatcher = StandardTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+        runCurrent()
+        viewModel.setScreenActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+        assertEquals(1, attempts)
+
+        viewModel.setPitchAlgorithm(PitchAlgorithm.Fft)
+        runCurrent()
+        assertEquals(PitchAlgorithm.Fft, repository.state.value.settings.pitchAlgorithm)
+        assertEquals(2, attempts)
+
+        // Selecting the already active algorithm must not restart the capture.
+        viewModel.setPitchAlgorithm(PitchAlgorithm.Fft)
+        runCurrent()
+        assertEquals(2, attempts)
     }
 
     @Test

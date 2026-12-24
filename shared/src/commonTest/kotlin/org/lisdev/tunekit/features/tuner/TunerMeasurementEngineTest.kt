@@ -1,5 +1,9 @@
 package org.lisdev.tunekit.features.tuner
 
+import org.lisdev.tunekit.core.dsp.PitchAnalysis
+import org.lisdev.tunekit.core.dsp.PitchCandidate
+import org.lisdev.tunekit.core.dsp.PitchDetector
+import org.lisdev.tunekit.core.dsp.YinPitchDetector
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -230,9 +234,58 @@ class TunerMeasurementEngineTest {
         assertEquals(440f, tail, 440f * MAX_RELATIVE_ERROR)
     }
 
+    @Test
+    fun lowQualityContinuationKeepsSustainAtLastStablePitch() {
+        val results = buildList {
+            repeat(2) { add(PitchAnalysis(primary = PitchCandidate(440f, quality = 0.98f))) }
+            repeat(12) {
+                add(
+                    PitchAnalysis(
+                        continuation = PitchCandidate(450f, quality = 0.80f),
+                        expectedPitchPresent = true,
+                    ),
+                )
+            }
+        }
+        val engine = TunerMeasurementEngine(
+            detector = ScriptedPitchDetector(results),
+            hop = HOP,
+        )
+        val signal = FloatArray(CHUNK_SIZE) { 0.1f }
+        val frames = mutableListOf<PitchFrame>()
+        repeat(24) { frames += engine.process(signal) }
+
+        assertEquals(23, frames.size)
+        assertEquals(440f, frames[0].frequencyHz)
+        assertEquals(440f, frames[1].frequencyHz)
+        // A continuation below the stable-quality bound must keep tracking at
+        // the last stable pitch for its whole duration instead of expiring
+        // through the short hold and cutting the sustain.
+        for (index in 2..13) {
+            assertEquals(440f, frames[index].frequencyHz, "Frame $index dropped: ${frames[index]}")
+        }
+        assertNull(frames.last().frequencyHz)
+    }
+
+    /** Detector returning pre-scripted analysis results in order. */
+    private class ScriptedPitchDetector(
+        private val results: List<PitchAnalysis>,
+    ) : PitchDetector {
+
+        override val windowSize: Int = WINDOW_SIZE
+
+        private var nextIndex = 0
+
+        override fun analyze(
+            samples: FloatArray,
+            sampleRate: Int,
+            expectedFrequencyHz: Float?,
+        ): PitchAnalysis = results.getOrElse(nextIndex++) { PitchAnalysis() }
+    }
+
     /** Creates the engine with the compact window used by the tests. */
     private fun engine() = TunerMeasurementEngine(
-        windowSize = WINDOW_SIZE,
+        detector = YinPitchDetector(windowSize = WINDOW_SIZE),
         hop = HOP,
     )
 

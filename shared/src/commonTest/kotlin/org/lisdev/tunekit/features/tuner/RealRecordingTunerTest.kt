@@ -1,8 +1,11 @@
 package org.lisdev.tunekit.features.tuner
 
-import org.lisdev.tunekit.core.dsp.Yin
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.dsp.PitchDetector
+import org.lisdev.tunekit.core.dsp.createPitchDetector
 import org.lisdev.tunekit.testing.loadPcmFixture
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -65,12 +68,75 @@ class RealRecordingTunerTest {
         assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ)
     }
 
+    @Test
+    fun fftDetectsAllNotesInRealRecordings() {
+        assertTuningDetected("c1_e_standard.pcm", E_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c1_csharp_standard.pcm", C_SHARP_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c1_bass_standard.pcm", BASS_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_e_standard.pcm", E_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_csharp_standard.pcm", C_SHARP_STANDARD_NOTES, PitchAlgorithm.Fft)
+        assertTuningDetected("c2_bass_standard.pcm", BASS_STANDARD_NOTES, PitchAlgorithm.Fft)
+    }
+
+    @Test
+    fun fftDoesNotJumpOctaveUpOnDecayingNotes() {
+        assertOctaveJumpAbsent("c2_e_standard.pcm", G4_HZ, PitchAlgorithm.Fft)
+        assertOctaveJumpAbsent("c2_csharp_standard.pcm", C_SHARP5_HZ, PitchAlgorithm.Fft)
+    }
+
+    @Test
+    fun decayingNoteTailsDoNotTwitchBeforeFading() {
+        for (algorithm in PitchAlgorithm.entries) {
+            for (fixture in ALL_FIXTURES) {
+                assertDecayTailsSmooth(fixture, algorithm)
+            }
+        }
+    }
+
+    /**
+     * Checks that the last quarter second of every tracked note in a fixture
+     * does not twitch: near the end of the sustain the continuation estimate
+     * used to drift by several cents when its dip flattened and the smoother
+     * pulled the reading away just before the hold froze it. Consecutive
+     * frames of the tail must stay within [MAX_TAIL_STEP_CENTS].
+     */
+    private fun assertDecayTailsSmooth(fixture: String, algorithm: PitchAlgorithm) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
+        val tailFrameCount = ceil(TAIL_WINDOW_SECONDS * SAMPLE_RATE / TunerMeasurementEngine.ANALYSIS_HOP)
+            .toInt()
+        var index = 0
+        while (index < frames.size) {
+            if (frames[index].frequencyHz == null) {
+                index++
+                continue
+            }
+            val start = index
+            while (index < frames.size && frames[index].frequencyHz != null) index++
+            val end = index - 1
+            if (end - start + 1 < tailFrameCount) continue
+            var previous = frames[maxOf(start, end - tailFrameCount + 1)].frequencyHz!!
+            for (frameIndex in maxOf(start, end - tailFrameCount + 1) + 1..end) {
+                val current = frames[frameIndex].frequencyHz!!
+                val step = abs(cents(current, previous))
+                assertTrue(
+                    step <= MAX_TAIL_STEP_CENTS,
+                    "$fixture ($algorithm): tail step ${step} cents at ${frames[frameIndex].timeSeconds} s",
+                )
+                previous = current
+            }
+        }
+    }
+
     /**
      * Checks that a decaying note does not switch to its octave harmonic
      * while its fundamental is still present.
      */
-    private fun assertOctaveJumpAbsent(fixture: String, octaveHz: Float) {
-        val frames = analyze(decodePcm(loadPcmFixture(fixture)))
+    private fun assertOctaveJumpAbsent(
+        fixture: String,
+        octaveHz: Float,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
         val matching = frames.filter { frame ->
             val frequency = frame.frequencyHz ?: return@filter false
             abs(cents(frequency, octaveHz)) <= MAX_CENTS_ERROR
@@ -85,8 +151,12 @@ class RealRecordingTunerTest {
      * Runs the measurement engine over a fixture and checks that every
      * expected note is stably detected inside its trimmed cycle.
      */
-    private fun assertTuningDetected(fixture: String, notes: List<ExpectedNote>) {
-        val frames = analyze(decodePcm(loadPcmFixture(fixture)))
+    private fun assertTuningDetected(
+        fixture: String,
+        notes: List<ExpectedNote>,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ) {
+        val frames = analyze(decodePcm(loadPcmFixture(fixture)), algorithm)
         for (note in notes) {
             val matching = frames.filter { frame ->
                 val frequency = frame.frequencyHz ?: return@filter false
@@ -120,10 +190,15 @@ class RealRecordingTunerTest {
      * Feeds the decoded samples through the production measurement engine
      * and records every pitch frame with its window end time.
      */
-    private fun analyze(samples: FloatArray): List<FrameAt> {
+    private fun analyze(
+        samples: FloatArray,
+        algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    ): List<FrameAt> {
+        val detector = createTestDetector(algorithm)
+        val windowSize = detector.windowSize
         val engine = TunerMeasurementEngine(
+            detector = detector,
             sampleRate = SAMPLE_RATE,
-            windowSize = Yin.DEFAULT_WINDOW_SIZE,
             hop = TunerMeasurementEngine.ANALYSIS_HOP,
         )
         val frames = mutableListOf<FrameAt>()
@@ -133,7 +208,7 @@ class RealRecordingTunerTest {
             val end = minOf(offset + TunerMeasurementEngine.ANALYSIS_HOP, samples.size)
             val produced = engine.process(samples.copyOfRange(offset, end))
             for (frame in produced) {
-                val endSample = Yin.DEFAULT_WINDOW_SIZE + frameIndex * TunerMeasurementEngine.ANALYSIS_HOP
+                val endSample = windowSize + frameIndex * TunerMeasurementEngine.ANALYSIS_HOP
                 frames += FrameAt(endSample.toFloat() / SAMPLE_RATE, frame.frequencyHz)
                 frameIndex += 1
             }
@@ -141,6 +216,9 @@ class RealRecordingTunerTest {
         }
         return frames
     }
+
+    /** Creates the detector under test through the production factory. */
+    private fun createTestDetector(algorithm: PitchAlgorithm): PitchDetector = createPitchDetector(algorithm)
 
     /** Signed cents deviation between [measured] and [reference] in hertz. */
     private fun cents(measured: Float, reference: Float): Float =
@@ -167,6 +245,22 @@ class RealRecordingTunerTest {
 
         /** Maximum tolerated frames near an unwanted octave harmonic. */
         const val MAX_OCTAVE_ERROR_FRAMES = 0
+
+        /** Length of the decaying tail checked for twitches, in seconds. */
+        const val TAIL_WINDOW_SECONDS = 0.25f
+
+        /** Maximum accepted frame-to-frame step in the decaying tail, in cents. */
+        const val MAX_TAIL_STEP_CENTS = 1.5f
+
+        /** All real-recording fixtures bundled with the tests. */
+        val ALL_FIXTURES = listOf(
+            "c1_e_standard.pcm",
+            "c1_csharp_standard.pcm",
+            "c1_bass_standard.pcm",
+            "c2_e_standard.pcm",
+            "c2_csharp_standard.pcm",
+            "c2_bass_standard.pcm",
+        )
 
         /** G4 frequency in hertz, the octave above G3. */
         const val G4_HZ = 391.9954f

@@ -8,13 +8,18 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.lisdev.tunekit.core.app.ScreenActivationAware
 import org.lisdev.tunekit.core.audio.AppAudioSession
 import org.lisdev.tunekit.core.audio.AudioSignal
@@ -23,6 +28,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
@@ -70,7 +76,11 @@ class TunerViewModel internal constructor(
      */
     constructor() : this(
         repository = TunerSettingsGraph.repository,
-        sourceFactory = { AudioTunerMeasurementSource() },
+        sourceFactory = {
+            AudioTunerMeasurementSource(
+                algorithm = TunerSettingsGraph.repository.state.value.settings.pitchAlgorithm,
+            )
+        },
         signal = AudioSignal(),
         permissionGranted = { isMicrophonePermissionGranted() },
         externalScope = null,
@@ -111,6 +121,12 @@ class TunerViewModel internal constructor(
     /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null
 
+    /** Conflated wake-up signal for the measurement supervisor loop. */
+    private val measurementWakeups = Channel<Unit>(Channel.CONFLATED)
+
+    /** Pitch algorithm the running pipeline was started with. */
+    private var appliedAlgorithm: PitchAlgorithm? = null
+
     init {
         scope.launch { repository.load() }
         scope.launch {
@@ -127,7 +143,31 @@ class TunerViewModel internal constructor(
                 updateCaptureActive()
             }
         }
+        appliedAlgorithm = repository.state.value.settings.pitchAlgorithm
         startMeasurement()
+        scope.launch {
+            repository.state
+                .map { it.settings.pitchAlgorithm }
+                .distinctUntilChanged()
+                .collect { algorithm ->
+                    if (appliedAlgorithm != algorithm) {
+                        appliedAlgorithm = algorithm
+                        restartMeasurement()
+                    }
+                }
+        }
+    }
+
+    /**
+     * Selects the pitch detection backend: updates the persistent settings
+     * and restarts the measurement pipeline so the next capture attempt runs
+     * with the newly selected detector.
+     *
+     * @param algorithm Selected pitch detection algorithm.
+     */
+    fun setPitchAlgorithm(algorithm: PitchAlgorithm) {
+        if (repository.state.value.settings.pitchAlgorithm == algorithm) return
+        repository.updateSettings { it.copy(pitchAlgorithm = algorithm) }
     }
 
     /**
@@ -324,13 +364,27 @@ class TunerViewModel internal constructor(
     }
 
     /**
-     * Restarts the capture pipeline when it is not running yet and the
-     * microphone permission is granted; an active capture is left alone.
+     * Wakes the measurement supervisor loop so a freshly granted microphone
+     * permission starts capture immediately instead of waiting for the next
+     * permission poll; an active capture is left alone. Waking a loop instead
+     * of cancelling and replacing its job avoids starting two capture
+     * sessions when the grant arrives while the loop is starting.
      */
     fun retryMeasurement() {
         if (!permissionGranted()) return
         if (source != null) return
+        measurementWakeups.trySend(Unit)
+    }
+
+    /**
+     * Cancels the current measurement pipeline, stops its active source and
+     * starts a fresh supervisor loop, so the next source is created with the
+     * current settings (e.g. after a pitch algorithm change).
+     */
+    private fun restartMeasurement() {
         captureJob?.cancel()
+        source?.stop()
+        source = null
         startMeasurement()
     }
 
@@ -349,11 +403,11 @@ class TunerViewModel internal constructor(
                     // The app is in the background: no capture, polling a
                     // short interval so the return to the foreground
                     // resumes the microphone promptly.
-                    delay(PAUSED_POLL_MS)
+                    pauseOrWake(PAUSED_POLL_MS)
                     continue
                 }
                 if (!permissionGranted()) {
-                    delay(PERMISSION_POLL_MS)
+                    pauseOrWake(PERMISSION_POLL_MS)
                     continue
                 }
                 try {
@@ -376,10 +430,19 @@ class TunerViewModel internal constructor(
                 }
                 if (isActive) {
                     DebugTelemetry.log("vm") { "capture_retry_in_ms=$CAPTURE_RESTART_MS" }
-                    delay(CAPTURE_RESTART_MS)
+                    pauseOrWake(CAPTURE_RESTART_MS)
                 }
             }
         }
+    }
+
+    /**
+     * Waits up to [timeoutMillis] for a supervisor wake-up signal, so a
+     * fresh permission grant can resume the measurement promptly without
+     * cancelling the supervisor job.
+     */
+    private suspend fun pauseOrWake(timeoutMillis: Long) {
+        withTimeoutOrNull(timeoutMillis) { measurementWakeups.receive() }
     }
 
     /**
@@ -390,7 +453,15 @@ class TunerViewModel internal constructor(
      * to the caller, which may retry.
      */
     private suspend fun runCaptureLoop() {
+        currentCoroutineContext().ensureActive()
+        // Drop a stale wake-up that arrived while the loop was not waiting:
+        // starting the capture already consumed the condition it signalled.
+        measurementWakeups.tryReceive()
         val instance = sourceFactory()
+        if (!currentCoroutineContext().isActive) {
+            instance.stop()
+            return
+        }
         source = instance
         DebugTelemetry.log("vm") { "session_start" }
         try {
@@ -401,6 +472,7 @@ class TunerViewModel internal constructor(
                 instance.stop()
                 return
             }
+            currentCoroutineContext().ensureActive()
             instance.frames().collect { frame ->
                 if (!captureActive) {
                     // The app went to the background mid-stream: stop the

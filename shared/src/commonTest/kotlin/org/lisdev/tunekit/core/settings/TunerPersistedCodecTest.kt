@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
@@ -26,6 +27,7 @@ class TunerPersistedCodecTest {
             thresholdMinCents = -8f,
             thresholdMaxCents = 12f,
             selectedTuningId = "custom-abc",
+            pitchAlgorithm = PitchAlgorithm.Fft,
         )
         val customTunings = listOf(tuning("custom-abc", "My tuning"))
 
@@ -68,6 +70,13 @@ class TunerPersistedCodecTest {
         val decoded = TunerPersistedCodec.decode("""{"settings":{"mode":"Bogus"}}""")
 
         assertEquals(TunerMode.Chromatic, decoded?.settings?.mode)
+    }
+
+    @Test
+    fun unknownAlgorithmFallsBackToYin() {
+        val decoded = TunerPersistedCodec.decode("""{"settings":{"pitchAlgorithm":"Bogus"}}""")
+
+        assertEquals(PitchAlgorithm.Yin, decoded?.settings?.pitchAlgorithm)
     }
 
     @Test

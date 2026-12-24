@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -20,6 +21,7 @@ class TunerSettingsTest {
         assertEquals(5f, settings.thresholdMaxCents)
         assertEquals("guitar_standard", settings.selectedTuningId)
         assertFalse(settings.soundOnHit)
+        assertEquals(PitchAlgorithm.Yin, settings.pitchAlgorithm)
     }
 
     @Test

@@ -88,7 +88,8 @@ internal enum class ThresholdBound {
  * Scrollable settings panel of the tuner shown below the target values
  * block: the mode selector comes first, then the sound toggle and the A4
  * calibration, then the tuning selector and finally the threshold
- * steppers. The panel scrolls vertically when the available space on a
+ * steppers. The pitch detection algorithm lives in the global settings
+ * screen. The panel scrolls vertically when the available space on a
  * particular screen or orientation is not enough.
  *
  * The panel is keyed by the slowly changing [TunerUiState] and the

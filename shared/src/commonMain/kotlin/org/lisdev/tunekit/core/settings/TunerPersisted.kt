@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.SEMITONES_PER_OCTAVE
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
 import org.lisdev.tunekit.core.music.TUNING_NOTE_OCTAVE_RANGE
@@ -33,6 +34,7 @@ internal data class TunerSettingsDto(
     val thresholdMinCents: Float = TunerSettings.DEFAULT_THRESHOLD_MIN,
     val thresholdMaxCents: Float = TunerSettings.DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
+    val pitchAlgorithm: String = PitchAlgorithm.Yin.name,
 )
 
 /**
@@ -167,6 +169,7 @@ internal object TunerPersistedCodec {
             thresholdMinCents = fieldAsFloat("thresholdMinCents", defaults.thresholdMinCents),
             thresholdMaxCents = fieldAsFloat("thresholdMaxCents", defaults.thresholdMaxCents),
             selectedTuningId = fieldAsString("selectedTuningId", defaults.selectedTuningId),
+            pitchAlgorithm = fieldAsString("pitchAlgorithm", defaults.pitchAlgorithm),
         )
     }
 
@@ -193,6 +196,7 @@ private fun TunerSettings.toDto(): TunerSettingsDto = TunerSettingsDto(
     thresholdMaxCents =
     thresholdMaxCents.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_THRESHOLD_MAX,
     selectedTuningId = selectedTuningId,
+    pitchAlgorithm = pitchAlgorithm.name,
 )
 
 /**
@@ -230,6 +234,8 @@ private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): Tun
         thresholdMinCents = minOf(thresholdMin, thresholdMax),
         thresholdMaxCents = maxOf(thresholdMin, thresholdMax),
         selectedTuningId = selectedTuningId,
+        pitchAlgorithm = runCatching { PitchAlgorithm.valueOf(pitchAlgorithm) }
+            .getOrDefault(PitchAlgorithm.Yin),
     )
 }
 

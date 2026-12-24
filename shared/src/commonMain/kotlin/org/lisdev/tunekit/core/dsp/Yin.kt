@@ -1,11 +1,8 @@
 package org.lisdev.tunekit.core.dsp
 
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /**
  * Detailed outcome of one pitch analysis, including the diagnostics needed
@@ -99,11 +96,8 @@ class Yin(
      */
     private val normalizedDifference = FloatArray(windowSize / 2 + 1)
 
-    /** Precomputed Hann window used by the spectral continuation check. */
-    private val hannWindow = FloatArray(windowSize) { index ->
-        val denominator = maxOf(1, windowSize - 1)
-        (0.5 - 0.5 * cos(2.0 * PI * index / denominator)).toFloat()
-    }
+    /** Spectral harmonic support meter of the continuation check. */
+    private val spectralSupport = PitchSpectralSupport(windowSize)
 
     /**
      * Estimates the fundamental frequency of the given samples.
@@ -158,7 +152,7 @@ class Yin(
             continuationBand(it, sampleRate, tauMax, continuationToleranceCents)
         }
         val expectedSupport = continuationFrequencyHz?.let {
-            pitchSupport(samples, size, sampleRate, it)
+            spectralSupport.evaluate(samples, size, sampleRate, it)
         }
         val expectedOddSupport = expectedSupport?.odd
         val expectedFundamentalSupport = expectedSupport?.fundamental
@@ -303,66 +297,6 @@ class Yin(
     }
 
     /**
-     * Spectral support of [baseFrequencyHz]: the sum of Hann-windowed
-     * Goertzel magnitudes at its first odd harmonics (1x, 3x, 5x) and the
-     * magnitude of its fundamental (1x) alone, both divided by the frame
-     * RMS. The fundamental magnitude is the continuation gate because it
-     * separates the tracked note from tones an octave or more above, whose
-     * energy lies on higher harmonics; the odd sum stays available as a
-     * diagnostic metric.
-     */
-    private fun pitchSupport(
-        samples: FloatArray,
-        size: Int,
-        sampleRate: Int,
-        baseFrequencyHz: Float,
-    ): PitchSupport? {
-        var energy = 0.0
-        for (index in 0 until size) {
-            val sample = samples[index].toDouble()
-            energy += sample * sample
-        }
-        val rms = sqrt(energy / size)
-        if (rms <= 0.0) return null
-        var oddSum = 0.0
-        var fundamental = 0.0
-        for (harmonic in ODD_HARMONICS) {
-            val frequency = baseFrequencyHz * harmonic
-            if (frequency < sampleRate / 2f) {
-                val magnitude = spectralMagnitude(samples, size, sampleRate, frequency)
-                oddSum += magnitude
-                if (harmonic == 1f) fundamental = magnitude
-            }
-        }
-        return PitchSupport(odd = (oddSum / rms).toFloat(), fundamental = (fundamental / rms).toFloat())
-    }
-
-    /** Hann-windowed Goertzel magnitude of one frequency in the frame. */
-    private fun spectralMagnitude(
-        samples: FloatArray,
-        size: Int,
-        sampleRate: Int,
-        frequencyHz: Float,
-    ): Double {
-        val coefficient = 2.0 * cos(2.0 * PI * frequencyHz / sampleRate)
-        var previous = 0.0
-        var previousPrevious = 0.0
-        var weightSum = 0.0
-        val useHann = size == hannWindow.size
-        for (index in 0 until size) {
-            val weight = if (useHann) hannWindow[index].toDouble() else 1.0
-            weightSum += weight
-            val current = samples[index] * weight + coefficient * previous - previousPrevious
-            previousPrevious = previous
-            previous = current
-        }
-        if (weightSum <= 0.0) return 0.0
-        val power = previous * previous + previousPrevious * previousPrevious -
-            coefficient * previous * previousPrevious
-        return if (power <= 0.0) 0.0 else 2.0 * sqrt(power) / weightSum
-    }
-
-    /**
      * Refines the discrete period estimate with a parabolic fit through the
      * three samples around the dip, giving sub-sample lag resolution.
      *
@@ -389,14 +323,6 @@ class Yin(
      */
     private data class LagBand(val lagMin: Int, val lagMax: Int)
 
-    /**
-     * Normalized spectral metrics of an expected pitch.
-     *
-     * @property odd Sum of the 1x, 3x and 5x magnitudes divided by RMS.
-     * @property fundamental Magnitude of the 1x fundamental divided by RMS.
-     */
-    private data class PitchSupport(val odd: Float, val fundamental: Float)
-
     companion object {
         /**
          * Default analysis window in samples. At the 44.1 kHz capture rate
@@ -420,13 +346,10 @@ class Yin(
         const val CONTINUATION_THRESHOLD = 0.30f
 
         /**
-         * Minimum normalized magnitude of the expected fundamental (1x) for
-         * accepting a continuation dip or treating the tracked note as
-         * present. Sits below the weakest observed guitar fundamental while
-         * rejecting tones at 2x, 3x, 4x or 5x whose energy lies on a higher
-         * harmonic of the expected pitch.
+         * Alias of [PITCH_CONTINUATION_FUNDAMENTAL_RATIO], kept for callers
+         * of the YIN estimator API.
          */
-        const val CONTINUATION_FUNDAMENTAL_RATIO = 0.01f
+        const val CONTINUATION_FUNDAMENTAL_RATIO = PITCH_CONTINUATION_FUNDAMENTAL_RATIO
 
         /**
          * Whether the expected fundamental (1x) is present strongly enough
@@ -438,26 +361,18 @@ class Yin(
          * [CONTINUATION_FUNDAMENTAL_RATIO].
          */
         fun hasFundamentalSupport(fundamentalSupport: Float?): Boolean =
-            (fundamentalSupport ?: 0f) >= CONTINUATION_FUNDAMENTAL_RATIO
+            hasPitchFundamentalSupport(fundamentalSupport)
 
-        /** Lower bound of the detection range in hertz. */
-        const val MIN_FREQUENCY_HZ = 21f
+        /** Alias of [PITCH_MIN_FREQUENCY_HZ]. */
+        const val MIN_FREQUENCY_HZ = PITCH_MIN_FREQUENCY_HZ
 
-        /**
-         * Upper bound of the detection range in hertz. It sits slightly
-         * above the nominal 4 kHz product ceiling: at the top of the lag
-         * grid the sub-sample tolerance of the estimate (about `0.4%` of
-         * the frequency) would otherwise clip a genuine 4 kHz tone.
-         */
-        const val MAX_FREQUENCY_HZ = 4_100f
+        /** Alias of [PITCH_MAX_FREQUENCY_HZ]. */
+        const val MAX_FREQUENCY_HZ = PITCH_MAX_FREQUENCY_HZ
 
         /** Smallest lag searched for a periodic dip. */
         private const val MIN_SEARCH_LAG = 2
 
         /** Smallest input accepted for the analysis. */
         private const val MIN_ANALYSIS_SIZE = 4
-
-        /** Odd harmonics used by the spectral continuation check. */
-        private val ODD_HARMONICS = floatArrayOf(1f, 3f, 5f)
     }
 }
