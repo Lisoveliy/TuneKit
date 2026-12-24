@@ -28,14 +28,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 
 /** Corner radius shared by every framed button of the application. */
 private val TuneKitButtonShape = RoundedCornerShape(4.dp)
 
-/** Width of the gray outline shared by every framed button (matches the sound switch). */
+/** Width of the outline shared by every framed button (matches the sound switch). */
 private val TuneKitButtonBorderWidth = 2.dp
 
 /** Size of square step/icon buttons. */
@@ -45,47 +44,57 @@ private val TuneKitSquareButtonSize = 40.dp
 internal const val STEP_REPEAT_INTERVAL_MS = 200L
 
 /**
- * Applies the shared framed-button surface: dark gray plate with a gray
- * outline matching the sound switch.
+ * Applies the shared framed-button surface matching the sound switch: the
+ * switch track fill ([containerColor]) with its outline ([borderColor]).
  *
- * @param enabled Whether the button is active; disabled buttons dim the
- * outline.
+ * @param containerColor Plate fill color.
+ * @param borderColor Outline color.
  */
-private fun Modifier.framedButtonSurface(enabled: Boolean): Modifier =
+private fun Modifier.framedButtonSurface(containerColor: Color, borderColor: Color): Modifier =
     clip(TuneKitButtonShape)
-        .background(DarkGray)
+        .background(containerColor)
         .border(
             width = TuneKitButtonBorderWidth,
-            color = if (enabled) Gray else DarkGray,
+            color = borderColor,
             shape = TuneKitButtonShape,
         )
 
 /**
- * Square 40 dp framed button used for +/- steppers, arrow controls and
- * octave controls. Content is either a vector [icon] or a text [symbol].
+ * Resolves the switch-matched fill and outline colors for a framed button:
+ * the same `surfaceContainerHighest` track and `outline` border as the sound
+ * switch toggle, dimming the outline when disabled.
+ */
+@Composable
+private fun framedButtonColors(enabled: Boolean): Pair<Color, Color> {
+    val outline = MaterialTheme.colorScheme.outline
+    return MaterialTheme.colorScheme.surfaceContainerHighest to
+        if (enabled) outline else outline.copy(alpha = 0.5f)
+}
+
+/**
+ * Square 40 dp framed button used for arrow steppers and octave controls.
  * When [repeatOnHold] is set, holding the button fires [onClick] immediately
  * and then again every [STEP_REPEAT_INTERVAL_MS] until the finger is lifted.
  *
+ * @param icon Vector icon drawn inside the button.
  * @param onClick Callback invoked on press.
  * @param modifier Modifier for the button root.
  * @param enabled Whether the button reacts to presses.
  * @param description Accessibility description of the action; optional for
- * purely decorative symbols.
- * @param symbol Text symbol drawn inside the button, e.g. `+` or `−`.
- * @param icon Optional vector icon drawn inside the button.
+ * purely decorative icons.
  * @param repeatOnHold Whether holding the button repeats [onClick].
  */
 @Composable
 fun TuneKitSquareButton(
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     description: String? = null,
-    symbol: String? = null,
-    icon: ImageVector? = null,
     repeatOnHold: Boolean = false,
 ) {
     val contentColor = if (enabled) White else Gray.copy(alpha = 0.5f)
+    val (containerColor, borderColor) = framedButtonColors(enabled)
     Box(
         modifier = modifier
             .size(TuneKitSquareButtonSize)
@@ -103,7 +112,7 @@ fun TuneKitSquareButton(
                     disabled()
                 }
             }
-            .framedButtonSurface(enabled)
+            .framedButtonSurface(containerColor, borderColor)
             .pointerInput(enabled, repeatOnHold, onClick) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
@@ -124,20 +133,12 @@ fun TuneKitSquareButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(22.dp),
-            )
-        } else {
-            Text(
-                text = symbol.orEmpty(),
-                color = contentColor,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -163,9 +164,10 @@ fun TuneKitButton(
     contentColor: Color = if (enabled) White else Gray.copy(alpha = 0.5f),
     contentPadding: PaddingValues = PaddingValues(vertical = 14.dp),
 ) {
+    val (containerColor, borderColor) = framedButtonColors(enabled)
     Box(
         modifier = modifier
-            .framedButtonSurface(enabled)
+            .framedButtonSurface(containerColor, borderColor)
             .semantics {
                 role = Role.Button
                 if (enabled) {

@@ -103,8 +103,6 @@ import tunekit.shared.generated.resources.generator_waveform_saw
 import tunekit.shared.generated.resources.generator_waveform_sine
 import tunekit.shared.generated.resources.generator_waveform_square
 import tunekit.shared.generated.resources.generator_waveform_triangle
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_ok
 import tunekit.shared.generated.resources.unit_hz
@@ -700,9 +698,9 @@ private fun SynthKeyboardPanel(
     val octaveTitle = stringResource(Res.string.generator_octave)
     val octaveDownLabel = stringResource(Res.string.generator_octave_down)
     val octaveUpLabel = stringResource(Res.string.generator_octave_up)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     val noteLabels = rememberNoteLabeler()
+    val leftArrow = vectorResource(Res.drawable.ic_arrow_left)
+    val rightArrow = vectorResource(Res.drawable.ic_arrow_right)
     val octaveCount = if (twoOctaves) 2 else 1
     // Two octaves starting at C9 would climb past the 20 kHz generator
     // limit, so the two-octave layout caps the starting octave at 8 while
@@ -725,7 +723,7 @@ private fun SynthKeyboardPanel(
             )
             Spacer(Modifier.weight(1f))
             TuneKitSquareButton(
-                symbol = minusSymbol,
+                icon = leftArrow,
                 description = octaveDownLabel,
                 enabled = displayedOctave > MIN_KEYBOARD_OCTAVE,
                 onClick = { onOctaveChange(displayedOctave - 1) },
@@ -740,7 +738,7 @@ private fun SynthKeyboardPanel(
                     .padding(horizontal = 8.dp),
             )
             TuneKitSquareButton(
-                symbol = plusSymbol,
+                icon = rightArrow,
                 description = octaveUpLabel,
                 enabled = displayedOctave < maxOctave,
                 onClick = { onOctaveChange(displayedOctave + 1) },

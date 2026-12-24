@@ -100,8 +100,6 @@
 
     <string name="unit_cents">c</string>
     <string name="unit_hz">Hz</string>
-    <string name="symbol_minus">−</string>
-    <string name="symbol_plus">+</string>
     <string name="symbol_close">✕</string>
     <string name="symbol_separator">·</string>
     <string name="current_offset">Offset</string>

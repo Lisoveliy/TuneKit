@@ -46,9 +46,9 @@ import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_arrow_left
+import tunekit.shared.generated.resources.ic_arrow_right
 import tunekit.shared.generated.resources.ic_tuning_fork
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_a4_reference
 import tunekit.shared.generated.resources.tuner_decrease
 import tunekit.shared.generated.resources.tuner_increase
@@ -138,14 +138,14 @@ internal fun TunerSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { onContentHeightChanged(it.height) }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             ModeSelector(
                 mode = state.settings.mode,
                 onModeSelected = onModeSelected,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             SoundToggle(
                 enabled = state.settings.soundOnHit,
@@ -157,7 +157,7 @@ internal fun TunerSettingsPanel(
                 onStep = onA4Step,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             TuningSelector(
                 state = state,
@@ -165,14 +165,14 @@ internal fun TunerSettingsPanel(
                 onOpenPicker = onOpenPicker,
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             ThresholdBlock(
                 settings = state.settings,
                 onStep = onThresholdStep,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -264,12 +264,10 @@ private fun A4Calibration(
     val a4Description = stringResource(Res.string.tuner_a4_reference)
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -291,7 +289,7 @@ private fun A4Calibration(
         }
         Spacer(Modifier.weight(1f))
         TuneKitSquareButton(
-            symbol = minusSymbol,
+            icon = vectorResource(Res.drawable.ic_arrow_left),
             description = decreaseLabel,
             enabled = settings.a4Reference > TunerSettings.A4_MIN,
             onClick = { onStep(-1) },
@@ -305,7 +303,7 @@ private fun A4Calibration(
             modifier = Modifier.width(StepperValueWidth),
         )
         TuneKitSquareButton(
-            symbol = plusSymbol,
+            icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
             enabled = settings.a4Reference < TunerSettings.A4_MAX,
             onClick = { onStep(1) },
@@ -338,7 +336,7 @@ private fun TuningSelector(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenPicker)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -364,7 +362,7 @@ private fun TuningSelector(
                 inTune = inTune,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
             )
             Text(
                 text = tuningStatusText(target),
@@ -373,7 +371,7 @@ private fun TuningSelector(
                 textAlign = TextAlign.End,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 2.dp),
             )
         }
     }
@@ -474,7 +472,7 @@ private fun ThresholdBlock(
             decreaseEnabled = settings.thresholdMinCents > -TunerSettings.THRESHOLD_LIMIT,
             onIncrease = { onStep(ThresholdBound.Min, 1) },
             increaseEnabled = settings.thresholdMinCents < settings.thresholdMaxCents,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
         ThresholdRow(
             label = maxLabel,
@@ -510,13 +508,11 @@ private fun ThresholdRow(
 ) {
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unit = stringResource(Res.string.unit_cents)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -527,7 +523,7 @@ private fun ThresholdRow(
         )
         Spacer(Modifier.weight(1f))
         TuneKitSquareButton(
-            symbol = minusSymbol,
+            icon = vectorResource(Res.drawable.ic_arrow_left),
             description = decreaseLabel,
             enabled = decreaseEnabled,
             onClick = onDecrease,
@@ -540,7 +536,7 @@ private fun ThresholdRow(
             modifier = Modifier.width(StepperValueWidth),
         )
         TuneKitSquareButton(
-            symbol = plusSymbol,
+            icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
             enabled = increaseEnabled,
             onClick = onIncrease,

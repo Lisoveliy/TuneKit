@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
@@ -52,9 +53,9 @@ import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_arrow_left
+import tunekit.shared.generated.resources.ic_arrow_right
 import tunekit.shared.generated.resources.symbol_close
-import tunekit.shared.generated.resources.symbol_minus
-import tunekit.shared.generated.resources.symbol_plus
 import tunekit.shared.generated.resources.tuner_add_note
 import tunekit.shared.generated.resources.tuner_cancel
 import tunekit.shared.generated.resources.tuner_close
@@ -503,8 +504,6 @@ private fun EntryPickerContent(
     val frequencyLabel = stringResource(Res.string.tuner_frequency)
     val octaveLabel = stringResource(Res.string.tuner_octave)
     val okLabel = stringResource(Res.string.tuner_ok)
-    val minusSymbol = stringResource(Res.string.symbol_minus)
-    val plusSymbol = stringResource(Res.string.symbol_plus)
     val unitHz = stringResource(Res.string.unit_hz)
     val frequencyRangeError = stringResource(
         Res.string.tuner_frequency_range_error,
@@ -614,7 +613,7 @@ private fun EntryPickerContent(
                 )
                 Spacer(Modifier.weight(1f))
                 TuneKitSquareButton(
-                    symbol = minusSymbol,
+                    icon = vectorResource(Res.drawable.ic_arrow_left),
                     enabled = state.octave > TUNING_NOTE_OCTAVE_RANGE.first,
                     onClick = { state = state.copy(octave = state.octave - 1) },
                 )
@@ -626,7 +625,7 @@ private fun EntryPickerContent(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 TuneKitSquareButton(
-                    symbol = plusSymbol,
+                    icon = vectorResource(Res.drawable.ic_arrow_right),
                     enabled = state.octave < TUNING_NOTE_OCTAVE_RANGE.last,
                     onClick = { state = state.copy(octave = state.octave + 1) },
                 )
