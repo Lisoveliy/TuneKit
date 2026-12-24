@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -266,11 +267,15 @@ fun TunerScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val portrait = maxWidth < maxHeight
         val availableHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
+        val measurementsKnown = naturalTunerHeightPx > 0 && settingsContentHeightPx > 0
         val settingsHidden = portrait &&
             availableHeightPx > 0 &&
-            naturalTunerHeightPx > 0 &&
-            settingsContentHeightPx > 0 &&
+            measurementsKnown &&
             naturalTunerHeightPx + settingsContentHeightPx > availableHeightPx
+        // In portrait the panel still has to perform one layout pass to report
+        // its natural height; keep it invisible until that measurement is
+        // known so the settings never flash before the compact layout wins.
+        val settingsMeasuring = portrait && !measurementsKnown
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = if (settingsHidden) {
@@ -319,7 +324,8 @@ fun TunerScreen(
                     onOpenPicker = onOpenPicker,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .then(if (settingsMeasuring) Modifier.alpha(0f) else Modifier),
                     onContentHeightChanged = { height -> settingsContentHeightPx = height },
                 )
             }

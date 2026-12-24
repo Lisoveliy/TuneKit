@@ -923,7 +923,13 @@ class SpectrumViewModel internal constructor(
             fftSizeSamples = frame.latency.fftSamples,
             sampleRateHz = frame.latency.sampleRate,
         )
-        _fastState.value = fast
+        // A reset requested by the UI while this frame was in flight must win:
+        // publish the frame but suppress the peak-hold curve accumulated before
+        // the reset. Reading the flag inside update() keeps the check atomic
+        // with the UI's own peak-hold clear.
+        _fastState.update { _ ->
+            if (pendingHoldReset) fast.copy(peakHold = null) else fast
+        }
         val stateAfterFrame = _uiState.value
         if (stateAfterFrame.spectrumFrozen && stateAfterFrame.frozenSpectrum == null) {
             val frozen = frozenSpectrumFromFrame(fast, holdElapsedSeconds = 0.0)
