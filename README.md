@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="tunekit-logo.png" alt="TuneKit logo" width="180">
+</p>
+
 # TuneKit
 
 Набор инструментов для работы со звуком. Android (minSdk 24), Kotlin Multiplatform + Compose Multiplatform.
