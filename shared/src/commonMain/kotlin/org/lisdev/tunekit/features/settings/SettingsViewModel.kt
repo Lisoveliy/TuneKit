@@ -11,7 +11,10 @@ import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.app.AppInfo
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.AppSettingsStore
+import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.createAppSettingsStore
+import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
+import org.lisdev.tunekit.features.spectrum.SpectrumSettingsRepository
 
 /**
  * Immutable UI state of the settings screen exposed by [SettingsViewModel].
@@ -33,21 +36,58 @@ data class SettingsUiState(
 /**
  * ViewModel of the settings screen. Owns the application-level language:
  * restores it from the [AppSettingsStore] once at start and persists every
- * selection. The build version of [AppInfo] is captured once for the About
- * section. The tuner state itself is not touched here — resetting it goes
- * through the tuner ViewModel, which owns the tuner store.
+ * selection. Exposes the shared [SpectrumSettingsRepository] state and
+ * actions for the `Spectrum` section, so edits there are immediately seen by
+ * the spectrum screen (the same repository instance backs it). The build
+ * version of [AppInfo] is captured once for the About section. The tuner
+ * state itself is not touched here — resetting it goes through the tuner
+ * ViewModel, which owns the tuner store.
  */
-class SettingsViewModel : ViewModel() {
+class SettingsViewModel internal constructor(
+    private val store: AppSettingsStore,
+    private val spectrumRepository: SpectrumSettingsRepository,
+) : ViewModel() {
 
-    private val store: AppSettingsStore = createAppSettingsStore()
+    /**
+     * Public no-argument constructor used by the platform ViewModel
+     * factory; the shared repository is resolved from [SpectrumSettingsGraph].
+     */
+    constructor() : this(
+        store = createAppSettingsStore(),
+        spectrumRepository = SpectrumSettingsGraph.repository,
+    )
 
     private val _uiState = MutableStateFlow(SettingsUiState(version = AppInfo.versionName))
 
     /** Settings state of the screen; [SettingsUiState.loaded] flips to `true` after the store read. */
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    /** Shared spectrum analyzer settings shown in the `Spectrum` section. */
+    val spectrumSettings: StateFlow<SpectrumSettings> = spectrumRepository.settings
+
     init {
         loadLanguage()
+        viewModelScope.launch { spectrumRepository.load() }
+    }
+
+    /**
+     * Applies a transformation to the spectrum settings and persists them
+     * through the shared repository.
+     *
+     * @param transform Transformation of the spectrum settings.
+     */
+    fun updateSpectrumSettings(transform: (SpectrumSettings) -> SpectrumSettings) {
+        spectrumRepository.update(transform)
+    }
+
+    /** Restores the factory defaults of the spectrum analyzer. */
+    fun resetSpectrumToDefaults() {
+        spectrumRepository.resetToDefaults()
+    }
+
+    override fun onCleared() {
+        spectrumRepository.flush()
+        super.onCleared()
     }
 
     /**

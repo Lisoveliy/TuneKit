@@ -35,7 +35,7 @@ class TunerViewModelTest {
         )
         runCurrent()
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -57,7 +57,7 @@ class TunerViewModelTest {
         runCurrent()
         viewModel.setMode(TunerMode.AutoByTuning)
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -73,7 +73,7 @@ class TunerViewModelTest {
         val viewModel = createViewModel(source = source)
         runCurrent()
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -97,7 +97,7 @@ class TunerViewModelTest {
         val source = ControllableTunerSource()
         val viewModel = createViewModel(source = source)
         runCurrent()
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -118,7 +118,7 @@ class TunerViewModelTest {
         )
         runCurrent()
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -132,7 +132,7 @@ class TunerViewModelTest {
         val viewModel = createViewModel(source = source, timeSource = clock)
         runCurrent()
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -147,6 +147,25 @@ class TunerViewModelTest {
         val measurement = viewModel.measurement.value
         assertEquals(1, measurement.trail.size)
         assertEquals(measurement.centsOffset, measurement.trail.single().cents)
+    }
+
+    @Test
+    fun leavingTheScreenStopsTheActiveCapture() = runTest {
+        val source = ControllableTunerSource()
+        val viewModel = createViewModel(source = source)
+        runCurrent()
+
+        viewModel.setScreenActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+        source.send(PitchFrame(440f))
+        runCurrent()
+        assertEquals(TunerStatus.InTune, viewModel.measurement.value.status)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+
+        assertTrue(source.stopped)
     }
 
     @Test
@@ -175,7 +194,7 @@ class TunerViewModelTest {
         )
         runCurrent()
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
         assertEquals(1, attempts)
@@ -197,7 +216,7 @@ class TunerViewModelTest {
         runCurrent()
         viewModel.setSoundOnHit(true)
 
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -209,7 +228,7 @@ class TunerViewModelTest {
         val source = ControllableTunerSource()
         val viewModel = createViewModel(source = source)
         runCurrent()
-        viewModel.setCaptureActive(true)
+        viewModel.setScreenActive(true)
         viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
         runCurrent()
 
@@ -251,13 +270,17 @@ class TunerViewModelTest {
 
         private val channel = Channel<PitchFrame>(Channel.UNLIMITED)
 
+        var stopped = false
+            private set
+
         override fun frames(): Flow<PitchFrame> = channel.receiveAsFlow()
 
         fun send(frame: PitchFrame) {
-            check(channel.trySend(frame).isSuccess) { "The source was stopped" }
+            check(!stopped && channel.trySend(frame).isSuccess) { "The source was stopped" }
         }
 
         override fun stop() {
+            stopped = true
             channel.close()
         }
     }

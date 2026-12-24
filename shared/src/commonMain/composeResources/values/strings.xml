@@ -10,8 +10,28 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_reset">Reset to defaults</string>
     <string name="settings_reset_title">Reset settings?</string>
-    <string name="settings_reset_message">Tuner settings will return to their defaults and custom tunings will be deleted.</string>
+    <string name="settings_reset_message">Settings of all tools will return to their defaults and custom tunings will be deleted.</string>
     <string name="settings_reset_confirm">Reset</string>
+
+    <!-- Spectrum settings section -->
+    <string name="settings_section_spectrum">Spectrum</string>
+    <string name="spectrum_fft_size">FFT size</string>
+    <string name="spectrum_overlap">Overlap (hop)</string>
+    <string name="spectrum_averaging">Averaging</string>
+    <string name="spectrum_scale">Frequency scale</string>
+    <string name="spectrum_peak_hold">Peak hold</string>
+    <string name="spectrum_map_history">Map history</string>
+    <string name="spectrum_record_format">Recording format</string>
+    <string name="spectrum_option_off">Off</string>
+    <string name="spectrum_option_log">Log</string>
+    <string name="spectrum_option_linear">Linear</string>
+    <string name="spectrum_option_wav">WAV</string>
+    <string name="spectrum_option_png">PNG</string>
+    <string name="spectrum_option_wav_png">WAV + PNG</string>
+    <string name="spectrum_option_infinite">∞</string>
+    <string name="spectrum_option_percent">%1$d%%</string>
+    <string name="spectrum_option_ms">%1$d ms</string>
+    <string name="spectrum_option_seconds">%1$d s</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>
@@ -30,11 +50,11 @@
     <string name="swap_values">Swap note and frequency</string>
     <string name="tuner_scale">Cents scale</string>
 
-    <!-- Microphone permission -->
-    <string name="tuner_mic_permission_title">Microphone access required</string>
-    <string name="tuner_mic_permission_message">TuneKit needs microphone access to measure pitch. Grant the permission to use the tuner.</string>
-    <string name="tuner_mic_permission_request">Grant permission</string>
-    <string name="tuner_mic_permission_open_settings">Open settings</string>
+    <!-- Microphone permission (shared by all audio tools) -->
+    <string name="mic_permission_title">Microphone access required</string>
+    <string name="mic_permission_message">TuneKit needs microphone access to analyze sound. Grant the permission to use this tool.</string>
+    <string name="mic_permission_request">Grant permission</string>
+    <string name="mic_permission_open_settings">Open settings</string>
 
     <!-- Tuner settings panel -->
     <string name="tuner_mode_chromatic">Chromatic</string>

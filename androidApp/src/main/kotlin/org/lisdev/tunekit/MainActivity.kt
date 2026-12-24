@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
@@ -20,21 +19,20 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
-import org.lisdev.tunekit.features.tuner.TunerViewModel
+import org.lisdev.tunekit.core.audio.appAudioSession
 
 /**
  * Single-activity host of the application. Owns the microphone permission
- * contract: every request result and every return to the foreground are
- * reported to the shared [TunerViewModel], so the capture pipeline starts
- * as soon as the permission is granted — even minutes after the app launch.
+ * contract and reports every request result and every return to the
+ * foreground to the shared [appAudioSession], so every microphone tool
+ * starts capturing as soon as the permission is granted — even minutes
+ * after the app launch.
  *
  * The activity also reports the lifecycle visibility of the app to the
- * ViewModel (see [observeForegroundLifecycle]), so the microphone capture
- * pauses in the background and resumes in the foreground.
+ * shared session (see [observeForegroundLifecycle]), so all capture and
+ * playback pipelines pause in the background and resume in the foreground.
  */
 class MainActivity : ComponentActivity() {
-
-    private val tunerViewModel: TunerViewModel by viewModels()
 
     /** Whether a microphone permission request has finished at least once. */
     private var permissionRequestCompleted = false
@@ -42,7 +40,7 @@ class MainActivity : ComponentActivity() {
     private val requestMicrophonePermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionRequestCompleted = true
-            tunerViewModel.setMicrophonePermission(classifyMicrophonePermission(granted))
+            appAudioSession.updatePermission(classifyMicrophonePermission(granted))
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,12 +58,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Keeps the capture pipeline alive only while the app is visible: the
+     * Keeps the audio pipelines alive only while the app is visible: the
      * block launched by `repeatOnLifecycle(STARTED)` runs when the activity
      * reaches the `STARTED` state and is cancelled the moment it drops back
      * (e.g. the app goes to the background), reporting `false` in the
-     * `finally` so the ViewModel releases the microphone instead of letting
-     * the `AudioRecord` spin on silenced input while hidden.
+     * `finally` so every tool releases the microphone/output instead of
+     * letting the `AudioRecord` spin on silenced input while hidden.
      *
      * A configuration change (e.g. rotation) recreates the activity: the
      * replacement activity reaches `STARTED` and reports `true` before the
@@ -77,12 +75,12 @@ class MainActivity : ComponentActivity() {
     private fun observeForegroundLifecycle() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                tunerViewModel.setCaptureActive(true)
+                appAudioSession.setForeground(true)
                 try {
                     awaitCancellation()
                 } finally {
                     if (!isChangingConfigurations) {
-                        tunerViewModel.setCaptureActive(false)
+                        appAudioSession.setForeground(false)
                     }
                 }
             }
@@ -98,16 +96,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (isMicrophonePermissionGranted()) {
-            tunerViewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+            appAudioSession.updatePermission(MicrophonePermissionStatus.Granted)
         } else if (permissionRequestCompleted) {
-            tunerViewModel.setMicrophonePermission(classifyMicrophonePermission(granted = false))
+            appAudioSession.updatePermission(classifyMicrophonePermission(granted = false))
         }
     }
 
     /**
-     * Asks the user for the microphone permission used by the tuner
-     * AudioRecord capture; skips the dialog when the permission is already
-     * granted.
+     * Asks the user for the microphone permission used by microphone tools;
+     * skips the dialog when the permission is already granted.
      */
     private fun requestMicrophonePermissionIfNeeded() {
         if (!isMicrophonePermissionGranted()) {

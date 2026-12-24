@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import org.lisdev.tunekit.features.settings.SettingsScreen
+import org.lisdev.tunekit.features.settings.SettingsSection
 import org.lisdev.tunekit.features.settings.rememberSettingsUiState
 import org.lisdev.tunekit.features.tuner.TunerScreen
 import org.lisdev.tunekit.ui.locale.AppEnvironment
@@ -39,13 +40,20 @@ fun App() {
     // Kept outside the language restart below, so switching the language
     // never loses the tab the user is on.
     var currentDestinationId by rememberSaveable { mutableStateOf(Destination.Tuner.id) }
+    var lastToolDestinationId by rememberSaveable { mutableStateOf(Destination.Tuner.id) }
 
     AppEnvironment(languageTag = settingsState.language.tag) {
         TuneKitTheme {
             if (settingsState.loaded) {
                 AppContent(
                     currentDestinationId = currentDestinationId,
-                    onDestinationSelected = { currentDestinationId = it },
+                    settingsInitialSection = settingsSectionFor(Destination.fromId(lastToolDestinationId)),
+                    onDestinationSelected = { id ->
+                        currentDestinationId = id
+                        if (id != Destination.Settings.id) {
+                            lastToolDestinationId = id
+                        }
+                    },
                 )
             } else {
                 Box(
@@ -59,15 +67,31 @@ fun App() {
 }
 
 /**
+ * Maps the tool the user is currently on to the anchor of the global
+ * settings screen, so opening the settings from a tool scrolls to that
+ * tool's section. When the spectrum and generator destinations are added,
+ * map `Spectrum` to [SettingsSection.Spectrum] here.
+ *
+ * @param destination Currently selected non-settings destination.
+ * @return Section the settings screen should scroll to.
+ */
+private fun settingsSectionFor(destination: Destination): SettingsSection = when (destination) {
+    Destination.Tuner -> SettingsSection.General
+    Destination.Settings -> SettingsSection.General
+}
+
+/**
  * Scaffold of the application: the bottom navigation bar and the screen of
  * the selected destination.
  *
  * @param currentDestinationId Stable id of the selected destination.
+ * @param settingsInitialSection Section the settings screen scrolls to.
  * @param onDestinationSelected Callback invoked when a tab is tapped.
  */
 @Composable
 private fun AppContent(
     currentDestinationId: String,
+    settingsInitialSection: SettingsSection,
     onDestinationSelected: (String) -> Unit,
 ) {
     val currentDestination = Destination.fromId(currentDestinationId)
@@ -88,7 +112,7 @@ private fun AppContent(
         ) {
             when (currentDestination) {
                 Destination.Tuner -> TunerScreen()
-                Destination.Settings -> SettingsScreen()
+                Destination.Settings -> SettingsScreen(initialSection = settingsInitialSection)
             }
         }
     }

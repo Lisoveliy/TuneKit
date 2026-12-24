@@ -10,8 +10,28 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_reset">Сбросить настройки</string>
     <string name="settings_reset_title">Сбросить настройки?</string>
-    <string name="settings_reset_message">Настройки тюнера вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
+    <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
     <string name="settings_reset_confirm">Сбросить</string>
+
+    <!-- Spectrum settings section -->
+    <string name="settings_section_spectrum">Спектр</string>
+    <string name="spectrum_fft_size">Размер FFT</string>
+    <string name="spectrum_overlap">Перекрытие (hop)</string>
+    <string name="spectrum_averaging">Усреднение</string>
+    <string name="spectrum_scale">Шкала частот</string>
+    <string name="spectrum_peak_hold">Удержание пиков</string>
+    <string name="spectrum_map_history">История карты</string>
+    <string name="spectrum_record_format">Формат записи</string>
+    <string name="spectrum_option_off">Выкл</string>
+    <string name="spectrum_option_log">Лог</string>
+    <string name="spectrum_option_linear">Лин</string>
+    <string name="spectrum_option_wav">WAV</string>
+    <string name="spectrum_option_png">PNG</string>
+    <string name="spectrum_option_wav_png">WAV + PNG</string>
+    <string name="spectrum_option_infinite">∞</string>
+    <string name="spectrum_option_percent">%1$d%%</string>
+    <string name="spectrum_option_ms">%1$d мс</string>
+    <string name="spectrum_option_seconds">%1$d с</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>
@@ -30,11 +50,11 @@
     <string name="swap_values">Поменять ноту и частоту местами</string>
     <string name="tuner_scale">Шкала центов</string>
 
-    <!-- Microphone permission -->
-    <string name="tuner_mic_permission_title">Требуется доступ к микрофону</string>
-    <string name="tuner_mic_permission_message">TuneKit измеряет высоту звука с микрофона. Выдайте разрешение, чтобы пользоваться тюнером.</string>
-    <string name="tuner_mic_permission_request">Выдать разрешение</string>
-    <string name="tuner_mic_permission_open_settings">Открыть настройки</string>
+    <!-- Microphone permission (shared by all audio tools) -->
+    <string name="mic_permission_title">Требуется доступ к микрофону</string>
+    <string name="mic_permission_message">TuneKit анализирует звук с микрофона. Выдайте разрешение, чтобы пользоваться инструментом.</string>
+    <string name="mic_permission_request">Выдать разрешение</string>
+    <string name="mic_permission_open_settings">Открыть настройки</string>
 
     <!-- Tuner settings panel -->
     <string name="tuner_mode_chromatic">Хроматический</string>

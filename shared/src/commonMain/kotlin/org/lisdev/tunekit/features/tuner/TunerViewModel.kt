@@ -15,10 +15,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.core.app.ScreenActivationAware
+import org.lisdev.tunekit.core.audio.AppAudioSession
 import org.lisdev.tunekit.core.audio.AudioSignal
 import org.lisdev.tunekit.core.audio.HitSignal
 import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.audio.appAudioSession
 import org.lisdev.tunekit.core.audio.isMicrophonePermissionGranted
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.settings.TunerMode
@@ -42,9 +45,10 @@ import kotlin.time.TimeSource
  * The measurement part is driven by the captured audio: microphone capture
  * is wrapped into a [TunerMeasurementSource], which runs the streaming
  * measurement engine; each produced pitch frame is resolved to the target
- * per the active mode. The pipeline starts only while the app is visible
- * (reported by the platform entry point through [setCaptureActive]) and the
- * microphone permission is granted, and keeps polling the missing condition
+ * per the active mode. The pipeline starts only while the tuner screen is
+ * displayed (see [setScreenActive]), the app is foregrounded and the
+ * microphone permission is granted (both reported by the platform entry
+ * point through [AppAudioSession]); it keeps polling the missing condition
  * otherwise, so a permission granted any moment after the app start brings
  * the real capture up without a process restart.
  */
@@ -56,7 +60,8 @@ class TunerViewModel internal constructor(
     private val measurementDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val externalScope: CoroutineScope? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
-) : ViewModel() {
+    private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
+) : ViewModel(), ScreenActivationAware {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
@@ -69,6 +74,7 @@ class TunerViewModel internal constructor(
         signal = AudioSignal(),
         permissionGranted = { isMicrophonePermissionGranted() },
         externalScope = null,
+        audioSession = appAudioSession,
     )
 
     /**
@@ -89,21 +95,38 @@ class TunerViewModel internal constructor(
     private var source: TunerMeasurementSource? = null
 
     /**
-     * Whether the capture pipeline is allowed to run: `false` while the app
-     * is not visible (see [setCaptureActive]). Starts deactivated so the
-     * microphone is never opened before the activity lifecycle reports the
-     * first `STARTED` event. Kept volatile so the supervisor loop and the
-     * running collection observe the change without additional
-     * synchronization.
+     * Whether the capture pipeline is allowed to run: `true` only while the
+     * tuner screen is displayed and the app is foregrounded. Starts
+     * deactivated so the microphone is never opened before the screen and
+     * the activity lifecycle report their state. Kept volatile so the
+     * supervisor loop and the running collection observe the change without
+     * additional synchronization.
      */
     @Volatile
     private var captureActive = false
+
+    /** Whether the tuner screen is currently displayed. */
+    private var screenActive = false
 
     /** Coroutine running the measurement pipeline with its retries. */
     private var captureJob: Job? = null
 
     init {
         scope.launch { repository.load() }
+        scope.launch {
+            audioSession.permission.collect { status ->
+                repository.setMicrophonePermission(status)
+                DebugTelemetry.log("vm") { "permission status=$status" }
+                if (status == MicrophonePermissionStatus.Granted) {
+                    retryMeasurement()
+                }
+            }
+        }
+        scope.launch {
+            audioSession.foreground.collect {
+                updateCaptureActive()
+            }
+        }
         startMeasurement()
     }
 
@@ -260,15 +283,25 @@ class TunerViewModel internal constructor(
     }
 
     /**
-     * Pauses or resumes the capture pipeline per the visibility of the app,
-     * reported by the platform entry point from the activity lifecycle.
-     * Deactivating stops the running capture promptly, releasing the
-     * microphone while the app is hidden; activating lets the idle
-     * supervisor loop resume the capture within [PAUSED_POLL_MS].
+     * Reports whether the tuner screen is currently displayed. Leaving the
+     * tab stops the running capture promptly, releasing the microphone even
+     * though the activity-scoped ViewModel and the app stay alive; returning
+     * lets the supervisor loop resume within [PAUSED_POLL_MS].
      *
-     * @param active Whether the app is visible and the capture may run.
+     * @param active Whether the tuner screen is displayed.
      */
-    fun setCaptureActive(active: Boolean) {
+    override fun setScreenActive(active: Boolean) {
+        screenActive = active
+        updateCaptureActive()
+    }
+
+    /**
+     * Recomputes whether the capture may run from the screen visibility and
+     * the shared app foreground state; deactivating stops the running
+     * capture immediately.
+     */
+    private fun updateCaptureActive() {
+        val active = screenActive && audioSession.foreground.value
         if (captureActive == active) return
         captureActive = active
         DebugTelemetry.log("vm") { "capture_active active=$active" }
@@ -278,19 +311,16 @@ class TunerViewModel internal constructor(
     }
 
     /**
-     * Updates the microphone permission status reported by the platform
-     * entry point (permission request results and `onResume` re-checks). A
-     * freshly granted permission restarts the capture pipeline immediately
-     * instead of waiting for the next permission poll.
+     * Convenience entry point of the shared permission report: forwards the
+     * status to [audioSession], whose collector updates the visible state
+     * and restarts the capture pipeline on a fresh grant. Kept public for
+     * tests and host integrations; the platform entry point talks to
+     * [appAudioSession] directly.
      *
      * @param status New permission status.
      */
     fun setMicrophonePermission(status: MicrophonePermissionStatus) {
-        repository.setMicrophonePermission(status)
-        DebugTelemetry.log("vm") { "permission status=$status" }
-        if (status == MicrophonePermissionStatus.Granted) {
-            retryMeasurement()
-        }
+        audioSession.updatePermission(status)
     }
 
     /**
@@ -306,11 +336,11 @@ class TunerViewModel internal constructor(
 
     /**
      * Starts the measurement: a long-running attempt loop on the injected
-     * measurement dispatcher. While the app is not visible (see
-     * [setCaptureActive]) or the microphone permission is not granted the
-     * loop idles, polling the respective condition; once both hold it runs
-     * the real capture pipeline and restarts it after a short pause when
-     * the stream ends or a device error occurs.
+     * measurement dispatcher. While the screen/app visibility combination is
+     * inactive (see [setScreenActive]) or the microphone permission is not
+     * granted the loop idles, polling the respective condition; once both
+     * hold it runs the real capture pipeline and restarts it after a short
+     * pause when the stream ends or a device error occurs.
      */
     private fun startMeasurement() {
         captureJob = scope.launch(measurementDispatcher) {
@@ -336,7 +366,7 @@ class TunerViewModel internal constructor(
                     // polling branch instead of a hot retry against a
                     // denied permission.
                     DebugTelemetry.log("vm") { "capture_error permission_denied" }
-                    repository.setMicrophonePermission(MicrophonePermissionStatus.Denied)
+                    audioSession.updatePermission(MicrophonePermissionStatus.Denied)
                 } catch (e: IllegalStateException) {
                     // Device-level startup or streaming failure (e.g. the
                     // microphone is taken by another app): retry after a
