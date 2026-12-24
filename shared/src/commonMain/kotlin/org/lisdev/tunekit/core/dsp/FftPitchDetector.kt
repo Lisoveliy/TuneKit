@@ -77,7 +77,7 @@ class FftPitchDetector(
         val expectedSupport = expectedFrequencyHz?.let {
             spectralSupport.evaluate(samples, size, sampleRate, it)
         }
-        val expectedPresent = Yin.hasFundamentalSupport(expectedSupport?.fundamental)
+        val expectedPresent = hasPitchFundamentalSupport(expectedSupport?.fundamental)
 
         val band = expectedFrequencyHz?.let {
             continuationBand(it, sampleRate, tauMax)
@@ -96,7 +96,7 @@ class FftPitchDetector(
                 val interpolated = parabolicInterpolation(bestTau, tauMax)
                 if (interpolated > 0f) {
                     val frequency = sampleRate / interpolated
-                    if (frequency in MIN_FREQUENCY_HZ..MAX_FREQUENCY_HZ) {
+                    if (frequency in PITCH_MIN_FREQUENCY_HZ..PITCH_MAX_FREQUENCY_HZ) {
                         return PitchAnalysis(
                             continuation = PitchCandidate(frequency, qualityOf(bestValue)),
                             expectedPitchPresent = true,
@@ -121,7 +121,7 @@ class FftPitchDetector(
             val interpolated = parabolicInterpolation(primaryDip, tauMax)
             if (interpolated > 0f) {
                 val frequency = sampleRate / interpolated
-                if (frequency in MIN_FREQUENCY_HZ..MAX_FREQUENCY_HZ) {
+                if (frequency in PITCH_MIN_FREQUENCY_HZ..PITCH_MAX_FREQUENCY_HZ) {
                     PitchCandidate(frequency, qualityOf(normalizedDifference[primaryDip]))
                 } else {
                     null
@@ -229,12 +229,6 @@ class FftPitchDetector(
 
         /** Upper bound of the normalized difference for continuation dips. */
         const val CONTINUATION_THRESHOLD = 0.30f
-
-        /** Lower bound of the detection range in hertz. */
-        const val MIN_FREQUENCY_HZ = 21f
-
-        /** Upper bound of the detection range in hertz. */
-        const val MAX_FREQUENCY_HZ = 4_100f
 
         /** Smallest lag searched for a periodic dip. */
         private const val MIN_SEARCH_LAG = 2

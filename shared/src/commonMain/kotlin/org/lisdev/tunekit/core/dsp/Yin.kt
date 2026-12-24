@@ -346,13 +346,10 @@ class Yin(
         const val CONTINUATION_THRESHOLD = 0.30f
 
         /**
-         * Minimum normalized magnitude of the expected fundamental (1x) for
-         * accepting a continuation dip or treating the tracked note as
-         * present. Sits below the weakest observed guitar fundamental while
-         * rejecting tones at 2x, 3x, 4x or 5x whose energy lies on a higher
-         * harmonic of the expected pitch.
+         * Alias of [PITCH_CONTINUATION_FUNDAMENTAL_RATIO], kept for callers
+         * of the YIN estimator API.
          */
-        const val CONTINUATION_FUNDAMENTAL_RATIO = 0.01f
+        const val CONTINUATION_FUNDAMENTAL_RATIO = PITCH_CONTINUATION_FUNDAMENTAL_RATIO
 
         /**
          * Whether the expected fundamental (1x) is present strongly enough
@@ -364,18 +361,13 @@ class Yin(
          * [CONTINUATION_FUNDAMENTAL_RATIO].
          */
         fun hasFundamentalSupport(fundamentalSupport: Float?): Boolean =
-            (fundamentalSupport ?: 0f) >= CONTINUATION_FUNDAMENTAL_RATIO
+            hasPitchFundamentalSupport(fundamentalSupport)
 
-        /** Lower bound of the detection range in hertz. */
-        const val MIN_FREQUENCY_HZ = 21f
+        /** Alias of [PITCH_MIN_FREQUENCY_HZ]. */
+        const val MIN_FREQUENCY_HZ = PITCH_MIN_FREQUENCY_HZ
 
-        /**
-         * Upper bound of the detection range in hertz. It sits slightly
-         * above the nominal 4 kHz product ceiling: at the top of the lag
-         * grid the sub-sample tolerance of the estimate (about `0.4%` of
-         * the frequency) would otherwise clip a genuine 4 kHz tone.
-         */
-        const val MAX_FREQUENCY_HZ = 4_100f
+        /** Alias of [PITCH_MAX_FREQUENCY_HZ]. */
+        const val MAX_FREQUENCY_HZ = PITCH_MAX_FREQUENCY_HZ
 
         /** Smallest lag searched for a periodic dip. */
         private const val MIN_SEARCH_LAG = 2

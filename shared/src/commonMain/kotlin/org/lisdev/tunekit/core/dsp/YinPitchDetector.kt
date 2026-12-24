@@ -29,7 +29,7 @@ class YinPitchDetector(
             sampleRate = sampleRate,
             continuationFrequencyHz = expectedFrequencyHz,
         ) ?: return PitchAnalysis()
-        val expectedPresent = Yin.hasFundamentalSupport(estimate.continuationFundamentalSupport)
+        val expectedPresent = hasPitchFundamentalSupport(estimate.continuationFundamentalSupport)
         val continuationFrequency = estimate.continuationFrequencyHz
         val continuationQuality = estimate.continuationDipValue?.let(::qualityOf)
         val continuation = if (continuationFrequency != null && continuationQuality != null) {

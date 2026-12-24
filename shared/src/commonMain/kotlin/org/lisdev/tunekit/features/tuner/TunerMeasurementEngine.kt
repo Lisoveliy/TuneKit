@@ -66,12 +66,12 @@ data class PitchFrame(val frequencyHz: Float?)
  * loading the analyzer or replacing the tracked note.
  * @param trackingRmsThreshold Lower RMS gate used while a pitch is being
  * tracked: the decaying tail of a plucked note stays above it long after it
- * crossed the idle gate, so the note is not dropped while YIN still sees a
- * clear period. Once YIN loses the pitch (or the level falls below this
- * gate) the engine returns to the idle gate.
+ * crossed the idle gate, so the note is not dropped while the detector
+ * still sees a clear period. Once the detector loses the pitch (or the
+ * level falls below this gate) the engine returns to the idle gate.
  * @param holdSeconds How long the last tracked pitch survives frames that
  * lose the pitch (or fall below the tracking gate) before silence is
- * declared. A short hold bridges noise bursts and momentary YIN misses
+ * declared. A short hold bridges noise bursts and momentary detector misses
  * without turning into a long stale reading.
  * @param stableContinuationThreshold Upper bound of the continuation dip
  * normalized difference accepted for updating the smoothed pitch. A decaying
@@ -95,7 +95,7 @@ class TunerMeasurementEngine(
     /** Per-frame EMA factor derived from the frame duration and the tau. */
     private val smoothingAlpha = 1f - exp(-(hop.toFloat() / sampleRate) / smoothingTauSeconds)
 
-    /** Smoother of the raw YIN estimates with the octave guard. */
+    /** Smoother of the raw detector estimates with the octave guard. */
     private val smoother = FrequencySmoother(
         alpha = smoothingAlpha,
         octaveGuardCents = OCTAVE_GUARD_CENTS,
@@ -111,9 +111,9 @@ class TunerMeasurementEngine(
     /**
      * Whether a pitch is currently being tracked, i.e. the lower
      * [trackingRmsThreshold] gate is in effect instead of the idle
-     * [silenceRmsThreshold] one. Set only by an accepted YIN pitch and
-     * cleared as soon as the pitch is lost or the tail falls below the
-     * tracking gate.
+     * [silenceRmsThreshold] one. Set only by an accepted pitch and cleared
+     * as soon as the pitch is lost or the tail falls below the tracking
+     * gate.
      */
     private var tracking = false
 
@@ -237,8 +237,8 @@ class TunerMeasurementEngine(
 
     /**
      * Whether [measured] is harmonically related to the tracked [reference]
-     * and therefore likely a YIN subharmonic/octave error rather than a new
-     * note. A subharmonic is rejected while the tracked pitch is still
+     * and therefore likely a pitch detector subharmonic/octave error rather
+     * than a new note. A subharmonic is rejected while the tracked pitch is still
      * spectrally present or while the level is below the idle gate, where a
      * genuine new note is not acquired anyway; a loud downward interval after
      * the old note faded is therefore accepted without waiting out the hold.
@@ -283,9 +283,9 @@ class TunerMeasurementEngine(
         /**
          * Sliding window hop in samples: ~23 ms at
          * [AudioFormatSpec.SAMPLE_RATE], giving a frame rate of ~43 Hz.
-         * Twice the detection floor of 21 Hz fits into that rate, and YIN
-         * stays far below the audio real-time budget at ~43 windows per
-         * second.
+         * Twice the detection floor of 21 Hz fits into that rate, and the
+         * detectors stay within the audio real-time budget at ~43 windows
+         * per second.
          */
         const val ANALYSIS_HOP = 1024
 
@@ -298,10 +298,10 @@ class TunerMeasurementEngine(
 
         /**
          * Idle RMS gate: windows below this level are treated as silence and
-         * the analyzer is not invoked, so the background noise floor never
-         * loads YIN. Sits above the observed room noise floor and below the
-         * quietest soft plucked low guitar strings (soft F#2 reaches roughly
-         * 0.003-0.0047 RMS).
+         * the detector is not invoked, so the background noise floor never
+         * loads pitch analysis. Sits above the observed room noise floor and
+         * below the quietest soft plucked low guitar strings (soft F#2
+         * reaches roughly 0.003-0.0047 RMS).
          */
         const val SILENCE_RMS_THRESHOLD = 0.003f
 
@@ -309,31 +309,32 @@ class TunerMeasurementEngine(
          * Tracking RMS gate: while a pitch is being followed, the decaying
          * tail of the note is analyzed down to this level. It sits well
          * below the typical device noise floor, so the tail is tracked until
-         * YIN itself loses the period instead of being cut by the gate while
-         * the period is still clearly visible in the normalized difference.
+         * the detector itself loses the period instead of being cut by the
+         * gate while the period is still clearly visible in the normalized
+         * difference.
          */
         const val TRACKING_RMS_THRESHOLD = 0.0004f
 
         /**
          * Silence hold in seconds: after the pitch is lost the last value
-         * survives this long, bridging noise bursts and single missed YIN
-         * frames before the engine reports silence.
+         * survives this long, bridging noise bursts and single missed
+         * detector frames before the engine reports silence.
          */
         const val SILENCE_HOLD_SECONDS = 0.15f
 
         /**
          * Normalized-difference bound for a continuation estimate to update
-         * the smoothed pitch. The continuation search accepts dips up to
-         * [Yin.CONTINUATION_THRESHOLD] so a decaying note is not dropped
-         * early, but near that edge the lag estimate drifts; frames above
-         * this bound are held at the last stable pitch instead.
+         * the smoothed pitch. The continuation search accepts flatter dips
+         * (up to 0.30 in both current backends) so a decaying note is not
+         * dropped early, but near that edge the lag estimate drifts; frames
+         * above this bound are held at the last stable pitch instead.
          */
         const val STABLE_CONTINUATION_THRESHOLD = 0.10f
 
         /**
          * Octave guard in cents: a raw estimate farther than half an
-         * octave from the smoothed pitch is treated as a YIN octave error
-         * and frozen out instead of being mixed in.
+         * octave from the smoothed pitch is treated as a detector octave
+         * error and frozen out instead of being mixed in.
          */
         const val OCTAVE_GUARD_CENTS = 600f
 
