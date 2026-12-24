@@ -13,7 +13,7 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_note_names">Названия нот</string>
     <string name="settings_note_names_letters">C D E</string>
-    <string name="settings_note_names_solfeggio">До ре ми</string>
+    <string name="settings_note_names_solfeggio">До Ре Ми</string>
     <string name="settings_reset">Сбросить настройки</string>
     <string name="settings_reset_title">Сбросить настройки?</string>
     <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>

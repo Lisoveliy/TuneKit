@@ -34,7 +34,7 @@ data class NoteLabeler(
      * Formats a musical note in the configured convention.
      *
      * @param note Note to format.
-     * @return Display label, e.g. `A4` or `ля4`.
+     * @return Display label, e.g. `A4` or `Ля4`.
      */
     fun label(note: Note): String = note.formatLabel(naming, languageTag)
 
@@ -42,7 +42,7 @@ data class NoteLabeler(
      * Formats a pitch class without an octave in the configured convention.
      *
      * @param name Pitch class to format.
-     * @return Display label, e.g. `A` or `ля`.
+     * @return Display label, e.g. `A` or `Ля`.
      */
     fun label(name: NoteName): String = name.formatLabel(naming, languageTag)
 }

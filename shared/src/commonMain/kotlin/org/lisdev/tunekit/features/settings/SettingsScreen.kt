@@ -380,7 +380,7 @@ private fun LanguageOption(
 
 /**
  * Note naming convention selector placed under the language selector:
- * letter notation (`C D E`) and solfeggio (`До ре ми` / `Do re mi`),
+ * letter notation (`C D E`) and solfeggio (`До Ре Ми` / `Do Re Mi`),
  * styled as a [SettingsOptionRow].
  *
  * @param noteNaming Currently selected naming convention.

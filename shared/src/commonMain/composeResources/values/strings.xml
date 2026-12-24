@@ -13,7 +13,7 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_note_names">Note names</string>
     <string name="settings_note_names_letters">C D E</string>
-    <string name="settings_note_names_solfeggio">Do re mi</string>
+    <string name="settings_note_names_solfeggio">Do Re Mi</string>
     <string name="settings_reset">Reset to defaults</string>
     <string name="settings_reset_title">Reset settings?</string>
     <string name="settings_reset_message">Settings of all tools will return to their defaults and custom tunings will be deleted.</string>

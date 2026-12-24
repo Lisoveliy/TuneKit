@@ -101,9 +101,9 @@ class SpectrumFormattingTest {
 
     @Test
     fun nearestNoteFollowsNamingConventionAndLanguage() {
-        assertEquals("ля4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("до#4", formatNoteLabel(277.18f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("la4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
+        assertEquals("Ля4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("До#4", formatNoteLabel(277.18f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("La4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
         assertEquals("A4", formatNoteLabel(440f, 440f, NoteNaming.Letter, "ru"))
     }
 

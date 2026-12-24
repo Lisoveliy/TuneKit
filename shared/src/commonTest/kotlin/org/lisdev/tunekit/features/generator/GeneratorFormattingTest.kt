@@ -123,9 +123,9 @@ class GeneratorFormattingTest {
 
     @Test
     fun noteLabelFollowsNamingConventionAndLanguage() {
-        assertEquals("ля4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("до4", generatorNoteLabel(261.6f, 440f, NoteNaming.Solfeggio, "ru"))
-        assertEquals("la4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
+        assertEquals("Ля4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("До4", generatorNoteLabel(261.6f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("La4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
         assertEquals("A4", generatorNoteLabel(440f, 440f, NoteNaming.Letter, "ru"))
     }
 

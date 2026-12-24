@@ -149,7 +149,7 @@ internal val GENERATOR_SCALE_TICKS: List<GeneratorFrequencyTick> = buildList {
  * @param naming Note naming convention to apply.
  * @param languageTag BCP 47 interface language tag selecting the Russian or
  * international solfeggio spelling.
- * @return Note label like `A4` or `ля4`, or `null` for a non-positive frequency.
+ * @return Note label like `A4` or `Ля4`, or `null` for a non-positive frequency.
  */
 internal fun generatorNoteLabel(
     frequencyHz: Float,
