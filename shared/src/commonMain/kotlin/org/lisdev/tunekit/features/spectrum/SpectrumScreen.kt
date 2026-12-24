@@ -30,7 +30,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -258,7 +257,7 @@ fun SpectrumScreen(
     ScreenActivityEffect(viewModel)
     val fastState = rememberSpectrumFastStateState()
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
-    var frozenSpectrum by remember { mutableStateOf<FrozenSpectrumSnapshot?>(null) }
+    val frozenSpectrum = state.frozenSpectrum
     val permissionStatus = state.microphonePermission
 
     LaunchedEffect(permissionStatus) {
@@ -288,7 +287,6 @@ fun SpectrumScreen(
                 viewModel = viewModel,
                 fastState = fastState,
                 frozenSpectrum = frozenSpectrum,
-                onFrozenSpectrumChange = { frozenSpectrum = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -979,7 +977,6 @@ private fun SpectrumVisualizationArea(
     viewModel: SpectrumViewModel?,
     fastState: State<SpectrumFastState>,
     frozenSpectrum: FrozenSpectrumSnapshot?,
-    onFrozenSpectrumChange: (FrozenSpectrumSnapshot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val preview = LocalInspectionMode.current
@@ -992,7 +989,6 @@ private fun SpectrumVisualizationArea(
     }
     val tick = remember { mutableStateOf(0L) }
     val renderVersion = remember { mutableStateOf(0) }
-    val currentOnFrozenSpectrumChange by rememberUpdatedState(onFrozenSpectrumChange)
     val textMeasurer = rememberTextMeasurer()
     val onGraphTap: (Float) -> Unit = remember(viewModel) {
         { frequency -> viewModel?.onSpectrumTap(frequency) }
@@ -1015,22 +1011,6 @@ private fun SpectrumVisualizationArea(
                 holder.onNewFrame(fast)
             } else {
                 holder.clear()
-            }
-        }
-    }
-
-    LaunchedEffect(state.spectrumFrozen, fastState) {
-        if (!state.spectrumFrozen) {
-            currentOnFrozenSpectrumChange(null)
-        } else if (frozenSpectrum == null) {
-            val fast = fastState.value
-            if (fast.hasFrame) {
-                val holdElapsed = if (holder.currentTimestampSeconds() == fast.timestampSeconds) {
-                    holder.holdElapsedSeconds()
-                } else {
-                    0.0
-                }
-                frozenSpectrumFromFrame(fast, holdElapsed)?.let(currentOnFrozenSpectrumChange)
             }
         }
     }

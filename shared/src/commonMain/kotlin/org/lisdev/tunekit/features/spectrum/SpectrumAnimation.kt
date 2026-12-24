@@ -18,7 +18,7 @@ import kotlin.time.TimeSource
  * @property holdElapsedSeconds Local hold decay elapsed at the freeze moment.
  * @property status Live/Silence status of the frozen frame.
  */
-internal class FrozenSpectrumSnapshot(
+class FrozenSpectrumSnapshot(
     val levelsDb: FloatArray,
     val peakFrequencyHz: Float,
     val peakLevelDb: Float,
@@ -82,6 +82,7 @@ internal class SpectrumAnimationHolder {
     private var holdSnapshot: PeakHoldSnapshot? = null
     private var holdStart: TimeMark? = null
     private var holdAnimationEndSeconds = -1.0
+    private var lastFrameIndex: Long = Long.MIN_VALUE
 
     /** Whether at least one frame has been received. */
     fun hasFrame(): Boolean = hasFrame
@@ -106,12 +107,31 @@ internal class SpectrumAnimationHolder {
 
     /**
      * Feeds a new analysis frame snapshot. Must be called once per new
-     * [SpectrumFastState.frameIndex].
+     * [SpectrumFastState.frameIndex]. Calls repeating the current frame index
+     * (for example cursor-only state updates) do not restart the frame
+     * transition or scroll clock; they only propagate a cleared or replaced
+     * peak-hold snapshot.
      *
      * @param fast New fast state.
      */
     fun onNewFrame(fast: SpectrumFastState) {
         val mark = TimeSource.Monotonic.markNow()
+        if (hasFrame && fast.frameIndex == lastFrameIndex) {
+            val incomingHold = fast.peakHold
+            if (incomingHold == null) {
+                if (holdSnapshot != null) {
+                    holdSnapshot = null
+                    holdStart = null
+                    holdAnimationEndSeconds = -1.0
+                }
+            } else if (incomingHold !== holdSnapshot) {
+                holdSnapshot = incomingHold
+                holdStart = mark
+                holdAnimationEndSeconds = computeHoldAnimationEnd(incomingHold)
+            }
+            return
+        }
+        lastFrameIndex = fast.frameIndex
         if (!hasFrame || currentLevels.size != fast.levelsDb.size) {
             previousLevels = fast.levelsDb
             previousPeakFrequency = fast.peakFrequencyHz
@@ -155,6 +175,7 @@ internal class SpectrumAnimationHolder {
         holdSnapshot = null
         holdStart = null
         holdAnimationEndSeconds = -1.0
+        lastFrameIndex = Long.MIN_VALUE
     }
 
     /**

@@ -8,6 +8,7 @@ import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -187,6 +188,35 @@ class SpectrumMapRenderCacheTest {
         assertTrue(levels.contentEquals(frozen.levelsDb))
         assertEquals(false, levels === frozen.levelsDb)
         assertEquals(null, frozenSpectrumFromFrame(SpectrumFastState(), 0.0))
+    }
+
+    /** Cursor-only updates repeating the frame index must not reset transitions. */
+    @Test
+    fun holderIgnoresSameFrameIndexUpdatesButClearsHold() {
+        val holder = SpectrumAnimationHolder()
+        val finite = PeakHoldSnapshot(
+            peakDb = floatArrayOf(-20f),
+            holdRemainingSeconds = doubleArrayOf(0.0),
+            decayDbPerSecond = 20f,
+            floorDb = SPECTRUM_FLOOR_DB,
+        )
+        holder.onNewFrame(state(0, floatArrayOf(-60f, -80f), 400f, -60f, 10.0, 0.1f))
+        holder.onNewFrame(
+            state(1, floatArrayOf(-20f, -40f), 500f, -20f, 10.1, 0.1f, hold = finite),
+        )
+
+        holder.onNewFrame(
+            state(1, floatArrayOf(-10f, -30f), 900f, -10f, 10.1, 0.1f, hold = finite),
+        )
+        assertEquals(400f, holder.displayPeakFrequency(0f), 0.01f)
+        assertEquals(500f, holder.displayPeakFrequency(1f), 0.01f)
+        assertEquals(-60f, holder.previousLevels()!![0], 0.01f)
+        assertEquals(-20f, holder.currentLevels()[0], 0.01f)
+        assertTrue(holder.isHoldAnimationActive())
+
+        holder.onNewFrame(state(1, floatArrayOf(-20f, -40f), 500f, -20f, 10.1, 0.1f))
+        assertNull(holder.peakHoldSnapshot())
+        assertFalse(holder.isHoldAnimationActive())
     }
 
     @Test

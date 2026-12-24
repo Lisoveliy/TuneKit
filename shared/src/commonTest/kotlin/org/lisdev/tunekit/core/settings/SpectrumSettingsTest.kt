@@ -17,10 +17,10 @@ class SpectrumSettingsTest {
         assertEquals(SpectrumViewMode.Spectrum, settings.viewMode)
         assertEquals(SpectrumFftSize.Fft4096, settings.fftSize)
         assertEquals(SpectrumOverlap.Percent50, settings.overlap)
-        assertEquals(SpectrumAveraging.Ms300, settings.averaging)
+        assertEquals(SpectrumAveraging.Ms100, settings.averaging)
         assertEquals(SpectrumScale.Log, settings.scale)
         assertEquals(-100f, settings.floorDb)
-        assertEquals(SpectrumPeakHold.Seconds5, settings.peakHold)
+        assertEquals(SpectrumPeakHold.Seconds1, settings.peakHold)
         assertEquals(SpectrumMapHistory.Seconds10, settings.mapHistory)
         assertEquals(SpectrumRecordFormat.WavAndPng, settings.recordFormat)
     }

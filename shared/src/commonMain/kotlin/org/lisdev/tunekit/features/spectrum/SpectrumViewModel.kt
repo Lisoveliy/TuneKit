@@ -276,6 +276,21 @@ class SpectrumViewModel internal constructor(
             format == SpectrumRecordFormat.WavAndPng
         val includePng = format == SpectrumRecordFormat.Png ||
             format == SpectrumRecordFormat.WavAndPng
+        val mapBuffer = if (includePng) {
+            try {
+                recordingBackend.openMapBuffer(currentSettings.fftSize.samples)
+            } catch (e: CancellationException) {
+                runCatching { session.cancel() }
+                throw e
+            } catch (e: Exception) {
+                DebugTelemetry.log("spectrum") { "recording_error map_open=${e.message}" }
+                runCatching { session.cancel() }
+                _uiState.update { it.copy(recordingResult = SpectrumRecordingResult(failed = true)) }
+                return
+            }
+        } else {
+            null
+        }
         val active = ActiveRecording(
             session = session,
             format = format,
@@ -283,7 +298,7 @@ class SpectrumViewModel internal constructor(
             includeWav = includeWav,
             includePng = includePng,
             startElapsedSeconds = currentElapsedSeconds(),
-            mapBuffer = if (includePng) RecordingMapBuffer(currentSettings.fftSize.samples) else null,
+            mapBuffer = mapBuffer,
         )
         recording = active
         recordingActive = true
@@ -365,7 +380,19 @@ class SpectrumViewModel internal constructor(
      */
     fun setSpectrumFrozen(frozen: Boolean) {
         if (_uiState.value.spectrumFrozen == frozen) return
-        _uiState.update { it.copy(spectrumFrozen = frozen) }
+        if (!frozen) {
+            _uiState.update { it.copy(spectrumFrozen = false, frozenSpectrum = null) }
+        } else {
+            val fast = _fastState.value
+            val snapshot = if (fast.hasFrame) {
+                val holdElapsed = (currentElapsedSeconds() - fast.timestampSeconds)
+                    .coerceAtLeast(0.0)
+                frozenSpectrumFromFrame(fast, holdElapsed)
+            } else {
+                null
+            }
+            _uiState.update { it.copy(spectrumFrozen = true, frozenSpectrum = snapshot) }
+        }
         DebugTelemetry.log("spectrum") { "spectrum_freeze frozen=$frozen" }
     }
 
@@ -540,18 +567,15 @@ class SpectrumViewModel internal constructor(
             .coerceAtLeast(0.0)
             .toFloat()
         val saved = mutableListOf<String>()
-        var failed = active.failed
+        var failed = false
+        var rowsSource: SpectrumRecordedRows = EmptySpectrumRecordedRows
         try {
             // Always wait for an in-flight chunk append before touching the
-            // session or snapshotting rows. WAV-only sessions need this lock
-            // too: otherwise finishWav() can race with appendWav().
-            val rows: List<SpectrumRecordedRow> = analysisMutex.withLock {
-                if (active.includePng) {
-                    active.mapBuffer?.snapshotRows().orEmpty()
-                } else {
-                    emptyList()
-                }
-            }
+            // session. WAV-only sessions need this lock too: otherwise
+            // finishWav() can race with appendWav(). The failed flag is also
+            // read under the lock so a write or append failure recorded by
+            // the analysis thread is visible here.
+            failed = analysisMutex.withLock { active.failed }
             withContext(recordingDispatcher) {
                 if (active.includeWav) {
                     val path = try {
@@ -567,25 +591,39 @@ class SpectrumViewModel internal constructor(
                     if (path != null) saved += path else failed = true
                 }
                 if (active.includePng) {
-                    val model = SpectrumPngModel(
-                        rows = rows,
-                        fftSize = active.settings.fftSize.samples,
-                        sampleRate = AudioFormatSpec.SAMPLE_RATE,
-                        scale = active.settings.scale.toAxisScale(),
-                        floorDb = active.settings.floorDb,
-                        durationSeconds = durationSeconds,
-                    )
-                    val path = try {
-                        active.session.savePng(model)
+                    val openedRows = try {
+                        active.mapBuffer?.openRows() ?: EmptySpectrumRecordedRows
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         DebugTelemetry.log("spectrum") {
-                            "recording_error png_save=${e.message}"
+                            "recording_error png_rows=${e.message}"
                         }
+                        failed = true
                         null
                     }
-                    if (path != null) saved += path else failed = true
+                    if (openedRows != null) {
+                        rowsSource = openedRows
+                        val model = SpectrumPngModel(
+                            rows = rowsSource,
+                            fftSize = active.settings.fftSize.samples,
+                            sampleRate = AudioFormatSpec.SAMPLE_RATE,
+                            scale = active.settings.scale.toAxisScale(),
+                            floorDb = active.settings.floorDb,
+                            durationSeconds = durationSeconds,
+                        )
+                        val path = try {
+                            active.session.savePng(model)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            DebugTelemetry.log("spectrum") {
+                                "recording_error png_save=${e.message}"
+                            }
+                            null
+                        }
+                        if (path != null) saved += path else failed = true
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -595,6 +633,8 @@ class SpectrumViewModel internal constructor(
             failed = true
             DebugTelemetry.log("spectrum") { "recording_error finalize=${e.message}" }
         } finally {
+            runCatching { rowsSource.close() }
+            runCatching { active.mapBuffer?.close() }
             try {
                 active.session.cancel()
             } catch (_: Exception) {
@@ -641,7 +681,9 @@ class SpectrumViewModel internal constructor(
         val source = activeSource
         activeSource = null
         source?.stop()
-        _uiState.update { it.copy(isCapturing = false, spectrumFrozen = false) }
+        _uiState.update {
+            it.copy(isCapturing = false, spectrumFrozen = false, frozenSpectrum = null)
+        }
     }
 
     /** Starts a fresh capture loop on the analysis dispatcher. */
@@ -651,13 +693,6 @@ class SpectrumViewModel internal constructor(
         captureJob = scope.launch(analysisDispatcher) {
             runCaptureSupervisor()
         }
-    }
-
-    /** Restarts capture after an analysis-affecting settings change. */
-    private fun restartCapture() {
-        if (!captureActive) return
-        stopActiveCapture()
-        startCaptureLoop()
     }
 
     /** Long-running retry loop of the capture pipeline. */
@@ -742,15 +777,32 @@ class SpectrumViewModel internal constructor(
     /** Applies one analysis frame to the fast state, hold tracker and map. */
     private fun applyFrameLocked(frame: SpectrumFrame) {
         val settingsNow = repository.settings.value
+        val expectedHop = settingsNow.overlap.hopSamples(settingsNow.fftSize)
+        if (frame.latency.fftSamples != settingsNow.fftSize.samples ||
+            frame.latency.hopSamples != expectedHop ||
+            frame.latency.averagingTauMs != settingsNow.averaging.tauMs
+        ) {
+            // A frame from a capture session whose analysis settings have
+            // already been replaced; never mix it into the new state.
+            return
+        }
         val ui = _uiState.value
 
         val activeRecording = recording?.takeIf { recordingActive }
-        if (activeRecording != null && activeRecording.includePng) {
-            activeRecording.mapBuffer?.addRow(
-                timeSeconds = (frame.timestampSeconds - activeRecording.startElapsedSeconds)
-                    .coerceAtLeast(0.0),
-                levelsDb = frame.levelsDb,
-            )
+        if (activeRecording != null && activeRecording.includePng && !activeRecording.mapWriteFailed) {
+            try {
+                activeRecording.mapBuffer?.addRow(
+                    timeSeconds = (frame.timestampSeconds - activeRecording.startElapsedSeconds)
+                        .coerceAtLeast(0.0),
+                    levelsDb = frame.levelsDb,
+                )
+            } catch (e: Exception) {
+                activeRecording.mapWriteFailed = true
+                activeRecording.failed = true
+                DebugTelemetry.log("spectrum") {
+                    "recording_error map_append=${e.message}"
+                }
+            }
         }
 
         val holdSnapshot: PeakHoldSnapshot? = if (ui.holdEnabled) {
@@ -793,7 +845,7 @@ class SpectrumViewModel internal constructor(
             )
         }
 
-        _fastState.value = SpectrumFastState(
+        val fast = SpectrumFastState(
             frameIndex = frameCounter++,
             levelsDb = frame.levelsDb,
             peak = peak,
@@ -809,6 +861,20 @@ class SpectrumViewModel internal constructor(
             fftSizeSamples = frame.latency.fftSamples,
             sampleRateHz = frame.latency.sampleRate,
         )
+        _fastState.value = fast
+        val stateAfterFrame = _uiState.value
+        if (stateAfterFrame.spectrumFrozen && stateAfterFrame.frozenSpectrum == null) {
+            val frozen = frozenSpectrumFromFrame(fast, holdElapsedSeconds = 0.0)
+            if (frozen != null) {
+                _uiState.update { state ->
+                    if (state.spectrumFrozen && state.frozenSpectrum == null) {
+                        state.copy(frozenSpectrum = frozen)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
         DebugTelemetry.log("spectrum") {
             "fft=${frame.latency.fftSamples} overlap=${settingsNow.overlap.percent} " +
                 "peakHz=${peak?.frequencyHz ?: 0f} peakDb=$peakLevel status=$status " +
@@ -870,39 +936,60 @@ class SpectrumViewModel internal constructor(
             clearCursor()
         }
         if (fftChanged) {
-            _uiState.update { it.copy(spectrumFrozen = false) }
+            _uiState.update { it.copy(spectrumFrozen = false, frozenSpectrum = null) }
         }
 
-        if (fftChanged || peakHoldChanged || overlapChanged) {
+        val needsReset = fftChanged || peakHoldChanged || overlapChanged
+        if (analysisChanged && captureActive) {
             analysisMutex.withLock {
-                val capacityRows = waterfallCapacityRows(
-                    sampleRate = AudioFormatSpec.SAMPLE_RATE,
-                    hopSamples = newSettings.overlap.hopSamples(newSettings.fftSize),
-                    historySeconds = SPECTRUM_MAX_MAP_HISTORY_SECONDS,
-                )
-                if (fftChanged) {
-                    mapRows = persistentListOf()
-                    peakHoldTracker = createPeakHoldTracker(newSettings)
-                    _fastState.value = SpectrumFastState()
-                } else {
-                    if (peakHoldChanged) {
-                        peakHoldTracker = createPeakHoldTracker(newSettings)
-                        _fastState.update { it.copy(peakHold = null) }
-                    }
-                    if (mapRows.size > capacityRows) {
-                        var trimmed = mapRows
-                        while (trimmed.size > capacityRows) {
-                            trimmed = trimmed.removingAt(0)
-                        }
-                        mapRows = trimmed
-                        _fastState.update { it.copy(map = it.map.copy(rows = trimmed)) }
-                    }
+                // Cancel the old session and wait until it finishes before
+                // resetting the analysis state, so an in-flight frame from
+                // the previous geometry can never reach the new tracker.
+                val previousJob = captureJob
+                stopActiveCapture()
+                previousJob?.join()
+                if (needsReset) {
+                    applyAnalysisResetLocked(newSettings, fftChanged, peakHoldChanged)
                 }
             }
+            if (captureActive) {
+                startCaptureLoop()
+            }
+        } else if (needsReset) {
+            analysisMutex.withLock {
+                applyAnalysisResetLocked(newSettings, fftChanged, peakHoldChanged)
+            }
         }
+    }
 
-        if (analysisChanged && captureActive) {
-            restartCapture()
+    /** Resets analysis state after FFT, peak-hold or overlap settings changed. */
+    private fun applyAnalysisResetLocked(
+        newSettings: SpectrumSettings,
+        fftChanged: Boolean,
+        peakHoldChanged: Boolean,
+    ) {
+        if (fftChanged) {
+            mapRows = persistentListOf()
+            peakHoldTracker = createPeakHoldTracker(newSettings)
+            _fastState.value = SpectrumFastState()
+            return
+        }
+        if (peakHoldChanged) {
+            peakHoldTracker = createPeakHoldTracker(newSettings)
+            _fastState.update { it.copy(peakHold = null) }
+        }
+        val capacityRows = waterfallCapacityRows(
+            sampleRate = AudioFormatSpec.SAMPLE_RATE,
+            hopSamples = newSettings.overlap.hopSamples(newSettings.fftSize),
+            historySeconds = SPECTRUM_MAX_MAP_HISTORY_SECONDS,
+        )
+        if (mapRows.size > capacityRows) {
+            var trimmed = mapRows
+            while (trimmed.size > capacityRows) {
+                trimmed = trimmed.removingAt(0)
+            }
+            mapRows = trimmed
+            _fastState.update { it.copy(map = it.map.copy(rows = trimmed)) }
         }
     }
 
@@ -944,6 +1031,7 @@ class SpectrumViewModel internal constructor(
         val mapBuffer: RecordingMapBuffer?,
     ) {
         var failed: Boolean = false
+        var mapWriteFailed: Boolean = false
         var endElapsedSeconds: Double = startElapsedSeconds
     }
 

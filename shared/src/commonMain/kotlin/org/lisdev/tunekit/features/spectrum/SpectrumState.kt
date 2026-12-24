@@ -74,6 +74,8 @@ data class SpectrumRecordingResult(
  * @property holdEnabled Whether peak hold is displayed and accumulated.
  * @property spectrumFrozen Whether the spectrum graph is frozen at its
  * current frame; the waterfall map keeps updating.
+ * @property frozenSpectrum Frozen frame snapshot captured for the Hold state,
+ * or `null` when Hold is off or no frame has arrived yet.
  * @property cursor Active cursor selection or `null`.
  * @property microphonePermission Microphone permission reported by the
  * shared audio session.
@@ -92,6 +94,7 @@ data class SpectrumRecordingResult(
 data class SpectrumUiState(
     val holdEnabled: Boolean = true,
     val spectrumFrozen: Boolean = false,
+    val frozenSpectrum: FrozenSpectrumSnapshot? = null,
     val cursor: SpectrumCursor? = null,
     val microphonePermission: MicrophonePermissionStatus = MicrophonePermissionStatus.NotRequested,
     val isCapturing: Boolean = false,

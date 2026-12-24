@@ -73,7 +73,7 @@ class SpectrumPersistedCodecTest {
         )
 
         assertEquals(SpectrumFftSize.Fft1024, decoded?.fftSize)
-        assertEquals(SpectrumAveraging.Ms300, decoded?.averaging)
+        assertEquals(SpectrumAveraging.Ms100, decoded?.averaging)
         assertEquals(-100f, decoded?.floorDb)
         assertEquals(SpectrumScale.Linear, decoded?.scale)
     }

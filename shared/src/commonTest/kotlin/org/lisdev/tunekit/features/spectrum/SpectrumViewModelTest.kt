@@ -416,6 +416,49 @@ class SpectrumViewModelTest {
         repository.update { it.copy(fftSize = SpectrumFftSize.Fft2048) }
         runCurrent()
         assertFalse(viewModel.uiState.value.spectrumFrozen)
+        assertNull(viewModel.uiState.value.frozenSpectrum)
+    }
+
+    /** Hold before the first frame captures the first frame when it arrives. */
+    @Test
+    fun freezeBeforeFirstFrameCapturesFirstFrame() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+
+        viewModel.setSpectrumFrozen(true)
+        assertTrue(viewModel.uiState.value.spectrumFrozen)
+        assertNull(viewModel.uiState.value.frozenSpectrum)
+
+        val fftSize = 1024
+        val frequency = 47.0 * sampleRate / fftSize
+        val tone = sine(frequency, fftSize)
+        captures.single().send(tone)
+        runCurrent()
+
+        val frozen = assertNotNull(viewModel.uiState.value.frozenSpectrum)
+        assertEquals(frequency.toFloat(), frozen.peakFrequencyHz, 0.3f)
+        val frozenLevels = frozen.levelsDb.copyOf()
+
+        captures.single().send(FloatArray(512))
+        runCurrent()
+        assertSame(frozen, viewModel.uiState.value.frozenSpectrum)
+        assertTrue(frozenLevels.contentEquals(frozen.levelsDb))
     }
 
     /** Changing the FFT size resets peaks, map and cursor and restarts capture. */
@@ -654,12 +697,13 @@ class SpectrumViewModelTest {
         assertTrue(recordingSession.wavChunks.single().contentEquals(chunk))
         assertEquals(1, recordingSession.pngModels.size)
         val model = recordingSession.pngModels.single()
-        assertEquals(1, model.rows.size)
+        assertEquals(1, model.rows.rowCount)
         assertEquals(2f, model.durationSeconds, 0.1f)
         assertEquals(fftSize, model.fftSize)
         assertEquals(-100f, model.floorDb)
-        assertEquals(513, model.rows.single().levelsQ.size)
+        assertEquals(513, model.rows.row(0).levelsQ.size)
         assertTrue(recordingSession.cancelled)
+        assertTrue(backend.mapBuffers.single().closed)
 
         viewModel.dismissRecordingResult()
         assertNull(viewModel.uiState.value.recordingResult)
@@ -898,6 +942,68 @@ class SpectrumViewModelTest {
         val result = assertNotNull(viewModel.uiState.value.recordingResult)
         assertTrue(result.failed)
         assertEquals(listOf("Music/TuneKit/spectrum-fake.wav"), result.files)
+    }
+
+    /** A WAV append failure is still reported even if final files save. */
+    @Test
+    fun recordingReportsWavAppendFailure() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.WavAndPng, backend, captures)
+        backend.sessions.single().appendWavThrows = true
+        captures.last().send(FloatArray(1024))
+        runCurrent()
+
+        viewModel.stopRecording()
+        runCurrent()
+
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertTrue(result.failed)
+        assertEquals(2, result.files.size)
+    }
+
+    /** A PNG row write failure marks the recording failed without killing capture. */
+    @Test
+    fun recordingReportsMapRowWriteFailure() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.WavAndPng, backend, captures)
+        val buffer = backend.mapBuffers.single()
+        buffer.addRowThrows = true
+        captures.last().send(FloatArray(1024))
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isCapturing)
+        assertEquals(2, buffer.addRowCalls)
+
+        viewModel.stopRecording()
+        runCurrent()
+
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertTrue(result.failed)
+        assertEquals(
+            listOf("Music/TuneKit/spectrum-fake.wav", "Pictures/TuneKit/spectrum-fake.png"),
+            result.files,
+        )
+    }
+
+    /** Failure to open PNG rows still finalizes the WAV file. */
+    @Test
+    fun recordingPngRowsOpenFailureStillSavesWav() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.WavAndPng, backend, captures)
+        backend.mapBuffers.single().openRowsThrows = true
+
+        viewModel.stopRecording()
+        runCurrent()
+
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertTrue(result.failed)
+        assertEquals(listOf("Music/TuneKit/spectrum-fake.wav"), result.files)
+        val session = backend.sessions.single()
+        assertEquals(1, session.finishWavCalls)
+        assertEquals(0, session.savePngCalls)
     }
 
     /** Failure to open the platform session surfaces as an error result. */

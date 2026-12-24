@@ -25,8 +25,8 @@
     <string name="spectrum_map_history">История карты</string>
     <string name="spectrum_record_format">Формат записи</string>
     <string name="spectrum_option_off">Выкл</string>
-    <string name="spectrum_option_log">Лог</string>
-    <string name="spectrum_option_linear">Лин</string>
+    <string name="spectrum_option_log">Логарифмическая</string>
+    <string name="spectrum_option_linear">Линейная</string>
     <string name="spectrum_option_wav">WAV</string>
     <string name="spectrum_option_png">PNG</string>
     <string name="spectrum_option_wav_png">WAV + PNG</string>

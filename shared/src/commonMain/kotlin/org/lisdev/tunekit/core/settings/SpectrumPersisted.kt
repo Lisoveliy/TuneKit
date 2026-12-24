@@ -20,10 +20,10 @@ internal data class SpectrumSettingsDto(
     val viewMode: String = SpectrumViewMode.Spectrum.name,
     val fftSize: String = SpectrumFftSize.Fft4096.name,
     val overlap: String = SpectrumOverlap.Percent50.name,
-    val averaging: String = SpectrumAveraging.Ms300.name,
+    val averaging: String = SpectrumAveraging.Ms100.name,
     val scale: String = SpectrumScale.Log.name,
     val floorDb: Float = SpectrumSettings.DEFAULT_FLOOR_DB,
-    val peakHold: String = SpectrumPeakHold.Seconds5.name,
+    val peakHold: String = SpectrumPeakHold.Seconds1.name,
     val mapHistory: String = SpectrumMapHistory.Seconds10.name,
     val recordFormat: String = SpectrumRecordFormat.WavAndPng.name,
 )

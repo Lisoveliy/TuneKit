@@ -17,19 +17,75 @@ internal data class SpectrumRecordedRow(
 )
 
 /**
+ * Chronological source of recorded waterfall rows.
+ *
+ * Rows are ordered oldest first with non-decreasing timestamps, so streaming
+ * consumers can process a whole recording without loading it into memory.
+ * [close] releases any backing resources and is safe to call multiple times.
+ */
+internal interface SpectrumRecordedRows {
+
+    /** Number of stored rows. */
+    val rowCount: Int
+
+    /**
+     * Returns the row at chronological [index], `0` being the oldest row.
+     */
+    fun row(index: Int): SpectrumRecordedRow
+
+    /** Releases backing resources; no-op for in-memory sources. */
+    fun close() {}
+}
+
+/** Empty [SpectrumRecordedRows] used when no PNG rows were recorded. */
+internal object EmptySpectrumRecordedRows : SpectrumRecordedRows {
+
+    override val rowCount: Int = 0
+
+    override fun row(index: Int): SpectrumRecordedRow {
+        throw IndexOutOfBoundsException("No recorded rows: $index")
+    }
+}
+
+/** In-memory [SpectrumRecordedRows] over a copied list. */
+internal class ListSpectrumRecordedRows(
+    private val rows: List<SpectrumRecordedRow>,
+) : SpectrumRecordedRows {
+
+    override val rowCount: Int
+        get() = rows.size
+
+    override fun row(index: Int): SpectrumRecordedRow = rows[index]
+}
+
+/** Wraps a list as an immutable in-memory [SpectrumRecordedRows] source. */
+internal fun recordedRowsOf(rows: List<SpectrumRecordedRow>): SpectrumRecordedRows =
+    ListSpectrumRecordedRows(rows.toList())
+
+/**
+ * Quantizes one frame's levels into the compact waterfall byte format.
+ *
+ * @param levelsDb Averaged frame levels in dBFS.
+ * @param binCount Expected number of bins.
+ * @return Quantized levels, or `null` when the frame is shorter than [binCount].
+ */
+internal fun quantizeRecordedLevels(levelsDb: FloatArray, binCount: Int): ByteArray? {
+    if (levelsDb.size < binCount) return null
+    return ByteArray(binCount) { bin -> quantizeDbfs(levelsDb[bin]).toByte() }
+}
+
+/**
  * Recording-time waterfall buffer holding every analyzed frame for the
  * whole recording duration; rows are quantized like the on-screen map.
  *
- * @param fftSize FFT window length of the recorded frames.
+ * Platform implementations keep the rows outside the heap (Android writes
+ * them to a temporary file), because recording duration is only limited by
+ * the user.
  */
-internal class RecordingMapBuffer(private val fftSize: Int) {
-
-    private val binCount = fftSize / 2 + 1
-    private val rows = ArrayList<SpectrumRecordedRow>()
+internal interface RecordingMapBuffer {
 
     /** Number of recorded rows. */
     val rowCount: Int
-        get() = rows.size
 
     /**
      * Appends one analyzed frame.
@@ -37,19 +93,17 @@ internal class RecordingMapBuffer(private val fftSize: Int) {
      * @param timeSeconds Time since the recording start in seconds.
      * @param levelsDb Averaged frame levels in dBFS.
      */
-    fun addRow(timeSeconds: Double, levelsDb: FloatArray) {
-        if (levelsDb.size < binCount) return
-        val levelsQ = ByteArray(binCount) { bin ->
-            quantizeDbfs(levelsDb[bin]).toByte()
-        }
-        rows.add(SpectrumRecordedRow(timeSeconds, levelsQ))
-    }
+    fun addRow(timeSeconds: Double, levelsDb: FloatArray)
 
     /**
-     * Returns an immutable snapshot of the rows accumulated so far, oldest
-     * first.
+     * Opens a chronological reader over the rows accumulated so far.
+     *
+     * @return Row source owned by the caller; close it when done.
      */
-    fun snapshotRows(): List<SpectrumRecordedRow> = rows.toList()
+    fun openRows(): SpectrumRecordedRows
+
+    /** Releases the backing storage and removes temporary files. */
+    fun close()
 }
 
 /**
@@ -64,7 +118,7 @@ internal class RecordingMapBuffer(private val fftSize: Int) {
  * @property durationSeconds Recording duration in seconds.
  */
 internal data class SpectrumPngModel(
-    val rows: List<SpectrumRecordedRow>,
+    val rows: SpectrumRecordedRows,
     val fftSize: Int,
     val sampleRate: Int,
     val scale: FrequencyAxisScale,
@@ -127,6 +181,15 @@ internal interface SpectrumRecordingBackend {
      * @return Session or `null` when the session could not be created.
      */
     fun openSession(format: SpectrumRecordFormat): SpectrumRecordingSession?
+
+    /**
+     * Creates the buffer that stores quantized waterfall rows for a PNG
+     * recording. Production keeps the rows in a temporary file so a long
+     * recording does not exhaust the heap.
+     *
+     * @param fftSize FFT window length of the recorded frames.
+     */
+    fun openMapBuffer(fftSize: Int): RecordingMapBuffer
 }
 
 /** Creates the platform recording backend. */

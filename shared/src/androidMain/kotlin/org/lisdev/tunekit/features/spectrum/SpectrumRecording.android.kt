@@ -17,6 +17,7 @@ import org.lisdev.tunekit.AppContextHolder
 import org.lisdev.tunekit.core.app.LegacyStoragePermissionBridge
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.dsp.FrequencyAxis
+import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -78,7 +79,94 @@ private class AndroidSpectrumRecordingBackend : SpectrumRecordingBackend {
         } catch (_: Exception) {
             null
         }
+
+    override fun openMapBuffer(fftSize: Int): RecordingMapBuffer =
+        AndroidRecordingMapBuffer(fftSize, AppContextHolder.context.cacheDir)
 }
+
+/**
+ * Android [RecordingMapBuffer] writing fixed-size records (8-byte double
+ * timestamp followed by one quantized byte per bin) to a temp file in the
+ * app cache directory. Memory use stays bounded regardless of recording
+ * length; the file is deleted on [close].
+ */
+internal class AndroidRecordingMapBuffer(
+    fftSize: Int,
+    cacheDir: File,
+) : RecordingMapBuffer {
+
+    private val binCount: Int = fftSize / 2 + 1
+    private val recordSize: Int = RECORD_TIMESTAMP_BYTES + binCount
+    private val file: File = File.createTempFile("spectrum-map-", ".rows", cacheDir)
+    private val writer: RandomAccessFile = RandomAccessFile(file, "rw")
+    private val scratch = ByteArray(binCount)
+    private var closed = false
+
+    override var rowCount: Int = 0
+        private set
+
+    override fun addRow(timeSeconds: Double, levelsDb: FloatArray) {
+        if (closed || levelsDb.size < binCount) return
+        writer.seek(rowCount.toLong() * recordSize)
+        writer.writeDouble(timeSeconds)
+        for (bin in 0 until binCount) {
+            scratch[bin] = quantizeDbfs(levelsDb[bin]).toByte()
+        }
+        writer.write(scratch)
+        rowCount++
+    }
+
+    override fun openRows(): SpectrumRecordedRows {
+        if (closed) return EmptySpectrumRecordedRows
+        return FileSpectrumRecordedRows(
+            file = file,
+            rowCount = rowCount,
+            recordSize = recordSize,
+            binCount = binCount,
+        )
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        runCatching { writer.close() }
+        runCatching { file.delete() }
+    }
+}
+
+/**
+ * Read-only [SpectrumRecordedRows] over the temp file written by
+ * [AndroidRecordingMapBuffer]. Rows are loaded one at a time on demand, so
+ * rendering never materializes the whole recording.
+ */
+private class FileSpectrumRecordedRows(
+    file: File,
+    override val rowCount: Int,
+    private val recordSize: Int,
+    private val binCount: Int,
+) : SpectrumRecordedRows {
+
+    private val reader = RandomAccessFile(file, "r")
+    private var closed = false
+
+    override fun row(index: Int): SpectrumRecordedRow {
+        require(index in 0 until rowCount) { "Row index out of range: $index" }
+        val levelsQ = ByteArray(binCount)
+        reader.seek(index.toLong() * recordSize)
+        val timeSeconds = reader.readDouble()
+        reader.readFully(levelsQ)
+        return SpectrumRecordedRow(timeSeconds, levelsQ)
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        runCatching { reader.close() }
+    }
+}
+
+/** Size of the double timestamp prefix of one recorded row in bytes. */
+private const val RECORD_TIMESTAMP_BYTES = 8
 
 /**
  * Android implementation of [SpectrumRecordingSession].

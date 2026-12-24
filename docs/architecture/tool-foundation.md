@@ -39,8 +39,8 @@
 ### 2. Настройки Spectrum, общий Settings и якоря
 
 - `shared/.../core/settings/SpectrumSettings.kt` — доменная модель настроек:
-  - enum'ы: `SpectrumViewMode` (`Spectrum`, `Map`, `Both`), `SpectrumFftSize` (`Fft1024`…`Fft8192`, свойство `samples`), `SpectrumOverlap` (`Percent50`, `Percent75`, `hopSamples(fftSize)`), `SpectrumAveraging` (`Off`, `Ms100`, `Ms300`, `Ms1000`, `tauMs`), `SpectrumScale` (`Log`, `Linear`), `SpectrumPeakHold` (`Seconds1/5/10/30`, `Infinite`, `seconds: Int?`), `SpectrumMapHistory` (`Seconds5/10/30`), `SpectrumRecordFormat` (`Wav`, `Png`, `WavAndPng`).
-  - `SpectrumSettings` со значениями по умолчанию из спецификации (FFT 4096, overlap 50%, averaging 300 ms, Log, floor −100 dBFS, hold 5 s, history 10 s, WAV+PNG).
+  - enum'ы: `SpectrumViewMode` (`Spectrum`, `Map`, `Both`), `SpectrumFftSize` (`Fft1024`…`Fft8192`, свойство `samples`), `SpectrumOverlap` (`Percent50`, `Percent75`, `hopSamples(fftSize)`), `SpectrumAveraging` (`Off`, `Ms50`, `Ms100`, `Ms300`, `Ms1000`, `tauMs`), `SpectrumScale` (`Log`, `Linear`), `SpectrumPeakHold` (`Seconds1/5/10/30`, `Infinite`, `seconds: Int?`), `SpectrumMapHistory` (`Seconds5/10/30`), `SpectrumRecordFormat` (`Wav`, `Png`, `WavAndPng`).
+  - `SpectrumSettings` со значениями по умолчанию из спецификации (FFT 4096, overlap 50%, averaging 100 ms, Log, floor −100 dBFS, hold 1 s, history 10 s, WAV+PNG).
   - `withFloorDb(value)` — clamp в `−120…−40` и snap к шагу 5 dB; конструктор кидает `IllegalArgumentException` вне диапазона. Пол шкалы хранится в настройках, хотя в UI это отдельный слайдер на экране спектрометра.
 - `shared/.../core/settings/SpectrumStore.kt`, `SpectrumPersisted.kt`, `androidMain/.../SpectrumStore.android.kt`:
   - интерфейс `SpectrumStore`, `SpectrumLoadResult` (`Loaded` / `Empty` / `Error`), `createSpectrumStore()`.

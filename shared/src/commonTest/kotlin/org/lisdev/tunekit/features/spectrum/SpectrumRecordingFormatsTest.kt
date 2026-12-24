@@ -87,9 +87,11 @@ class SpectrumRecordingFormatsTest {
     @Test
     fun pngMapRendersOldestTopNewestBottomAndFloorBlack() {
         val model = SpectrumPngModel(
-            rows = listOf(
-                recordedRow(0.0, -100f),
-                recordedRow(1.0, -20f),
+            rows = recordedRowsOf(
+                listOf(
+                    recordedRow(0.0, -100f),
+                    recordedRow(1.0, -20f),
+                ),
             ),
             fftSize = 1024,
             sampleRate = 44_100,
@@ -114,7 +116,7 @@ class SpectrumRecordingFormatsTest {
     @Test
     fun pngMapDecimatesRowsByColumnMaximum() {
         val geometry = SpectrumPngModel(
-            rows = emptyList(),
+            rows = recordedRowsOf(emptyList()),
             fftSize = 1024,
             sampleRate = 44_100,
             scale = FrequencyAxisScale.Linear,
@@ -122,12 +124,14 @@ class SpectrumRecordingFormatsTest {
             durationSeconds = 1f,
         )
         val quiet = renderSpectrumPngMapPixels(
-            geometry.copy(rows = listOf(recordedRow(0.0, -80f))),
+            geometry.copy(rows = recordedRowsOf(listOf(recordedRow(0.0, -80f)))),
             width = 1,
             height = 1,
         )
         val mixed = renderSpectrumPngMapPixels(
-            geometry.copy(rows = listOf(recordedRow(0.0, -80f), recordedRow(0.5, -20f))),
+            geometry.copy(
+                rows = recordedRowsOf(listOf(recordedRow(0.0, -80f), recordedRow(0.5, -20f))),
+            ),
             width = 1,
             height = 1,
         )
@@ -139,7 +143,7 @@ class SpectrumRecordingFormatsTest {
     @Test
     fun pngMapWithoutRowsIsBlack() {
         val model = SpectrumPngModel(
-            rows = emptyList(),
+            rows = recordedRowsOf(emptyList()),
             fftSize = 1024,
             sampleRate = 44_100,
             scale = FrequencyAxisScale.Logarithmic,
