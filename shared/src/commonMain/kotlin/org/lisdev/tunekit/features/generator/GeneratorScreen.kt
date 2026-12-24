@@ -128,8 +128,8 @@ private val PreviewGeneratorUiState = GeneratorUiState(
 /** Sample settings rendered inside Compose previews. */
 private val PreviewGeneratorSettings = GeneratorSettings()
 
-/** Height of the logarithmic frequency scale in portrait. */
-private val ScaleHeight = 150.dp
+/** Height of the logarithmic frequency scale in portrait, matching the tuner scale canvas. */
+private val ScaleHeight = 200.dp
 
 /** Height of the logarithmic frequency scale in landscape (kept compact for the keyboard). */
 private val CompactScaleHeight = 48.dp
