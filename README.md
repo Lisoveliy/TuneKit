@@ -38,7 +38,7 @@
 ## Сборка
 
 - Android app: `./gradlew :androidApp:assembleDebug`
-- Release APK: `./gradlew :androidApp:assembleRelease` — подписывается ключом из `local.properties` (`tunekit.release.storeFile`, `tunekit.release.storePassword`, `tunekit.release.keyAlias`, `tunekit.release.keyPassword`); без них собирается неподписанный APK
+- Release APK: `./gradlew :androidApp:assembleRelease`
 - Тесты: `./gradlew :shared:allTests`
 
 ## Структура
