@@ -44,6 +44,7 @@ import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
 import org.lisdev.tunekit.core.music.TUNING_NOTE_OCTAVE_RANGE
 import org.lisdev.tunekit.core.music.TuningNote
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.notes.NoteLabeler
 import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
@@ -612,7 +613,7 @@ private fun EntryPickerContent(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Spacer(Modifier.weight(1f))
-                StepButton(
+                TuneKitSquareButton(
                     symbol = minusSymbol,
                     enabled = state.octave > TUNING_NOTE_OCTAVE_RANGE.first,
                     onClick = { state = state.copy(octave = state.octave - 1) },
@@ -624,7 +625,7 @@ private fun EntryPickerContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                StepButton(
+                TuneKitSquareButton(
                     symbol = plusSymbol,
                     enabled = state.octave < TUNING_NOTE_OCTAVE_RANGE.last,
                     onClick = { state = state.copy(octave = state.octave + 1) },

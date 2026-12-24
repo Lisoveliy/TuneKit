@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,16 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -51,9 +46,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -64,9 +56,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import org.lisdev.tunekit.core.dsp.Waveform
@@ -76,6 +65,8 @@ import org.lisdev.tunekit.core.music.noteFrequency
 import org.lisdev.tunekit.core.music.noteFromSemitone
 import org.lisdev.tunekit.core.settings.GeneratorSettings
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
+import org.lisdev.tunekit.ui.components.TuneKitButton
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
@@ -140,9 +131,6 @@ private val ScaleToValuesGap = 20.dp
 
 /** Compact gap between the scale and values in landscape. */
 private val CompactScaleToValuesGap = 8.dp
-
-/** Interval of the repeated frequency step while an arrow button is held. */
-private const val STEP_REPEAT_INTERVAL_MS = 200L
 
 /**
  * Returns the slow generator UI state for the current composition: a sample
@@ -418,7 +406,7 @@ private val GeneratorFrequencyTouchPadding = 4.dp
  * Current values block: large tappable frequency with the nearest note label
  * in the middle, and arrow step buttons to the left and right of it. Tapping
  * an arrow changes the frequency by the selected step; holding it repeats
- * the step every [STEP_REPEAT_INTERVAL_MS]. The frequency and note text scale
+ * the step every 200 ms. The frequency and note text scale
  * down together when the middle area is too narrow, so long values like
  * `20000.0 Hz` with a four-character note never clip on narrow screens.
  */
@@ -452,7 +440,7 @@ private fun GeneratorValuesBlock(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GeneratorStepButton(
+        TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_left),
             description = decreaseLabel,
             enabled = canDecrease,
@@ -468,7 +456,7 @@ private fun GeneratorValuesBlock(
                 .weight(1f)
                 .padding(horizontal = 8.dp),
         )
-        GeneratorStepButton(
+        TuneKitSquareButton(
             icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
             enabled = canIncrease,
@@ -600,20 +588,12 @@ private fun PlayStopButton(
     modifier: Modifier = Modifier,
 ) {
     val label = stringResource(if (isPlaying) Res.string.generator_stop else Res.string.generator_play)
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (isPlaying) AccentGreen else White,
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
+    TuneKitButton(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        contentColor = if (isPlaying) AccentGreen else White,
+    )
 }
 
 /**
@@ -744,7 +724,7 @@ private fun SynthKeyboardPanel(
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.weight(1f))
-            GeneratorStepButton(
+            TuneKitSquareButton(
                 symbol = minusSymbol,
                 description = octaveDownLabel,
                 enabled = displayedOctave > MIN_KEYBOARD_OCTAVE,
@@ -759,7 +739,7 @@ private fun SynthKeyboardPanel(
                     .widthIn(min = 48.dp)
                     .padding(horizontal = 8.dp),
             )
-            GeneratorStepButton(
+            TuneKitSquareButton(
                 symbol = plusSymbol,
                 description = octaveUpLabel,
                 enabled = displayedOctave < maxOctave,
@@ -1084,78 +1064,6 @@ private data class PositionedBlackKey(
     val boundaryWhiteIndex: Int,
     val label: KeyboardKeyLabel,
 )
-
-/**
- * Squared step button of the generator values block and octave controls.
- * Content is either a vector [icon] (arrow buttons) or a text [symbol]
- * (octave minus/plus). When [repeatOnHold] is set, holding the button fires
- * [onClick] immediately and then again every [STEP_REPEAT_INTERVAL_MS] until
- * the finger is lifted.
- */
-@Composable
-private fun GeneratorStepButton(
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    symbol: String? = null,
-    icon: ImageVector? = null,
-    repeatOnHold: Boolean = false,
-) {
-    val contentColor = if (enabled) White else Gray.copy(alpha = 0.5f)
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                if (enabled) {
-                    onClick {
-                        onClick()
-                        true
-                    }
-                } else {
-                    disabled()
-                }
-            }
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .pointerInput(enabled, repeatOnHold, onClick) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        onClick()
-                        if (repeatOnHold) {
-                            coroutineScope {
-                                val release = async { tryAwaitRelease() }
-                                while (!release.isCompleted) {
-                                    delay(STEP_REPEAT_INTERVAL_MS)
-                                    if (release.isCompleted) break
-                                    onClick()
-                                }
-                            }
-                        }
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(22.dp),
-            )
-        } else {
-            Text(
-                text = symbol.orEmpty(),
-                color = contentColor,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-    }
-}
 
 /**
  * Frequency input dialog opened by tapping the large frequency value:

@@ -1,10 +1,7 @@
 package org.lisdev.tunekit.features.tuner
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,11 +38,11 @@ import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.ui.components.TuneKitSquareButton
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.notes.NoteLabeler
 import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
-import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
@@ -295,7 +290,7 @@ private fun A4Calibration(
             )
         }
         Spacer(Modifier.weight(1f))
-        StepButton(
+        TuneKitSquareButton(
             symbol = minusSymbol,
             description = decreaseLabel,
             enabled = settings.a4Reference > TunerSettings.A4_MIN,
@@ -309,7 +304,7 @@ private fun A4Calibration(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(StepperValueWidth),
         )
-        StepButton(
+        TuneKitSquareButton(
             symbol = plusSymbol,
             description = increaseLabel,
             enabled = settings.a4Reference < TunerSettings.A4_MAX,
@@ -531,7 +526,7 @@ private fun ThresholdRow(
             modifier = Modifier.width(48.dp),
         )
         Spacer(Modifier.weight(1f))
-        StepButton(
+        TuneKitSquareButton(
             symbol = minusSymbol,
             description = decreaseLabel,
             enabled = decreaseEnabled,
@@ -544,51 +539,11 @@ private fun ThresholdRow(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(StepperValueWidth),
         )
-        StepButton(
+        TuneKitSquareButton(
             symbol = plusSymbol,
             description = increaseLabel,
             enabled = increaseEnabled,
             onClick = onIncrease,
-        )
-    }
-}
-
-/**
- * Squared step button used by the calibration and threshold steppers.
- *
- * @param symbol Symbol drawn inside the button, e.g. `+` or `−`.
- * @param description Accessibility description of the action.
- * @param enabled Whether the button reacts to taps.
- * @param modifier Modifier for the button root.
- * @param onClick Callback invoked on tap.
- */
-@Composable
-internal fun StepButton(
-    symbol: String,
-    description: String? = null,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val semantic = if (description != null) {
-        Modifier.semantics { contentDescription = description }
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .then(semantic)
-            .clip(CircleShape)
-            .background(DarkGray)
-            .border(2.dp, if (enabled) Gray else DarkGray, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            color = if (enabled) White else Gray.copy(alpha = 0.5f),
-            style = MaterialTheme.typography.titleMedium,
         )
     }
 }

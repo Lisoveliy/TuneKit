@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -49,7 +47,7 @@ import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
-import org.lisdev.tunekit.ui.theme.DarkGray
+import org.lisdev.tunekit.ui.components.TuneKitButton
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
@@ -405,8 +403,7 @@ private fun NoteNamingSelector(
 }
 
 /**
- * Full-width reset action button styled after the squared step buttons of
- * the tuner settings.
+ * Full-width reset action button using the shared framed button style.
  *
  * @param onClick Callback invoked on tap.
  */
@@ -414,22 +411,11 @@ private fun NoteNamingSelector(
 private fun ResetButton(
     onClick: () -> Unit,
 ) {
-    val resetLabel = stringResource(Res.string.settings_reset)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(DarkGray)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = resetLabel,
-            color = White,
-            style = MaterialTheme.typography.titleSmall,
-        )
-    }
+    TuneKitButton(
+        label = stringResource(Res.string.settings_reset),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
