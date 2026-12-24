@@ -39,8 +39,8 @@
 ### 2. Настройки Spectrum, общий Settings и якоря
 
 - `shared/.../core/settings/SpectrumSettings.kt` — доменная модель настроек:
-  - enum'ы: `SpectrumViewMode` (`Spectrum`, `Map`, `Both`), `SpectrumFftSize` (`Fft1024`…`Fft8192`, свойство `samples`), `SpectrumOverlap` (`Percent50`, `Percent75`, `hopSamples(fftSize)`), `SpectrumAveraging` (`Off`, `Ms100`, `Ms300`, `Ms1000`, `tauMs`), `SpectrumScale` (`Log`, `Linear`), `SpectrumPeakHold` (`Seconds1/5/10/30`, `Infinite`, `seconds: Int?`), `SpectrumMapHistory` (`Seconds5/10/30`), `SpectrumRecordFormat` (`Wav`, `Png`, `WavAndPng`).
-  - `SpectrumSettings` со значениями по умолчанию из спецификации (FFT 4096, overlap 50%, averaging 300 ms, Log, floor −100 dBFS, hold 5 s, history 10 s, WAV+PNG).
+  - enum'ы: `SpectrumViewMode` (`Spectrum`, `Map`, `Both`), `SpectrumFftSize` (`Fft1024`…`Fft8192`, свойство `samples`), `SpectrumOverlap` (`Percent50`, `Percent75`, `hopSamples(fftSize)`), `SpectrumAveraging` (`Off`, `Ms50`, `Ms100`, `Ms300`, `Ms1000`, `tauMs`), `SpectrumScale` (`Log`, `Linear`), `SpectrumPeakHold` (`Seconds1/5/10/30`, `Infinite`, `seconds: Int?`), `SpectrumMapHistory` (`Seconds5/10/30`), `SpectrumRecordFormat` (`Wav`, `Png`, `WavAndPng`).
+  - `SpectrumSettings` со значениями по умолчанию из спецификации (FFT 4096, overlap 50%, averaging 100 ms, Log, floor −100 dBFS, hold 1 s, history 10 s, WAV+PNG).
   - `withFloorDb(value)` — clamp в `−120…−40` и snap к шагу 5 dB; конструктор кидает `IllegalArgumentException` вне диапазона. Пол шкалы хранится в настройках, хотя в UI это отдельный слайдер на экране спектрометра.
 - `shared/.../core/settings/SpectrumStore.kt`, `SpectrumPersisted.kt`, `androidMain/.../SpectrumStore.android.kt`:
   - интерфейс `SpectrumStore`, `SpectrumLoadResult` (`Loaded` / `Empty` / `Error`), `createSpectrumStore()`.
@@ -94,7 +94,7 @@
    - hop = `SpectrumOverlap.hopSamples(fftSize)` (при 44.1 кГц: 4096/50% → 2048 сэмплов ≈ 46 мс);
    - параболическая интерполяция частоты главного пика по лог-магнитуде 3 бинов; максимум без DC в 20 Гц – 20 кГц;
    - экспоненциальное усреднение по мощности: `α = 1 − exp(−Δt/τ)` по фактическому интервалу кадров (`SpectrumAveraging.tauMs`), уровень в dB;
-   - пик-холд: максимум по бину, удержание `T` секунд после последнего превышения, затем спад 20 dB/s; `Infinite` — до ручного сброса; сброс при смене FFT;
+   - пик-холд: максимум по бину, удержание `T` секунд после последнего превышения, затем спад 40 dB/s; `Infinite` — до ручного сброса; сброс при смене FFT;
    - карта (waterfall): кольцевой буфер кадров по бинам/уровням; история `mapHistory.seconds`; цвет: ниже пола чёрный → серый → белый;
    - латентность: `latencyMs = (sampleDelay + N + hop) / sampleRate * 1000 + averagingTauMs`; `sampleDelay` — фактически накопленные, но ещё не вошедшие в окно сэмплы; аппаратная задержка микрофона не входит; показывать в правом верхнем углу визуализации (`Latency ~382 ms`);
    - юнит-тесты: синус → пик на частоте/уровне, импульс/тишина, усреднение, пик-холд/спад, hop, нормализация.

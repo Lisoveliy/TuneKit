@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -24,6 +25,14 @@ val appVersionName = buildString {
     append(gitCommitHash)
     if (gitDirty) append("-dirty")
 }
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+val releaseStoreFile = localProperties.getProperty("tunekit.release.storeFile")
+val hasReleaseSigning = !releaseStoreFile.isNullOrBlank()
 
 kotlin {
     compilerOptions {
@@ -64,6 +73,16 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = localProperties.getProperty("tunekit.release.storePassword")
+                keyAlias = localProperties.getProperty("tunekit.release.keyAlias")
+                keyPassword = localProperties.getProperty("tunekit.release.keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -71,6 +90,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

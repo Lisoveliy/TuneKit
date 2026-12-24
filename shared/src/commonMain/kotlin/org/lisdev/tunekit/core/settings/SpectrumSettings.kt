@@ -63,6 +63,9 @@ enum class SpectrumAveraging(val tauMs: Int) {
     /** No temporal smoothing. */
     Off(0),
 
+    /** Very fast smoothing: 50 ms. */
+    Ms50(50),
+
     /** Fast smoothing: 100 ms. */
     Ms100(100),
 
@@ -157,10 +160,10 @@ data class SpectrumSettings(
     val viewMode: SpectrumViewMode = SpectrumViewMode.Spectrum,
     val fftSize: SpectrumFftSize = SpectrumFftSize.Fft4096,
     val overlap: SpectrumOverlap = SpectrumOverlap.Percent50,
-    val averaging: SpectrumAveraging = SpectrumAveraging.Ms300,
+    val averaging: SpectrumAveraging = SpectrumAveraging.Ms100,
     val scale: SpectrumScale = SpectrumScale.Log,
     val floorDb: Float = DEFAULT_FLOOR_DB,
-    val peakHold: SpectrumPeakHold = SpectrumPeakHold.Seconds5,
+    val peakHold: SpectrumPeakHold = SpectrumPeakHold.Seconds1,
     val mapHistory: SpectrumMapHistory = SpectrumMapHistory.Seconds10,
     val recordFormat: SpectrumRecordFormat = SpectrumRecordFormat.WavAndPng,
 ) {

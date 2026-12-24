@@ -30,6 +30,14 @@ class SpectrumPersistedCodecTest {
     }
 
     @Test
+    fun fiftyMillisecondAveragingSurvivesRoundTrip() {
+        val settings = SpectrumSettings(averaging = SpectrumAveraging.Ms50)
+        val decoded = SpectrumPersistedCodec.decode(SpectrumPersistedCodec.encode(settings))
+        assertEquals(SpectrumAveraging.Ms50, decoded?.averaging)
+        assertEquals(50, SpectrumAveraging.Ms50.tauMs)
+    }
+
+    @Test
     fun corruptedDocumentDecodesToNull() {
         assertNull(SpectrumPersistedCodec.decode("{not a json"))
         assertNull(SpectrumPersistedCodec.decode("[]"))
@@ -65,7 +73,7 @@ class SpectrumPersistedCodecTest {
         )
 
         assertEquals(SpectrumFftSize.Fft1024, decoded?.fftSize)
-        assertEquals(SpectrumAveraging.Ms300, decoded?.averaging)
+        assertEquals(SpectrumAveraging.Ms100, decoded?.averaging)
         assertEquals(-100f, decoded?.floorDb)
         assertEquals(SpectrumScale.Linear, decoded?.scale)
     }

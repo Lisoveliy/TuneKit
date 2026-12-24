@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.core.app.LegacyStoragePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.appAudioSession
@@ -43,6 +44,15 @@ class MainActivity : ComponentActivity() {
             appAudioSession.updatePermission(classifyMicrophonePermission(granted))
         }
 
+    /**
+     * Legacy storage permission request used by recordings on API 24–28.
+     * The result is not cached: the recording backend checks the real grant
+     * state when publishing and falls back to the app-specific directory on
+     * denial.
+     */
+    private val requestLegacyStoragePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -50,6 +60,9 @@ class MainActivity : ComponentActivity() {
             requestMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
         MicrophonePermissionBridge.onOpenAppSettings = { openAppSettings() }
+        LegacyStoragePermissionBridge.onRequestPermission = {
+            requestLegacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
         requestMicrophonePermissionIfNeeded()
         observeForegroundLifecycle()
         setContent {

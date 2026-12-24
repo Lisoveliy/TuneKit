@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
@@ -36,6 +37,7 @@ import org.lisdev.tunekit.ui.theme.White
  * @param verticalArrangement Arrangement of the label and the underline;
  * [Arrangement.SpaceBetween] pins the underline to the bottom when the tab
  * stretches over a fixed height.
+ * @param labelStyle Text style of the label.
  */
 @Composable
 internal fun UnderlinedTab(
@@ -45,6 +47,7 @@ internal fun UnderlinedTab(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    labelStyle: TextStyle = MaterialTheme.typography.titleSmall,
 ) {
     Column(
         modifier = modifier
@@ -60,7 +63,7 @@ internal fun UnderlinedTab(
         Text(
             text = label,
             color = if (selected) White else Gray,
-            style = MaterialTheme.typography.titleSmall,
+            style = labelStyle,
         )
         Box(
             Modifier

@@ -1,6 +1,8 @@
 package org.lisdev.tunekit.core.audio
 
+import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.CancellationException
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.lisdev.tunekit.AppContextHolder
 import org.lisdev.tunekit.core.telemetry.DebugAudioRecorder
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import java.util.ArrayDeque
@@ -88,13 +91,15 @@ actual class AudioCapture {
                 )
             }
             try {
-                val created = createRecord()
-                if (created == null) {
+                val initialized = createRecord()
+                if (initialized == null) {
                     throw IllegalStateException("AudioRecord initialization failed")
                 }
+                val created = initialized.record
                 record = created
                 DebugTelemetry.log("audio") {
-                    "start sampleRate=${AudioFormatSpec.SAMPLE_RATE} chunk=$CHUNK_FRAMES " +
+                    "start source=${initialized.sourceName} " +
+                        "sampleRate=${AudioFormatSpec.SAMPLE_RATE} chunk=$CHUNK_FRAMES " +
                         "channelCapacity=$CHUNK_CHANNEL_CAPACITY " +
                         "bufferFrames=${created.bufferSizeInFrames}"
                 }
@@ -252,13 +257,18 @@ actual class AudioCapture {
     /**
      * Creates an initialized [AudioRecord]; `null` when it is impossible.
      *
+     * Tries audio sources from rawest to most processed: `UNPROCESSED` when
+     * the device reports support, then `VOICE_RECOGNITION`, then `MIC` as
+     * the last fallback. Each candidate that throws or reports an
+     * uninitialized state is released before trying the next one.
+     *
      * Throws [MicrophonePermissionDeniedException] when the runtime
      * `RECORD_AUDIO` permission is not granted: the check runs before the
-     * constructor, so the caller can tell the permission denial apart from
+     * constructors, so the caller can tell the permission denial apart from
      * a missing microphone ([AudioRecord] hardware problems) and the
      * platform `SecurityException` never escapes out of the device calls.
      */
-    private fun createRecord(): AudioRecord? {
+    private fun createRecord(): InitializedRecord? {
         if (!isMicrophonePermissionGranted()) {
             throw MicrophonePermissionDeniedException()
         }
@@ -275,20 +285,60 @@ actual class AudioCapture {
             minBufferBytes * 2,
             CHUNK_FRAMES * AudioFormatSpec.BYTES_PER_FRAME * 4,
         )
-        val created = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            AudioFormatSpec.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufferBytes,
-        )
-        if (created.state == AudioRecord.STATE_INITIALIZED) return created
-        DebugTelemetry.log("audio") {
-            "init_failed state=${created.state} minBufferBytes=$minBufferBytes bufferBytes=$bufferBytes"
+        val candidates = buildList {
+            if (isUnprocessedSourceSupported()) {
+                add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
+            } else {
+                DebugTelemetry.log("audio") {
+                    "source_skipped source=UNPROCESSED reason=unsupported"
+                }
+            }
+            add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
+            add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
         }
-        runCatching { created.release() }
+        for (candidate in candidates) {
+            val created = try {
+                AudioRecord(
+                    candidate.source,
+                    AudioFormatSpec.SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferBytes,
+                )
+            } catch (e: Exception) {
+                DebugTelemetry.log("audio") {
+                    "source_failed source=${candidate.name} " +
+                        "error=${e.javaClass.simpleName}:${e.message}"
+                }
+                continue
+            }
+            if (created.state == AudioRecord.STATE_INITIALIZED) {
+                DebugTelemetry.log("audio") { "source_selected source=${candidate.name}" }
+                return InitializedRecord(created, candidate.name)
+            }
+            DebugTelemetry.log("audio") {
+                "source_failed source=${candidate.name} state=${created.state}"
+            }
+            runCatching { created.release() }
+        }
+        DebugTelemetry.log("audio") {
+            "init_failed no_source minBufferBytes=$minBufferBytes bufferBytes=$bufferBytes"
+        }
         return null
     }
+
+    /** Whether the device advertises the raw `UNPROCESSED` audio source. */
+    private fun isUnprocessedSourceSupported(): Boolean = runCatching {
+        val audioManager = AppContextHolder.context
+            .getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+    }.getOrDefault(false)
+
+    /** One audio source candidate for [createRecord]. */
+    private class SourceCandidate(val source: Int, val name: String)
+
+    /** Successfully initialized [AudioRecord] and the chosen source name. */
+    private class InitializedRecord(val record: AudioRecord, val sourceName: String)
 
     /** Stops and releases the record unless it was released already. */
     private fun releaseRecord(created: AudioRecord) {
