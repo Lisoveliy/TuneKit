@@ -2,6 +2,7 @@ package org.lisdev.tunekit.ui.navigation
 
 import org.jetbrains.compose.resources.StringResource
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.nav_generator
 import tunekit.shared.generated.resources.nav_spectrum
 import tunekit.shared.generated.resources.nav_tuner
 import tunekit.shared.generated.resources.settings
@@ -22,6 +23,9 @@ sealed class Destination(
     /** Spectrum analyzer tool. */
     data object Spectrum : Destination("spectrum", Res.string.nav_spectrum)
 
+    /** Frequency generator tool. */
+    data object Generator : Destination("generator", Res.string.nav_generator)
+
     /** Application-level settings: language and reset to defaults. */
     data object Settings : Destination("settings", Res.string.settings)
 
@@ -36,7 +40,7 @@ sealed class Destination(
          * the companion) and permanently capture a `null` element.
          */
         val all: List<Destination>
-            get() = listOf(Tuner, Spectrum, Settings)
+            get() = listOf(Tuner, Spectrum, Generator, Settings)
 
         /** Resolves a destination back from its stable [id]. */
         fun fromId(id: String): Destination = all.firstOrNull { it.id == id } ?: Tuner

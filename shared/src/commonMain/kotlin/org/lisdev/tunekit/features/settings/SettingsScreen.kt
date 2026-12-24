@@ -187,6 +187,7 @@ fun SettingsScreen(
                 resetDialogVisible = false
                 viewModel?.resetTunerToDefaults()
                 viewModel?.resetSpectrumToDefaults()
+                viewModel?.resetGeneratorToDefaults()
             },
             onDismiss = { resetDialogVisible = false },
         )

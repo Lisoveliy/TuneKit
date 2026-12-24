@@ -2,6 +2,7 @@
 <resources>
     <string name="nav_tuner">Tuner</string>
     <string name="nav_spectrum">Spectrum</string>
+    <string name="nav_generator">Generator</string>
     <string name="settings">Settings</string>
     <string name="menu_hidden_hint">Menu hidden. Swipe up to bring it back</string>
 
@@ -65,6 +66,29 @@
     <string name="spectrum_map_description">Waterfall map</string>
     <string name="spectrum_floor_description">Scale floor</string>
     <string name="spectrum_history_description">Map history</string>
+
+    <!-- Frequency generator screen -->
+    <string name="generator_mode_oscillator">Oscillator</string>
+    <string name="generator_mode_synth">Synth</string>
+    <string name="generator_play">Play</string>
+    <string name="generator_stop">Stop</string>
+    <string name="generator_waveform">Waveform</string>
+    <string name="generator_waveform_sine">Sine</string>
+    <string name="generator_waveform_square">Square</string>
+    <string name="generator_waveform_saw">Saw</string>
+    <string name="generator_waveform_triangle">Triangle</string>
+    <string name="generator_step">Step ±</string>
+    <string name="generator_step_value">%1$s Hz</string>
+    <string name="generator_octave">Octave</string>
+    <string name="generator_octave_down">Lower octave</string>
+    <string name="generator_octave_up">Higher octave</string>
+    <string name="generator_keyboard_description">Note keyboard</string>
+    <string name="generator_scale_description">Frequency scale</string>
+    <string name="generator_frequency_title">Frequency</string>
+    <string name="generator_frequency_description">Edit frequency</string>
+    <string name="generator_frequency_range_error">Enter a value from %1$s to %2$s Hz</string>
+    <string name="generator_decrease_frequency">Decrease frequency</string>
+    <string name="generator_increase_frequency">Increase frequency</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>

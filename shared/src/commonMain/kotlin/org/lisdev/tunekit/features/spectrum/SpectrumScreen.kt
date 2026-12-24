@@ -265,7 +265,11 @@ fun SpectrumScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val landscape = maxWidth >= maxHeight && maxWidth >= 700.dp
+        // Use the single-row landscape top bar as soon as the available
+        // content width can fit it. The threshold accounts for display
+        // cutout and navigation-bar insets, which easily eat 80-100 dp from
+        // the physical landscape width (e.g. 780 dp -> ~698 dp usable).
+        val landscape = maxWidth >= maxHeight && maxWidth >= LANDSCAPE_TOP_BAR_MIN_WIDTH
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -368,23 +372,26 @@ private fun SpectrumRecordingResultDialog(
     )
 }
 
-/** Width reserved for the fixed-width main peak frequency text. */
-private val ValueFrequencyTextWidth = 112.dp
+/** Minimum available width for the single-row landscape top bar. */
+private val LANDSCAPE_TOP_BAR_MIN_WIDTH = 640.dp
 
-/** Width reserved for the fixed-width nearest note label. */
-private val ValueNoteWidth = 24.dp
+/** Width reserved for the fixed-width main peak frequency text (headlineSmall, `20000.0 Hz`). */
+private val ValueFrequencyTextWidth = 134.dp
+
+/** Width reserved for the fixed-width nearest note label (titleSmall, `C#10`). */
+private val ValueNoteWidth = 34.dp
 
 /** Width of the whole fixed-width frequency slot including the note. */
-private val ValueFrequencySlotWidth = 140.dp
+private val ValueFrequencySlotWidth = 172.dp
 
-/** Width reserved for the peak level value. */
-private val ValueLevelSlotWidth = 86.dp
+/** Width reserved for the peak level value (titleSmall, `−120.0 dBFS`). */
+private val ValueLevelSlotWidth = 94.dp
 
-/** Width reserved for the Live/Silence status. */
-private val ValueStatusSlotWidth = 54.dp
+/** Width reserved for the Live/Silence status (titleSmall, `Silence`). */
+private val ValueStatusSlotWidth = 60.dp
 
 /** Height of the fixed-width values row; values are centered vertically. */
-private val ValueRowHeight = 26.dp
+private val ValueRowHeight = 30.dp
 
 /** Gap between the fixed-width value slots. */
 private val ValueSlotGap = 6.dp
@@ -554,11 +561,7 @@ private fun SpectrumControls(
     }
     val actionPadding = if (compact) 1.dp else 4.dp
     val dotGap = if (compact) 2.dp else 4.dp
-    val actionStyle = if (compact) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp)
-    } else {
-        MaterialTheme.typography.titleSmall
-    }
+    val actionStyle = MaterialTheme.typography.titleSmall
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
     }
@@ -595,11 +598,7 @@ private fun SpectrumControls(
             Text(
                 text = formatRecordingTimer(state.recordingElapsedSeconds),
                 color = White,
-                style = if (compact) {
-                    MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)
-                } else {
-                    MaterialTheme.typography.labelMedium
-                },
+                style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(end = if (compact) 2.dp else 4.dp),
             )
         }
@@ -807,6 +806,8 @@ private fun SpectrumValuesContent(
         val levelSlotWidth = ValueLevelSlotWidth * scale
         val statusSlotWidth = ValueStatusSlotWidth * scale
         val rowHeight = ValueRowHeight * scale
+        val frequencyStyle = MaterialTheme.typography.headlineSmall
+        val secondaryStyle = MaterialTheme.typography.titleSmall
 
         Column(horizontalAlignment = horizontalAlignment) {
             Row(
@@ -822,9 +823,8 @@ private fun SpectrumValuesContent(
                     Text(
                         text = frequencyText,
                         color = if (hasFrame) White else Gray,
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            fontSize = (18f * spScale).sp,
-                            lineHeight = (20f * spScale).sp,
+                        style = frequencyStyle.copy(
+                            fontSize = (frequencyStyle.fontSize.value * spScale).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -834,9 +834,8 @@ private fun SpectrumValuesContent(
                     Text(
                         text = noteText,
                         color = Gray,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = (11f * spScale).sp,
-                            lineHeight = (13f * spScale).sp,
+                        style = secondaryStyle.copy(
+                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -852,9 +851,8 @@ private fun SpectrumValuesContent(
                     Text(
                         text = levelText,
                         color = if (hasFrame) White else Gray,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = (12f * spScale).sp,
-                            lineHeight = (14f * spScale).sp,
+                        style = secondaryStyle.copy(
+                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -869,9 +867,8 @@ private fun SpectrumValuesContent(
                     Text(
                         text = statusText,
                         color = if (live) AccentGreen else Gray,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = (11f * spScale).sp,
-                            lineHeight = (13f * spScale).sp,
+                        style = secondaryStyle.copy(
+                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -1213,10 +1210,7 @@ private fun SpectrumLatencyLabel(
     Text(
         text = spectrumLatencyText(settings, fast),
         color = Gray,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-        ),
+        style = MaterialTheme.typography.labelSmall,
         maxLines = 1,
         softWrap = false,
         modifier = modifier,
