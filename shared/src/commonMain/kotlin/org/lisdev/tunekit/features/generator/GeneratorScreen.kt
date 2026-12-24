@@ -772,10 +772,11 @@ private fun SynthKeyboardPanel(
 
 /**
  * Piano-style synthesizer keyboard. White keys are labeled with the note
- * name and its frequency in hertz, black keys with the note name and
- * frequency as well. Pressing a key plays its note; sliding across keys
- * glides the monophonic synthesizer to the new note; lifting the finger
- * stops the sound. The pressed key is highlighted in [AccentGreen].
+ * name and its frequency in hertz; gray black keys are labeled with the note
+ * name and frequency as well, shrinking the frequency label when the upper
+ * octaves do not fit the key width. Pressing a key plays its note; sliding
+ * across keys glides the monophonic synthesizer to the new note; lifting the
+ * finger stops the sound. The pressed key is highlighted in [AccentGreen].
  */
 @Composable
 private fun SynthKeyboard(
@@ -819,34 +820,7 @@ private fun SynthKeyboard(
             }
         }
     }
-    val blackKeys = remember(startOctave, octaveCount, a4ReferenceHz, textMeasurer, blackNoteStyle, blackFreqStyle) {
-        buildList {
-            for (octaveOffset in 0 until octaveCount) {
-                for (placement in BLACK_KEY_PLACEMENTS) {
-                    val note = noteFromSemitone(
-                        (startOctave + octaveOffset) * 12 + placement.semitoneOffset,
-                    )
-                    val frequencyHz = noteFrequency(note, a4ReferenceHz)
-                    add(
-                        PositionedBlackKey(
-                            octaveOffset = octaveOffset,
-                            boundaryWhiteIndex = placement.boundaryWhiteIndex,
-                            label = KeyboardKeyLabel(
-                                note = note,
-                                noteLayout = textMeasurer.measure(note.label, blackNoteStyle),
-                                frequencyLayout = textMeasurer.measure(
-                                    formatGeneratorFrequency(frequencyHz),
-                                    blackFreqStyle,
-                                ),
-                            ),
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .semantics { contentDescription = description }
             .pointerInput(startOctave, octaveCount) {
@@ -940,6 +914,60 @@ private fun SynthKeyboard(
                 }
             },
     ) {
+        val density = LocalDensity.current
+        val keyboardWidthPx = constraints.maxWidth.toFloat()
+        val blackKeyWidthPx = if (keyboardWidthPx > 0f) {
+            keyboardWidthPx / whiteCount * BLACK_KEY_WIDTH_FRACTION
+        } else {
+            0f
+        }
+        val maxBlackFreqWidthPx = (blackKeyWidthPx - with(density) { 2.dp.toPx() })
+            .coerceAtLeast(1f)
+        val blackKeys = remember(
+            startOctave,
+            octaveCount,
+            a4ReferenceHz,
+            textMeasurer,
+            blackNoteStyle,
+            blackFreqStyle,
+            maxBlackFreqWidthPx,
+        ) {
+            buildList {
+                for (octaveOffset in 0 until octaveCount) {
+                    for (placement in BLACK_KEY_PLACEMENTS) {
+                        val note = noteFromSemitone(
+                            (startOctave + octaveOffset) * 12 + placement.semitoneOffset,
+                        )
+                        val frequencyHz = noteFrequency(note, a4ReferenceHz)
+                        val frequencyText = formatGeneratorFrequency(frequencyHz)
+                        val baseFrequencyLayout = textMeasurer.measure(frequencyText, blackFreqStyle)
+                        val frequencyLayout = if (baseFrequencyLayout.size.width > maxBlackFreqWidthPx) {
+                            val fittedStyle = blackFreqStyle.copy(
+                                fontSize = (
+                                    blackFreqStyle.fontSize.value *
+                                        (maxBlackFreqWidthPx / baseFrequencyLayout.size.width)
+                                    ).sp,
+                            )
+                            textMeasurer.measure(frequencyText, fittedStyle)
+                        } else {
+                            baseFrequencyLayout
+                        }
+                        add(
+                            PositionedBlackKey(
+                                octaveOffset = octaveOffset,
+                                boundaryWhiteIndex = placement.boundaryWhiteIndex,
+                                label = KeyboardKeyLabel(
+                                    note = note,
+                                    noteLayout = textMeasurer.measure(note.label, blackNoteStyle),
+                                    frequencyLayout = frequencyLayout,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
@@ -988,7 +1016,7 @@ private fun SynthKeyboard(
                 val x = centerX - blackWidth / 2f
                 val active = pressedNote == key.label.note
                 drawRect(
-                    color = if (active) AccentGreen else Black,
+                    color = if (active) AccentGreen else DarkGray,
                     topLeft = Offset(x, 0f),
                     size = Size(blackWidth, blackHeight),
                 )
@@ -998,14 +1026,12 @@ private fun SynthKeyboard(
                     color = if (active) Black else Color.Unspecified,
                     topLeft = Offset(noteX, blackLabelTop),
                 )
-                if (key.label.frequencyLayout.size.width <= blackWidth - 2f) {
-                    val freqX = centeredLabelX(x, blackWidth, key.label.frequencyLayout.size.width)
-                    drawText(
-                        key.label.frequencyLayout,
-                        color = if (active) Black else Color.Unspecified,
-                        topLeft = Offset(freqX, blackLabelTop + key.label.noteLayout.size.height + labelGap),
-                    )
-                }
+                val freqX = centeredLabelX(x, blackWidth, key.label.frequencyLayout.size.width)
+                drawText(
+                    key.label.frequencyLayout,
+                    color = if (active) Black else Color.Unspecified,
+                    topLeft = Offset(freqX, blackLabelTop + key.label.noteLayout.size.height + labelGap),
+                )
             }
         }
     }

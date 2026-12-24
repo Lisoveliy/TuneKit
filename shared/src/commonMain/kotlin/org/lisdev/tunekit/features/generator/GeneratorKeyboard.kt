@@ -7,8 +7,11 @@ import org.lisdev.tunekit.core.music.noteFromSemitone
 /** Fraction of the keyboard height taken by the upper part of the black keys. */
 internal const val BLACK_KEY_HEIGHT_FRACTION: Float = 0.62f
 
-/** Width of a black key relative to the width of a white key. */
-internal const val BLACK_KEY_WIDTH_FRACTION: Float = 0.6f
+/**
+ * Width of a black key relative to the width of a white key; wide enough to
+ * fit the note frequency label on a phone-sized keyboard.
+ */
+internal const val BLACK_KEY_WIDTH_FRACTION: Float = 0.66f
 
 /** Semitone offsets of the seven white keys inside one octave. */
 internal val WHITE_KEY_SEMITONES: List<Int> = listOf(0, 2, 4, 5, 7, 9, 11)
