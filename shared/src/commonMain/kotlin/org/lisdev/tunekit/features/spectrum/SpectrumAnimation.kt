@@ -7,6 +7,25 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
+ * Immutable snapshot of the spectrum graph display at the moment it was
+ * frozen by the Hold button. The waterfall map keeps using live frames.
+ *
+ * @property levelsDb Interpolated spectrum levels at the freeze moment.
+ * @property peakFrequencyHz Displayed main peak frequency at the freeze moment.
+ * @property peakLevelDb Displayed main peak level at the freeze moment.
+ * @property peakHold Held-peak snapshot at the freeze moment, if peak hold is
+ * enabled.
+ * @property holdElapsedSeconds Local hold decay elapsed at the freeze moment.
+ */
+internal class FrozenSpectrumSnapshot(
+    val levelsDb: FloatArray,
+    val peakFrequencyHz: Float,
+    val peakLevelDb: Float,
+    val peakHold: PeakHoldSnapshot?,
+    val holdElapsedSeconds: Double,
+)
+
+/**
  * Display-side interpolator between the two latest analysis frames.
  *
  * Analysis frames arrive much slower than the display refresh rate. The

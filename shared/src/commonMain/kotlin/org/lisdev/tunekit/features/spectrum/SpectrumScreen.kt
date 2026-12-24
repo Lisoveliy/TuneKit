@@ -80,6 +80,7 @@ import tunekit.shared.generated.resources.spectrum_mode_map
 import tunekit.shared.generated.resources.spectrum_mode_spectrum
 import tunekit.shared.generated.resources.spectrum_no_value
 import tunekit.shared.generated.resources.spectrum_ok
+import tunekit.shared.generated.resources.spectrum_peak
 import tunekit.shared.generated.resources.spectrum_option_ms
 import tunekit.shared.generated.resources.spectrum_option_off
 import tunekit.shared.generated.resources.spectrum_record
@@ -378,7 +379,7 @@ private val ValueSlotGap = 6.dp
  * Landscape uses one row: mode tabs on the left, the fixed-width peak
  * values in the center and the controls on the right. Portrait uses two
  * compact rows: mode tabs and all controls together on one line, then the
- * peak values. In map-only mode Hold and Reset are hidden.
+ * peak values. In map-only mode Peak, Hold and Reset are hidden.
  */
 @Composable
 private fun SpectrumTopBar(
@@ -460,7 +461,12 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = if (compact) 2.dp else 8.dp
+    val horizontalPadding = if (compact) 1.dp else 8.dp
+    val labelStyle = if (compact) {
+        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
+    } else {
+        MaterialTheme.typography.titleSmall
+    }
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -470,26 +476,29 @@ private fun SpectrumModeTabs(
             selected = mode == SpectrumViewMode.Spectrum,
             onClick = { onModeSelected(SpectrumViewMode.Spectrum) },
             contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            labelStyle = labelStyle,
         )
         UnderlinedTab(
             label = mapLabel,
             selected = mode == SpectrumViewMode.Map,
             onClick = { onModeSelected(SpectrumViewMode.Map) },
             contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            labelStyle = labelStyle,
         )
         UnderlinedTab(
             label = bothLabel,
             selected = mode == SpectrumViewMode.Both,
             onClick = { onModeSelected(SpectrumViewMode.Both) },
             contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            labelStyle = labelStyle,
         )
     }
 }
 
 /**
  * Control group of the top bar: recording indicator (green dot and timer)
- * to the left of the Hold / Reset / Record buttons. Hold has a status dot
- * showing whether peak hold is active.
+ * to the left of the Peak / Hold / Reset / Record buttons. Peak has a status
+ * dot showing whether peak hold is active; Hold freezes the spectrum graph.
  */
 @Composable
 private fun SpectrumControls(
@@ -498,6 +507,7 @@ private fun SpectrumControls(
     viewModel: SpectrumViewModel?,
     compact: Boolean = false,
 ) {
+    val peakLabel = stringResource(Res.string.spectrum_peak)
     val holdLabel = stringResource(Res.string.spectrum_hold)
     val resetLabel = stringResource(Res.string.spectrum_reset)
     val recordLabel = stringResource(
@@ -511,10 +521,18 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
-    val actionPadding = if (compact) 2.dp else 6.dp
-    val dotGap = if (compact) 3.dp else 4.dp
-    val onHoldClick: () -> Unit = remember(viewModel, state.holdEnabled) {
+    val actionPadding = if (compact) 1.dp else 6.dp
+    val dotGap = if (compact) 2.dp else 4.dp
+    val actionStyle = if (compact) {
+        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
+    } else {
+        MaterialTheme.typography.titleSmall
+    }
+    val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
+    }
+    val onHoldClick: () -> Unit = remember(viewModel, state.spectrumFrozen) {
+        { viewModel?.setSpectrumFrozen(!state.spectrumFrozen) }
     }
     val onResetClick: () -> Unit = remember(viewModel) {
         { viewModel?.resetPeakHold() }
@@ -553,18 +571,27 @@ private fun SpectrumControls(
         }
         if (mode != SpectrumViewMode.Map) {
             TopBarAction(
-                text = holdLabel,
+                text = peakLabel,
                 color = if (state.holdEnabled) AccentGreen else Gray,
-                onClick = onHoldClick,
+                onClick = onPeakClick,
                 dotColor = if (state.holdEnabled) AccentGreen else DarkGray,
                 horizontalPadding = actionPadding,
                 dotGap = dotGap,
+                textStyle = actionStyle,
+            )
+            TopBarAction(
+                text = holdLabel,
+                color = if (state.spectrumFrozen) AccentGreen else White,
+                onClick = onHoldClick,
+                horizontalPadding = actionPadding,
+                textStyle = actionStyle,
             )
             TopBarAction(
                 text = resetLabel,
                 color = White,
                 onClick = onResetClick,
                 horizontalPadding = actionPadding,
+                textStyle = actionStyle,
             )
         }
         TopBarAction(
@@ -573,6 +600,7 @@ private fun SpectrumControls(
             enabled = recordEnabled,
             onClick = onRecordClick,
             horizontalPadding = actionPadding,
+            textStyle = actionStyle,
         )
     }
 }
@@ -589,6 +617,7 @@ private fun TopBarAction(
     dotColor: Color? = null,
     horizontalPadding: Dp = 6.dp,
     dotGap: Dp = 4.dp,
+    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall,
 ) {
     Row(
         modifier = Modifier
@@ -599,7 +628,7 @@ private fun TopBarAction(
         Text(
             text = text,
             color = if (enabled) color else DarkGray,
-            style = MaterialTheme.typography.titleSmall,
+            style = textStyle,
             maxLines = 1,
             softWrap = false,
         )
@@ -881,6 +910,7 @@ private fun SpectrumVisualizationArea(
     }
     val tick = remember { mutableStateOf(0L) }
     val renderVersion = remember { mutableStateOf(0) }
+    var frozenSpectrum by remember { mutableStateOf<FrozenSpectrumSnapshot?>(null) }
     val textMeasurer = rememberTextMeasurer()
     val onGraphTap: (Float) -> Unit = remember(viewModel) {
         { frequency -> viewModel?.onSpectrumTap(frequency) }
@@ -910,12 +940,40 @@ private fun SpectrumVisualizationArea(
         renderVersion.value += 1
     }
 
-    LaunchedEffect(fast.frameIndex, state.isCapturing, state.holdEnabled) {
+    LaunchedEffect(state.spectrumFrozen, fast.frameIndex) {
+        if (!state.spectrumFrozen) {
+            frozenSpectrum = null
+        } else if (frozenSpectrum == null && holder.hasFrame()) {
+            val current = holder.currentLevels()
+            val previous = holder.previousLevels()
+            val alpha = holder.interpolationAlpha()
+            val levels = if (current.isEmpty()) {
+                FloatArray(0)
+            } else if (previous != null && previous.size == current.size) {
+                FloatArray(current.size) { index ->
+                    val a = previous[index].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
+                    val b = current[index].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
+                    a + (b - a) * alpha
+                }
+            } else {
+                current.copyOf()
+            }
+            frozenSpectrum = FrozenSpectrumSnapshot(
+                levelsDb = levels,
+                peakFrequencyHz = holder.displayPeakFrequency(alpha),
+                peakLevelDb = holder.displayPeakLevel(alpha),
+                peakHold = holder.peakHoldSnapshot(),
+                holdElapsedSeconds = holder.holdElapsedSeconds(),
+            )
+        }
+    }
+
+    LaunchedEffect(fast.frameIndex, state.isCapturing, state.holdEnabled, state.spectrumFrozen) {
         if (preview) return@LaunchedEffect
         while (true) {
             val active = state.isCapturing ||
                 holder.isTransitionActive() ||
-                holder.isHoldAnimationActive()
+                (!state.spectrumFrozen && holder.isHoldAnimationActive())
             if (!active) break
             withFrameNanos { tick.value = it }
         }
@@ -936,6 +994,7 @@ private fun SpectrumVisualizationArea(
                     onFloorChange = onFloorChange,
                     withFloorSlider = true,
                     latencyText = latencyText,
+                    frozen = frozenSpectrum,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -975,6 +1034,7 @@ private fun SpectrumVisualizationArea(
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
                                 latencyText = latencyText,
+                                frozen = frozenSpectrum,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -1010,6 +1070,7 @@ private fun SpectrumVisualizationArea(
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
                                 latencyText = latencyText,
+                                frozen = frozenSpectrum,
                                 bottomInset = 2.dp,
                                 showFrequencyLabels = false,
                                 modifier = Modifier
@@ -1055,8 +1116,9 @@ private fun SpectrumVisualizationArea(
 }
 
 /**
- * Graph pane with its own invisible full-height floor slider and the latency
- * label overlaid at the bottom right above the frequency tick labels.
+ * Graph pane with its own invisible full-height floor slider, the latency
+ * label overlaid at the bottom right above the frequency tick labels and an
+ * optional frozen spectrum snapshot shown instead of live frames.
  */
 @Composable
 private fun SpectrumGraphPane(
@@ -1071,6 +1133,7 @@ private fun SpectrumGraphPane(
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
     latencyText: String? = null,
+    frozen: FrozenSpectrumSnapshot? = null,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 22.dp,
     showFrequencyLabels: Boolean = true,
@@ -1085,6 +1148,7 @@ private fun SpectrumGraphPane(
             textMeasurer = textMeasurer,
             onTapFrequency = onTapFrequency,
             onDragFrequency = onDragFrequency,
+            frozen = frozen,
             modifier = Modifier.fillMaxSize(),
             bottomInset = bottomInset,
             showFrequencyLabels = showFrequencyLabels,

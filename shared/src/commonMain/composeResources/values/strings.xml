@@ -38,6 +38,7 @@
     <string name="spectrum_mode_spectrum">Spectrum</string>
     <string name="spectrum_mode_map">Map</string>
     <string name="spectrum_mode_both">S+M</string>
+    <string name="spectrum_peak">Peak</string>
     <string name="spectrum_hold">Hold</string>
     <string name="spectrum_reset">Reset</string>
     <string name="spectrum_record">Record</string>

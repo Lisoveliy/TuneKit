@@ -386,6 +386,38 @@ class SpectrumViewModelTest {
         assertEquals(rowTime, mapCursor.mapTimeSeconds)
     }
 
+    /** Freeze toggles the graph only and resets on FFT changes. */
+    @Test
+    fun spectrumFreezeTogglesAndClearsOnFftChange() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(fftSize = SpectrumFftSize.Fft1024, averaging = SpectrumAveraging.Off)
+        }
+        runCurrent()
+        activate(viewModel, session)
+        captures.single().send(FloatArray(1024))
+        runCurrent()
+
+        viewModel.setSpectrumFrozen(true)
+        assertTrue(viewModel.uiState.value.spectrumFrozen)
+        assertTrue(viewModel.uiState.value.isCapturing)
+        viewModel.setSpectrumFrozen(false)
+        assertFalse(viewModel.uiState.value.spectrumFrozen)
+
+        viewModel.setSpectrumFrozen(true)
+        repository.update { it.copy(fftSize = SpectrumFftSize.Fft2048) }
+        runCurrent()
+        assertFalse(viewModel.uiState.value.spectrumFrozen)
+    }
+
     /** Changing the FFT size resets peaks, map and cursor and restarts capture. */
     @Test
     fun fftChangeResetsAnalysisAndRestartsCapture() = runTest {

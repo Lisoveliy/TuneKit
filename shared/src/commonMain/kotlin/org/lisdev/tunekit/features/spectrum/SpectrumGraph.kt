@@ -67,6 +67,8 @@ import kotlin.math.roundToInt
  * long press on the graph.
  * @param onDragFrequency Callback invoked with the frequency while dragging
  * the cursor across the graph.
+ * @param frozen Frozen graph snapshot shown while the Hold freeze is active,
+ * or `null` for live frames.
  * @param modifier Modifier for the graph root.
  * @param bottomInset Bottom label area height; reduced in compact panes.
  * @param showFrequencyLabels Whether the bottom frequency tick labels are
@@ -82,6 +84,7 @@ internal fun SpectrumGraphView(
     textMeasurer: TextMeasurer,
     onTapFrequency: (Float) -> Unit,
     onDragFrequency: (Float) -> Unit = onTapFrequency,
+    frozen: FrozenSpectrumSnapshot? = null,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 22.dp,
     showFrequencyLabels: Boolean = true,
@@ -238,10 +241,10 @@ internal fun SpectrumGraphView(
         }
 
         clipRect(left = plotLeft, top = plotTop, right = plotRight, bottom = plotBottom) {
-            val hasFrame = holder.hasFrame()
-            val current = holder.currentLevels()
-            val previous = holder.previousLevels()
-            val alpha = holder.interpolationAlpha()
+            val hasFrame = frozen != null || holder.hasFrame()
+            val current = frozen?.levelsDb ?: holder.currentLevels()
+            val previous = if (frozen != null) null else holder.previousLevels()
+            val alpha = if (frozen != null) 1f else holder.interpolationAlpha()
             val columns = columnMap
             if (hasFrame && current.isNotEmpty() && columns != null) {
                 // Build the smooth curve at pixel-column centers.
@@ -270,9 +273,17 @@ internal fun SpectrumGraphView(
 
                 // Peak hold: semi-transparent white polyline.
                 if (ui.holdEnabled) {
-                    val hold = holder.peakHoldSnapshot()
+                    val hold = if (frozen != null) {
+                        frozen.peakHold
+                    } else {
+                        holder.peakHoldSnapshot()
+                    }
                     if (hold != null) {
-                        val elapsed = holder.holdElapsedSeconds()
+                        val elapsed = if (frozen != null) {
+                            frozen.holdElapsedSeconds
+                        } else {
+                            holder.holdElapsedSeconds()
+                        }
                         val holdPath = Path()
                         for (column in 0 until columns.width) {
                             val level = columns.peakHoldLevelAt(column, hold, elapsed)
@@ -304,8 +315,16 @@ internal fun SpectrumGraphView(
                 )
 
                 // Main peak: AccentGreen vertical line and dot.
-                val peakFrequency = holder.displayPeakFrequency(alpha)
-                val peakLevel = holder.displayPeakLevel(alpha)
+                val peakFrequency = if (frozen != null) {
+                    frozen.peakFrequencyHz
+                } else {
+                    holder.displayPeakFrequency(alpha)
+                }
+                val peakLevel = if (frozen != null) {
+                    frozen.peakLevelDb
+                } else {
+                    holder.displayPeakLevel(alpha)
+                }
                 if (peakFrequency.isFinite() && peakFrequency > 0f) {
                     val peakX = plotLeft + axis.fractionOf(peakFrequency) * plotWidth
                     val peakY = yFor(peakLevel)

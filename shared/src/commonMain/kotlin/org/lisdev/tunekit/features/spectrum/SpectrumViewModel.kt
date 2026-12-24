@@ -358,6 +358,18 @@ class SpectrumViewModel internal constructor(
     }
 
     /**
+     * Freezes or unfreezes the spectrum graph at its current display frame.
+     * The waterfall map, capture pipeline and analysis frames keep updating.
+     *
+     * @param frozen Whether the spectrum graph is frozen.
+     */
+    fun setSpectrumFrozen(frozen: Boolean) {
+        if (_uiState.value.spectrumFrozen == frozen) return
+        _uiState.update { it.copy(spectrumFrozen = frozen) }
+        DebugTelemetry.log("spectrum") { "spectrum_freeze frozen=$frozen" }
+    }
+
+    /**
      * Clears all held peaks and the active cursor; accumulation continues
      * from the next frame.
      */
@@ -629,7 +641,7 @@ class SpectrumViewModel internal constructor(
         val source = activeSource
         activeSource = null
         source?.stop()
-        _uiState.update { it.copy(isCapturing = false) }
+        _uiState.update { it.copy(isCapturing = false, spectrumFrozen = false) }
     }
 
     /** Starts a fresh capture loop on the analysis dispatcher. */
@@ -856,6 +868,9 @@ class SpectrumViewModel internal constructor(
 
         if (fftChanged || scaleChanged || viewModeChanged) {
             clearCursor()
+        }
+        if (fftChanged) {
+            _uiState.update { it.copy(spectrumFrozen = false) }
         }
 
         if (fftChanged || peakHoldChanged || overlapChanged) {
