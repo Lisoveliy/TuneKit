@@ -39,7 +39,7 @@
     <string name="spectrum_mode_map">Карта</string>
     <string name="spectrum_mode_both">С+К</string>
     <string name="spectrum_peak">Пик</string>
-    <string name="spectrum_hold">Холд</string>
+    <string name="spectrum_hold">Удерж</string>
     <string name="spectrum_reset">Сброс</string>
     <string name="spectrum_record">Запись</string>
     <string name="spectrum_stop">Стоп</string>

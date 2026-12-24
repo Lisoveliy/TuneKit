@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -252,6 +253,7 @@ fun SpectrumScreen(
     val viewModel = rememberSpectrumViewModelOrNull()
     ScreenActivityEffect(viewModel)
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    var frozenSpectrum by remember { mutableStateOf<FrozenSpectrumSnapshot?>(null) }
     val permissionStatus = state.microphonePermission
 
     LaunchedEffect(permissionStatus) {
@@ -266,11 +268,14 @@ fun SpectrumScreen(
                 settings = settings,
                 viewModel = viewModel,
                 landscape = landscape,
+                frozen = frozenSpectrum,
             )
             SpectrumVisualizationArea(
                 state = state,
                 settings = settings,
                 viewModel = viewModel,
+                frozenSpectrum = frozenSpectrum,
+                onFrozenSpectrumChange = { frozenSpectrum = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -387,6 +392,7 @@ private fun SpectrumTopBar(
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
     landscape: Boolean,
+    frozen: FrozenSpectrumSnapshot?,
 ) {
     if (landscape) {
         Row(
@@ -404,6 +410,7 @@ private fun SpectrumTopBar(
             ) {
                 SpectrumValuesBlock(
                     state = state,
+                    frozen = frozen,
                     modifier = Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 )
@@ -439,6 +446,7 @@ private fun SpectrumTopBar(
             }
             SpectrumValuesBlock(
                 state = state,
+                frozen = frozen,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -463,7 +471,7 @@ private fun SpectrumModeTabs(
     val mode = settings.viewMode
     val horizontalPadding = if (compact) 1.dp else 8.dp
     val labelStyle = if (compact) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
+        MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp)
     } else {
         MaterialTheme.typography.titleSmall
     }
@@ -524,7 +532,7 @@ private fun SpectrumControls(
     val actionPadding = if (compact) 1.dp else 6.dp
     val dotGap = if (compact) 2.dp else 4.dp
     val actionStyle = if (compact) {
-        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
+        MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp)
     } else {
         MaterialTheme.typography.titleSmall
     }
@@ -547,7 +555,10 @@ private fun SpectrumControls(
         }
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
+    ) {
         if (state.isRecording) {
             Box(
                 modifier = Modifier
@@ -583,7 +594,9 @@ private fun SpectrumControls(
                 text = holdLabel,
                 color = if (state.spectrumFrozen) AccentGreen else White,
                 onClick = onHoldClick,
+                dotColor = if (state.spectrumFrozen) AccentGreen else DarkGray,
                 horizontalPadding = actionPadding,
+                dotGap = dotGap,
                 textStyle = actionStyle,
             )
             TopBarAction(
@@ -654,6 +667,7 @@ private fun TopBarAction(
 @Composable
 private fun SpectrumValuesBlock(
     state: SpectrumUiState,
+    frozen: FrozenSpectrumSnapshot? = null,
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
@@ -664,17 +678,23 @@ private fun SpectrumValuesBlock(
     val animationSpec = remember(durationMs) {
         tween<Float>(durationMillis = durationMs, easing = LinearEasing)
     }
-    val displayFrequency by animateFloatAsState(
-        targetValue = if (fast.hasFrame) fast.peakFrequencyHz else 0f,
+    val targetFrequency = frozen?.peakFrequencyHz
+        ?: if (fast.hasFrame) fast.peakFrequencyHz else 0f
+    val targetLevel = frozen?.peakLevelDb
+        ?: if (fast.hasFrame) fast.peakLevelDb else SPECTRUM_FLOOR_DB
+    val animatedFrequency by animateFloatAsState(
+        targetValue = targetFrequency,
         animationSpec = animationSpec,
         label = "spectrum-peak-frequency",
     )
-    val displayLevel by animateFloatAsState(
-        targetValue = if (fast.hasFrame) fast.peakLevelDb else SPECTRUM_FLOOR_DB,
+    val animatedLevel by animateFloatAsState(
+        targetValue = targetLevel,
         animationSpec = animationSpec,
         label = "spectrum-peak-level",
     )
-    val hasFrame = fast.hasFrame
+    val displayFrequency = frozen?.peakFrequencyHz ?: animatedFrequency
+    val displayLevel = frozen?.peakLevelDb ?: animatedLevel
+    val hasFrame = frozen != null || fast.hasFrame
     val frequencyText = if (hasFrame) {
         formatFrequencyHz(displayFrequency) + " " + hzUnit
     } else {
@@ -690,7 +710,11 @@ private fun SpectrumValuesBlock(
     } else {
         placeholder
     }
-    val live = fast.status == SpectrumStatus.Live
+    val live = if (frozen != null) {
+        frozen.peakLevelDb >= SPECTRUM_SILENCE_THRESHOLD_DB
+    } else {
+        fast.status == SpectrumStatus.Live
+    }
     val statusText = stringResource(
         if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
     )
@@ -897,6 +921,8 @@ private fun SpectrumVisualizationArea(
     state: SpectrumUiState,
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
+    frozenSpectrum: FrozenSpectrumSnapshot?,
+    onFrozenSpectrumChange: (FrozenSpectrumSnapshot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val fast = rememberSpectrumFastState()
@@ -910,7 +936,7 @@ private fun SpectrumVisualizationArea(
     }
     val tick = remember { mutableStateOf(0L) }
     val renderVersion = remember { mutableStateOf(0) }
-    var frozenSpectrum by remember { mutableStateOf<FrozenSpectrumSnapshot?>(null) }
+    val currentOnFrozenSpectrumChange by rememberUpdatedState(onFrozenSpectrumChange)
     val textMeasurer = rememberTextMeasurer()
     val onGraphTap: (Float) -> Unit = remember(viewModel) {
         { frequency -> viewModel?.onSpectrumTap(frequency) }
@@ -942,7 +968,7 @@ private fun SpectrumVisualizationArea(
 
     LaunchedEffect(state.spectrumFrozen, fast.frameIndex) {
         if (!state.spectrumFrozen) {
-            frozenSpectrum = null
+            currentOnFrozenSpectrumChange(null)
         } else if (frozenSpectrum == null && holder.hasFrame()) {
             val current = holder.currentLevels()
             val previous = holder.previousLevels()
@@ -958,12 +984,14 @@ private fun SpectrumVisualizationArea(
             } else {
                 current.copyOf()
             }
-            frozenSpectrum = FrozenSpectrumSnapshot(
-                levelsDb = levels,
-                peakFrequencyHz = holder.displayPeakFrequency(alpha),
-                peakLevelDb = holder.displayPeakLevel(alpha),
-                peakHold = holder.peakHoldSnapshot(),
-                holdElapsedSeconds = holder.holdElapsedSeconds(),
+            currentOnFrozenSpectrumChange(
+                FrozenSpectrumSnapshot(
+                    levelsDb = levels,
+                    peakFrequencyHz = holder.displayPeakFrequency(alpha),
+                    peakLevelDb = holder.displayPeakLevel(alpha),
+                    peakHold = holder.peakHoldSnapshot(),
+                    holdElapsedSeconds = holder.holdElapsedSeconds(),
+                ),
             )
         }
     }
