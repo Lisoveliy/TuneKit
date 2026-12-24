@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.music.NoteNaming
+
 /**
  * Language of the application interface selectable on the settings screen.
  *
@@ -37,26 +39,38 @@ enum class AppLanguage(val tag: String?) {
 }
 
 /**
+ * Application-level settings that outlive the tools themselves.
+ *
+ * @property language Selected interface language.
+ * @property noteNaming Convention of note names applied across the tuner,
+ * spectrum analyzer and generator.
+ */
+data class AppSettings(
+    val language: AppLanguage = AppLanguage.System,
+    val noteNaming: NoteNaming = NoteNaming.Letter,
+)
+
+/**
  * Persistent storage of the application-level settings that outlive the
- * tools themselves (currently only [AppLanguage]).
+ * tools themselves.
  */
 interface AppSettingsStore {
 
     /**
-     * Reads the stored language.
+     * Reads the stored application settings.
      *
-     * @return Stored language, or [AppLanguage.System] when the store is
-     * fresh, unreadable or contains an unknown tag. Never throws: a broken
-     * settings file must not prevent the application from starting.
+     * @return Stored settings; missing, unreadable or unknown values fall
+     * back to defaults. Never throws: a broken settings file must not
+     * prevent the application from starting.
      */
-    suspend fun load(): AppLanguage
+    suspend fun load(): AppSettings
 
     /**
-     * Persists the selected language, replacing the previous value.
+     * Persists the application settings, replacing the previous values.
      *
-     * @param language Language to persist.
+     * @param settings Settings to persist.
      */
-    suspend fun save(language: AppLanguage)
+    suspend fun save(settings: AppSettings)
 }
 
 /**

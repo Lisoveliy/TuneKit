@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.audio.HitSignal
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +45,7 @@ class TunerViewModelTest {
         val measurement = viewModel.measurement.value
         assertEquals(TunerStatus.InTune, measurement.status)
         assertEquals(440f, measurement.currentFrequency)
-        assertEquals("A4", measurement.targetNote)
+        assertEquals(Note(NoteName.A, 4), measurement.targetNote)
         assertEquals(440f, measurement.targetFrequency)
         assertEquals(1, measurement.trail.size)
         assertEquals(measurement.centsOffset, measurement.trail.single().cents)
@@ -63,7 +65,7 @@ class TunerViewModelTest {
         runCurrent()
 
         val measurement = viewModel.measurement.value
-        assertEquals("A2", measurement.targetNote)
+        assertEquals(Note(NoteName.A, 2), measurement.targetNote)
         assertEquals(1, measurement.tuningNoteIndex)
         assertEquals(TunerStatus.InTune, measurement.status)
     }

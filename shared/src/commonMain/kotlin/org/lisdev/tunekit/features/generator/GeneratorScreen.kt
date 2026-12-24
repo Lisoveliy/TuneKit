@@ -77,6 +77,7 @@ import org.lisdev.tunekit.core.music.noteFromSemitone
 import org.lisdev.tunekit.core.settings.GeneratorSettings
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Black
 import org.lisdev.tunekit.ui.theme.DarkGray
@@ -198,6 +199,7 @@ fun GeneratorScreen(
     val state = rememberGeneratorUiState()
     val settings = rememberGeneratorSettingsState()
     val viewModel = rememberGeneratorViewModelOrNull()
+    val noteLabels = rememberNoteLabeler()
     ScreenActivityEffect(viewModel)
     var inputDialogVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -216,8 +218,9 @@ fun GeneratorScreen(
     val onStepSelected: (Float) -> Unit = remember(viewModel) {
         { step -> viewModel?.setStepHz(step) }
     }
-    val onOctaveDown: () -> Unit = remember(viewModel) { { viewModel?.decreaseKeyboardOctave() } }
-    val onOctaveUp: () -> Unit = remember(viewModel) { { viewModel?.increaseKeyboardOctave() } }
+    val onKeyboardOctaveChange: (Int) -> Unit = remember(viewModel) {
+        { octave -> viewModel?.setKeyboardOctave(octave) }
+    }
     val onNoteDown: (Note) -> Unit = remember(viewModel) { { note -> viewModel?.pressNote(note) } }
     val onNoteUp: () -> Unit = remember(viewModel) { { viewModel?.releaseNote() } }
 
@@ -241,7 +244,12 @@ fun GeneratorScreen(
             )
             GeneratorValuesBlock(
                 frequencyHz = settings.frequencyHz,
-                noteLabel = generatorNoteLabel(settings.frequencyHz, state.a4ReferenceHz).orEmpty(),
+                noteLabel = generatorNoteLabel(
+                    frequencyHz = settings.frequencyHz,
+                    a4ReferenceHz = state.a4ReferenceHz,
+                    naming = noteLabels.naming,
+                    languageTag = noteLabels.languageTag,
+                ).orEmpty(),
                 isPlaying = state.isPlaying,
                 canDecrease = settings.frequencyHz > GeneratorSettings.MIN_FREQUENCY_HZ,
                 canIncrease = settings.frequencyHz < GeneratorSettings.MAX_FREQUENCY_HZ,
@@ -285,8 +293,7 @@ fun GeneratorScreen(
                         a4ReferenceHz = state.a4ReferenceHz,
                         pressedNote = state.pressedNote,
                         twoOctaves = landscape,
-                        onOctaveDown = onOctaveDown,
-                        onOctaveUp = onOctaveUp,
+                        onOctaveChange = onKeyboardOctaveChange,
                         onNoteDown = onNoteDown,
                         onNoteUp = onNoteUp,
                         modifier = Modifier
@@ -705,8 +712,7 @@ private fun SynthKeyboardPanel(
     a4ReferenceHz: Float,
     pressedNote: Note?,
     twoOctaves: Boolean,
-    onOctaveDown: () -> Unit,
-    onOctaveUp: () -> Unit,
+    onOctaveChange: (Int) -> Unit,
     onNoteDown: (Note) -> Unit,
     onNoteUp: () -> Unit,
     modifier: Modifier = Modifier,
@@ -716,7 +722,13 @@ private fun SynthKeyboardPanel(
     val octaveUpLabel = stringResource(Res.string.generator_octave_up)
     val minusSymbol = stringResource(Res.string.symbol_minus)
     val plusSymbol = stringResource(Res.string.symbol_plus)
+    val noteLabels = rememberNoteLabeler()
     val octaveCount = if (twoOctaves) 2 else 1
+    // Two octaves starting at C9 would climb past the 20 kHz generator
+    // limit, so the two-octave layout caps the starting octave at 8 while
+    // the one-octave layout allows 9.
+    val maxOctave = if (twoOctaves) MAX_KEYBOARD_OCTAVE_TWO_OCTAVES else MAX_KEYBOARD_OCTAVE
+    val displayedOctave = octave.coerceAtMost(maxOctave)
     Column(
         modifier = modifier.padding(top = 4.dp),
     ) {
@@ -735,11 +747,11 @@ private fun SynthKeyboardPanel(
             GeneratorStepButton(
                 symbol = minusSymbol,
                 description = octaveDownLabel,
-                enabled = octave > MIN_KEYBOARD_OCTAVE,
-                onClick = onOctaveDown,
+                enabled = displayedOctave > MIN_KEYBOARD_OCTAVE,
+                onClick = { onOctaveChange(displayedOctave - 1) },
             )
             Text(
-                text = Note(NoteName.C, octave).label,
+                text = noteLabels.label(Note(NoteName.C, displayedOctave)),
                 color = White,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
@@ -750,12 +762,12 @@ private fun SynthKeyboardPanel(
             GeneratorStepButton(
                 symbol = plusSymbol,
                 description = octaveUpLabel,
-                enabled = octave < MAX_KEYBOARD_OCTAVE,
-                onClick = onOctaveUp,
+                enabled = displayedOctave < maxOctave,
+                onClick = { onOctaveChange(displayedOctave + 1) },
             )
         }
         SynthKeyboard(
-            startOctave = octave,
+            startOctave = displayedOctave,
             octaveCount = octaveCount,
             a4ReferenceHz = a4ReferenceHz,
             pressedNote = pressedNote,
@@ -790,6 +802,7 @@ private fun SynthKeyboard(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val description = stringResource(Res.string.generator_keyboard_description)
+    val noteLabels = rememberNoteLabeler()
     val currentOnNoteDown by rememberUpdatedState(onNoteDown)
     val currentOnNoteUp by rememberUpdatedState(onNoteUp)
     val whiteNoteStyle = MaterialTheme.typography.labelMedium.copy(color = Black)
@@ -798,7 +811,15 @@ private fun SynthKeyboard(
     val blackFreqStyle = MaterialTheme.typography.labelSmall.copy(color = Gray)
     val whiteCount = WHITE_KEY_SEMITONES.size * octaveCount
 
-    val whiteKeys = remember(startOctave, octaveCount, a4ReferenceHz, textMeasurer, whiteNoteStyle, whiteFreqStyle) {
+    val whiteKeys = remember(
+        startOctave,
+        octaveCount,
+        a4ReferenceHz,
+        textMeasurer,
+        noteLabels,
+        whiteNoteStyle,
+        whiteFreqStyle,
+    ) {
         buildList {
             for (octaveOffset in 0 until octaveCount) {
                 for (semitoneOffset in WHITE_KEY_SEMITONES) {
@@ -809,7 +830,7 @@ private fun SynthKeyboard(
                     add(
                         KeyboardKeyLabel(
                             note = note,
-                            noteLayout = textMeasurer.measure(note.label, whiteNoteStyle),
+                            noteLayout = textMeasurer.measure(noteLabels.label(note), whiteNoteStyle),
                             frequencyLayout = textMeasurer.measure(
                                 formatGeneratorFrequency(frequencyHz),
                                 whiteFreqStyle,
@@ -928,6 +949,7 @@ private fun SynthKeyboard(
             octaveCount,
             a4ReferenceHz,
             textMeasurer,
+            noteLabels,
             blackNoteStyle,
             blackFreqStyle,
             maxBlackFreqWidthPx,
@@ -958,7 +980,7 @@ private fun SynthKeyboard(
                                 boundaryWhiteIndex = placement.boundaryWhiteIndex,
                                 label = KeyboardKeyLabel(
                                     note = note,
-                                    noteLayout = textMeasurer.measure(note.label, blackNoteStyle),
+                                    noteLayout = textMeasurer.measure(noteLabels.label(note), blackNoteStyle),
                                     frequencyLayout = frequencyLayout,
                                 ),
                             ),

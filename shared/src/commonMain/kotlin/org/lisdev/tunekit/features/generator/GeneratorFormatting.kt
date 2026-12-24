@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.features.generator
 
+import org.lisdev.tunekit.core.music.NoteNaming
+import org.lisdev.tunekit.core.music.formatLabel
 import org.lisdev.tunekit.core.music.nearestChromatically
 import org.lisdev.tunekit.core.settings.GeneratorSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
@@ -140,18 +142,26 @@ internal val GENERATOR_SCALE_TICKS: List<GeneratorFrequencyTick> = buildList {
 
 /**
  * Nearest equal-temperament note label for the frequency, using the shared
- * tuner A4 reference.
+ * tuner A4 reference and the requested note naming convention.
  *
  * @param frequencyHz Frequency in hertz.
  * @param a4ReferenceHz A4 reference pitch in hertz.
- * @return Note label like `A4`, or `null` for a non-positive frequency.
+ * @param naming Note naming convention to apply.
+ * @param languageTag BCP 47 interface language tag selecting the Russian or
+ * international solfeggio spelling.
+ * @return Note label like `A4` or `ля4`, or `null` for a non-positive frequency.
  */
-internal fun generatorNoteLabel(frequencyHz: Float, a4ReferenceHz: Float): String? {
+internal fun generatorNoteLabel(
+    frequencyHz: Float,
+    a4ReferenceHz: Float,
+    naming: NoteNaming = NoteNaming.Letter,
+    languageTag: String? = null,
+): String? {
     if (!frequencyHz.isFinite() || frequencyHz <= 0f) return null
     val a4 = if (a4ReferenceHz.isFinite() && a4ReferenceHz > 0f) {
         a4ReferenceHz
     } else {
         TunerSettings.DEFAULT_A4
     }
-    return nearestChromatically(frequencyHz, a4).note?.label
+    return nearestChromatically(frequencyHz, a4).note?.formatLabel(naming, languageTag)
 }

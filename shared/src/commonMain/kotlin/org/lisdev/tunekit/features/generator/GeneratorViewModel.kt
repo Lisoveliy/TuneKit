@@ -289,7 +289,7 @@ class GeneratorViewModel internal constructor(
         }
     }
 
-    /** Raises the synthesizer keyboard by one octave, up to `C8`. */
+    /** Raises the synthesizer keyboard by one octave, up to `C9`. */
     fun increaseKeyboardOctave() {
         setKeyboardOctave(_uiState.value.keyboardOctave + 1)
     }

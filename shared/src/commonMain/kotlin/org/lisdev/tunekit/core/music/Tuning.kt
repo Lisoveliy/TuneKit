@@ -30,6 +30,9 @@ enum class TuningPreset(val id: String) {
     C_SHARP_STANDARD("c_sharp_standard"),
     DROP_D("drop_d"),
     OPEN_G("open_g"),
+    DROP_A("drop_a"),
+    DROP_B("drop_b"),
+    SEVEN_STRING_STANDARD("seven_string_standard"),
     BASS_STANDARD("bass_standard"),
     UKULELE("ukulele"),
     ;
@@ -87,6 +90,34 @@ enum class TuningPreset(val id: String) {
                     note(NoteName.G, 3),
                     note(NoteName.B, 3),
                     note(NoteName.D, 4),
+                )
+
+                DROP_A -> listOf(
+                    note(NoteName.A, 1),
+                    note(NoteName.E, 2),
+                    note(NoteName.A, 2),
+                    note(NoteName.D, 3),
+                    note(NoteName.F_SHARP, 3),
+                    note(NoteName.B, 3),
+                )
+
+                DROP_B -> listOf(
+                    note(NoteName.B, 1),
+                    note(NoteName.F_SHARP, 2),
+                    note(NoteName.B, 2),
+                    note(NoteName.E, 3),
+                    note(NoteName.G_SHARP, 3),
+                    note(NoteName.C_SHARP, 4),
+                )
+
+                SEVEN_STRING_STANDARD -> listOf(
+                    note(NoteName.E, 2),
+                    note(NoteName.A, 2),
+                    note(NoteName.D, 3),
+                    note(NoteName.G, 3),
+                    note(NoteName.B, 3),
+                    note(NoteName.E, 4),
+                    note(NoteName.A, 4),
                 )
 
                 BASS_STANDARD -> listOf(

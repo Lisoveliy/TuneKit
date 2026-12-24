@@ -2,6 +2,7 @@ package org.lisdev.tunekit.features.generator
 
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
+import org.lisdev.tunekit.core.music.NoteNaming
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,6 +119,20 @@ class GeneratorFormattingTest {
         assertEquals("C4", generatorNoteLabel(261.6f, 440f))
         assertNull(generatorNoteLabel(0f, 440f))
         assertNull(generatorNoteLabel(Float.NaN, 440f))
+    }
+
+    @Test
+    fun noteLabelFollowsNamingConventionAndLanguage() {
+        assertEquals("ля4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("до4", generatorNoteLabel(261.6f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("la4", generatorNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
+        assertEquals("A4", generatorNoteLabel(440f, 440f, NoteNaming.Letter, "ru"))
+    }
+
+    @Test
+    fun keyboardOctaveLimitsAllowNineInOneOctaveMode() {
+        assertEquals(9, MAX_KEYBOARD_OCTAVE)
+        assertEquals(8, MAX_KEYBOARD_OCTAVE_TWO_OCTAVES)
     }
 
     @Test

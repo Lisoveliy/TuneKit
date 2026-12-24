@@ -66,6 +66,7 @@ import org.lisdev.tunekit.ui.components.MicrophonePermissionDialog
 import org.lisdev.tunekit.ui.components.ScreenActivityEffect
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.components.UnderlinedTabIndicatorWidth
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Black
 import org.lisdev.tunekit.ui.theme.DarkGray
@@ -1006,13 +1007,19 @@ private fun SpectrumValuesContent(
 ) {
     val hzUnit = stringResource(Res.string.unit_hz)
     val placeholder = stringResource(Res.string.spectrum_no_value)
+    val noteLabels = rememberNoteLabeler()
     val frequencyText = if (hasFrame) {
         formatFrequencyHz(displayFrequency) + " " + hzUnit
     } else {
         placeholder
     }
     val noteText = if (hasFrame) {
-        formatNoteLabel(displayFrequency, state.a4ReferenceHz) ?: placeholder
+        formatNoteLabel(
+            frequencyHz = displayFrequency,
+            a4ReferenceHz = state.a4ReferenceHz,
+            naming = noteLabels.naming,
+            languageTag = noteLabels.languageTag,
+        ) ?: placeholder
     } else {
         placeholder
     }

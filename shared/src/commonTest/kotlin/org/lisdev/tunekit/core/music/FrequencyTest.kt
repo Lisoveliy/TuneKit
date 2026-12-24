@@ -186,4 +186,34 @@ class FrequencyTest {
         assertEquals("A4", Note(NoteName.A, 4).label)
         assertEquals("C#3", Note(NoteName.C_SHARP, 3).label)
     }
+
+    @Test
+    fun noteNamingConventionFormatsLetterAndSolfeggioLabels() {
+        val a4 = Note(NoteName.A, 4)
+        val cSharp3 = Note(NoteName.C_SHARP, 3)
+        val g4 = Note(NoteName.G, 4)
+
+        assertEquals("A4", a4.formatLabel(NoteNaming.Letter))
+        assertEquals("C#3", cSharp3.formatLabel(NoteNaming.Letter))
+
+        assertEquals("ля4", a4.formatLabel(NoteNaming.Solfeggio, "ru"))
+        assertEquals("до#3", cSharp3.formatLabel(NoteNaming.Solfeggio, "ru-RU"))
+        assertEquals("соль4", g4.formatLabel(NoteNaming.Solfeggio, "ru"))
+        assertEquals("la4", a4.formatLabel(NoteNaming.Solfeggio, "en"))
+        assertEquals("do#3", cSharp3.formatLabel(NoteNaming.Solfeggio, "en-US"))
+        assertEquals("sol4", g4.formatLabel(NoteNaming.Solfeggio, null))
+
+        assertEquals("до", NoteName.C.formatLabel(NoteNaming.Solfeggio, "ru"))
+        assertEquals("си", NoteName.B.formatLabel(NoteNaming.Solfeggio, "ru"))
+        assertEquals("si", NoteName.B.formatLabel(NoteNaming.Solfeggio, "en"))
+    }
+
+    @Test
+    fun noteNamingIdRoundTripsAndFallsBackToLetters() {
+        NoteNaming.entries.forEach { naming ->
+            assertEquals(naming, NoteNaming.fromId(naming.id))
+        }
+        assertEquals(NoteNaming.Letter, NoteNaming.fromId(null))
+        assertEquals(NoteNaming.Letter, NoteNaming.fromId("unknown"))
+    }
 }

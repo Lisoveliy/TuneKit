@@ -10,6 +10,31 @@ const val SEMITONES_PER_OCTAVE = 12
 val TUNING_NOTE_OCTAVE_RANGE: IntRange = 0..8
 
 /**
+ * Naming convention of the pitch classes shown in the interface.
+ *
+ * @property id Stable identifier persisted in the application settings.
+ */
+enum class NoteNaming(val id: String) {
+    /** Letter names: `C`, `C#`, `D`, … (American/English convention). */
+    Letter("letter"),
+
+    /** Solfeggio syllables: `до`, `до#`, `ре`, … or `do`, `do#`, `re`, … */
+    Solfeggio("solfeggio"),
+    ;
+
+    companion object {
+        /**
+         * Resolves a persisted identifier back to a naming convention. An
+         * unknown or missing identifier falls back to [Letter].
+         *
+         * @param id Persisted identifier.
+         * @return Matching convention or [Letter].
+         */
+        fun fromId(id: String?): NoteNaming = entries.firstOrNull { it.id == id } ?: Letter
+    }
+}
+
+/**
  * Name of a chromatic pitch class. Enharmonic spellings are not used:
  * accidentals are always sharps.
  *
@@ -64,7 +89,71 @@ data class Note(
     val semitone: Int
         get() = octave * SEMITONES_PER_OCTAVE + name.semitoneOffset
 
-    /** Display label of the note, e.g. `A4`. */
+    /** Canonical letter label of the note, e.g. `A4`. */
     val label: String
         get() = name.symbol + octave
+}
+
+/**
+ * Formats a pitch class in the requested [naming] convention. Solfeggio
+ * syllables use the Russian spelling (`до`, `соль`, …) when [languageTag]
+ * starts with `ru` and the international one (`do`, `sol`, …) otherwise.
+ *
+ * @param naming Naming convention to use.
+ * @param languageTag BCP 47 language tag of the interface, or `null` for
+ * the international English form.
+ * @return Short pitch class label without an octave.
+ */
+fun NoteName.formatLabel(naming: NoteNaming, languageTag: String? = null): String = when (naming) {
+    NoteNaming.Letter -> symbol
+
+    NoteNaming.Solfeggio -> solfeggioLabel(russian = languageTag.isRussianLanguage())
+}
+
+/**
+ * Formats the note in the requested [naming] convention, appending the
+ * scientific octave number, e.g. `A4` or `ля4`.
+ *
+ * @param naming Naming convention to use.
+ * @param languageTag BCP 47 language tag of the interface, or `null` for
+ * the international English form.
+ * @return Display label of the note.
+ */
+fun Note.formatLabel(naming: NoteNaming, languageTag: String? = null): String =
+    name.formatLabel(naming, languageTag) + octave
+
+/** Whether the BCP 47 tag selects the Russian interface language. */
+private fun String?.isRussianLanguage(): Boolean = this?.lowercase()?.startsWith("ru") == true
+
+/** Solfeggio syllable of the pitch class in the requested language. */
+private fun NoteName.solfeggioLabel(russian: Boolean): String = if (russian) {
+    when (this) {
+        NoteName.C -> "до"
+        NoteName.C_SHARP -> "до#"
+        NoteName.D -> "ре"
+        NoteName.D_SHARP -> "ре#"
+        NoteName.E -> "ми"
+        NoteName.F -> "фа"
+        NoteName.F_SHARP -> "фа#"
+        NoteName.G -> "соль"
+        NoteName.G_SHARP -> "соль#"
+        NoteName.A -> "ля"
+        NoteName.A_SHARP -> "ля#"
+        NoteName.B -> "си"
+    }
+} else {
+    when (this) {
+        NoteName.C -> "do"
+        NoteName.C_SHARP -> "do#"
+        NoteName.D -> "re"
+        NoteName.D_SHARP -> "re#"
+        NoteName.E -> "mi"
+        NoteName.F -> "fa"
+        NoteName.F_SHARP -> "fa#"
+        NoteName.G -> "sol"
+        NoteName.G_SHARP -> "sol#"
+        NoteName.A -> "la"
+        NoteName.A_SHARP -> "la#"
+        NoteName.B -> "si"
+    }
 }

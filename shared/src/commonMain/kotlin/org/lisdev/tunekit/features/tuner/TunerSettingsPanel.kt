@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.tuner
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +36,16 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import org.lisdev.tunekit.core.music.Note
+import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
 import org.lisdev.tunekit.core.settings.TunerMode
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.ui.components.UnderlinedTab
+import org.lisdev.tunekit.ui.notes.NoteLabeler
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -50,7 +54,6 @@ import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.ic_tuning_fork
 import tunekit.shared.generated.resources.symbol_minus
 import tunekit.shared.generated.resources.symbol_plus
-import tunekit.shared.generated.resources.tuner_a4
 import tunekit.shared.generated.resources.tuner_a4_reference
 import tunekit.shared.generated.resources.tuner_decrease
 import tunekit.shared.generated.resources.tuner_increase
@@ -68,9 +71,12 @@ import tunekit.shared.generated.resources.tuner_threshold_value
 import tunekit.shared.generated.resources.tuner_tuning
 import tunekit.shared.generated.resources.tuner_tuning_bass_standard
 import tunekit.shared.generated.resources.tuner_tuning_c_sharp_standard
+import tunekit.shared.generated.resources.tuner_tuning_drop_a
+import tunekit.shared.generated.resources.tuner_tuning_drop_b
 import tunekit.shared.generated.resources.tuner_tuning_drop_d
 import tunekit.shared.generated.resources.tuner_tuning_guitar_standard
 import tunekit.shared.generated.resources.tuner_tuning_open_g
+import tunekit.shared.generated.resources.tuner_tuning_seven_string_standard
 import tunekit.shared.generated.resources.tuner_tuning_ukulele
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
@@ -87,6 +93,9 @@ internal enum class ThresholdBound {
     /** Upper (maximum) bound of the in-tune range. */
     Max,
 }
+
+/** Shared fixed width of the stepper value field, keeping +/- buttons aligned with the A4 row. */
+private val StepperValueWidth = 72.dp
 
 /**
  * Scrollable settings panel of the tuner shown below the target values
@@ -255,7 +264,8 @@ private fun A4Calibration(
     settings: TunerSettings,
     onStep: (Int) -> Unit,
 ) {
-    val a4Label = stringResource(Res.string.tuner_a4)
+    val noteLabels = rememberNoteLabeler()
+    val a4Label = noteLabels.label(Note(NoteName.A, 4))
     val a4Description = stringResource(Res.string.tuner_a4_reference)
     val decreaseLabel = stringResource(Res.string.tuner_decrease)
     val increaseLabel = stringResource(Res.string.tuner_increase)
@@ -297,7 +307,7 @@ private fun A4Calibration(
             color = White,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 72.dp),
+            modifier = Modifier.width(StepperValueWidth),
         )
         StepButton(
             symbol = plusSymbol,
@@ -390,7 +400,8 @@ private fun tuningStatusText(target: TunerTargetState): String {
             TunerStatus.Silence -> Res.string.tuner_status_silence
         },
     )
-    val targetText = target.targetNote
+    val noteLabels = rememberNoteLabeler()
+    val targetText = target.targetNote?.let { noteLabels.label(it) }
         ?: formatHertz(target.targetFrequency) + " " + stringResource(Res.string.unit_hz)
     return stringResource(Res.string.tuner_status_line, targetText, statusWord)
 }
@@ -417,6 +428,7 @@ private fun TuningNotesRow(
 ) {
     if (tuning == null || tuning.notes.isEmpty()) return
     val unitHz = stringResource(Res.string.unit_hz)
+    val noteLabels = rememberNoteLabeler()
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -430,7 +442,7 @@ private fun TuningNotesRow(
                 else -> Gray
             }
             Text(
-                text = tuningNoteLabel(entry, unitHz),
+                text = tuningNoteLabel(entry, unitHz, noteLabels),
                 color = color,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -530,7 +542,7 @@ private fun ThresholdRow(
             color = White,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 64.dp),
+            modifier = Modifier.width(StepperValueWidth),
         )
         StepButton(
             symbol = plusSymbol,
@@ -565,17 +577,18 @@ internal fun StepButton(
     }
     Box(
         modifier = modifier
-            .size(32.dp)
+            .size(40.dp)
             .then(semantic)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CircleShape)
             .background(DarkGray)
+            .border(2.dp, if (enabled) Gray else DarkGray, CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = symbol,
             color = if (enabled) White else Gray.copy(alpha = 0.5f),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleMedium,
         )
     }
 }
@@ -602,19 +615,29 @@ internal fun tuningPresetNameRes(preset: TuningPreset): StringResource = when (p
     TuningPreset.C_SHARP_STANDARD -> Res.string.tuner_tuning_c_sharp_standard
     TuningPreset.DROP_D -> Res.string.tuner_tuning_drop_d
     TuningPreset.OPEN_G -> Res.string.tuner_tuning_open_g
+    TuningPreset.DROP_A -> Res.string.tuner_tuning_drop_a
+    TuningPreset.DROP_B -> Res.string.tuner_tuning_drop_b
+    TuningPreset.SEVEN_STRING_STANDARD -> Res.string.tuner_tuning_seven_string_standard
     TuningPreset.BASS_STANDARD -> Res.string.tuner_tuning_bass_standard
     TuningPreset.UKULELE -> Res.string.tuner_tuning_ukulele
 }
 
 /**
- * Display label of a single tuning note: the note name for note-based
- * entries or the frequency for explicit-frequency entries.
+ * Display label of a single tuning note: the note name in the active naming
+ * convention for note-based entries or the frequency for explicit-frequency
+ * entries.
  *
  * @param entry Tuning note whose label is requested.
  * @param unitHz Localized hertz unit suffix.
+ * @param noteLabels Formatter configured with the current note naming
+ * convention and interface language.
  * @return Display label of the entry.
  */
-internal fun tuningNoteLabel(entry: TuningNote, unitHz: String): String = when (entry) {
-    is TuningNote.ByNote -> entry.note.label
+internal fun tuningNoteLabel(
+    entry: TuningNote,
+    unitHz: String,
+    noteLabels: NoteLabeler,
+): String = when (entry) {
+    is TuningNote.ByNote -> noteLabels.label(entry.note)
     is TuningNote.ByFrequency -> formatHertz(entry.frequency) + " " + unitHz
 }

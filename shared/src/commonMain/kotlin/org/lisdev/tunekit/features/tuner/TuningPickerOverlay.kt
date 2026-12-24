@@ -23,6 +23,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.music.Tuning
+import org.lisdev.tunekit.ui.notes.rememberNoteLabeler
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
@@ -204,7 +205,8 @@ private fun TuningRow(
     onEdit: (() -> Unit)?,
 ) {
     val separator = stringResource(Res.string.symbol_separator)
-    val summary = tuning.notes.joinToString(" $separator ") { tuningNoteLabel(it, unitHz) }
+    val noteLabels = rememberNoteLabeler()
+    val summary = tuning.notes.joinToString(" $separator ") { tuningNoteLabel(it, unitHz, noteLabels) }
     Row(
         Modifier
             .fillMaxWidth()

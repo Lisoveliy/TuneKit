@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.app.AppInfo
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.AppLanguage
+import org.lisdev.tunekit.core.settings.AppSettings
 import org.lisdev.tunekit.core.settings.AppSettingsStore
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
@@ -32,6 +34,8 @@ import org.lisdev.tunekit.features.tuner.TuningRepository
  * the application shows no localized content, so the first frame is never
  * rendered in the wrong language.
  * @property language Currently selected application language.
+ * @property noteNaming Convention of note names applied across the
+ * application.
  * @property version Version name of the application reported by the
  * platform build; an empty value hides the version line of the About
  * section.
@@ -39,17 +43,19 @@ import org.lisdev.tunekit.features.tuner.TuningRepository
 data class SettingsUiState(
     val loaded: Boolean = false,
     val language: AppLanguage = AppLanguage.System,
+    val noteNaming: NoteNaming = NoteNaming.Letter,
     val version: String = "",
 )
 
 /**
- * ViewModel of the settings screen. Owns the application-level language:
- * restores it from the [AppSettingsStore] once at start and persists every
- * selection. Exposes the shared [SpectrumSettingsRepository] state and
- * actions for the `Spectrum` section and the shared tuner repository
- * settings for the `Tuner` section, so edits there are immediately seen by
- * the tool screens (the same repository instances back them). The build
- * version of [AppInfo] is captured once for the About section.
+ * ViewModel of the settings screen. Owns the application-level settings
+ * (language and note naming convention): restores them from the
+ * [AppSettingsStore] once at start and persists every selection. Exposes the
+ * shared [SpectrumSettingsRepository] state and actions for the `Spectrum`
+ * section and the shared tuner repository settings for the `Tuner` section,
+ * so edits there are immediately seen by the tool screens (the same
+ * repository instances back them). The build version of [AppInfo] is
+ * captured once for the About section.
  */
 class SettingsViewModel internal constructor(
     private val store: AppSettingsStore,
@@ -85,7 +91,7 @@ class SettingsViewModel internal constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, TunerSettings())
 
     init {
-        loadLanguage()
+        loadAppSettings()
         viewModelScope.launch { spectrumRepository.load() }
         viewModelScope.launch { tunerRepository.load() }
         viewModelScope.launch { generatorRepository.load() }
@@ -134,20 +140,26 @@ class SettingsViewModel internal constructor(
     }
 
     /**
-     * Restores the stored language. A failed read falls back to
-     * [AppLanguage.System] and still marks the state as loaded, so the
-     * application never waits forever for a broken store.
+     * Restores the stored application settings. A failed read falls back to
+     * defaults and still marks the state as loaded, so the application never
+     * waits forever for a broken store.
      */
-    private fun loadLanguage() {
+    private fun loadAppSettings() {
         viewModelScope.launch {
-            val language = try {
+            val settings = try {
                 store.load()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                AppLanguage.System
+                AppSettings()
             }
-            _uiState.update { it.copy(loaded = true, language = language) }
+            _uiState.update {
+                it.copy(
+                    loaded = true,
+                    language = settings.language,
+                    noteNaming = settings.noteNaming,
+                )
+            }
         }
     }
 
@@ -161,6 +173,25 @@ class SettingsViewModel internal constructor(
      */
     fun setLanguage(language: AppLanguage) {
         _uiState.update { it.copy(loaded = true, language = language) }
-        viewModelScope.launch { store.save(language) }
+        persist()
+    }
+
+    /**
+     * Selects the note naming convention applied across the tuner, spectrum
+     * analyzer and generator: updates the state immediately and persists the
+     * choice together with the other application settings.
+     *
+     * @param noteNaming Naming convention to apply.
+     */
+    fun setNoteNaming(noteNaming: NoteNaming) {
+        _uiState.update { it.copy(loaded = true, noteNaming = noteNaming) }
+        persist()
+    }
+
+    /** Persists the current in-memory application settings. */
+    private fun persist() {
+        val state = _uiState.value
+        val settings = AppSettings(language = state.language, noteNaming = state.noteNaming)
+        viewModelScope.launch { store.save(settings) }
     }
 }

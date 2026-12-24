@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
+import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
@@ -61,6 +62,9 @@ import tunekit.shared.generated.resources.settings_language
 import tunekit.shared.generated.resources.settings_language_english
 import tunekit.shared.generated.resources.settings_language_russian
 import tunekit.shared.generated.resources.settings_language_system
+import tunekit.shared.generated.resources.settings_note_names
+import tunekit.shared.generated.resources.settings_note_names_letters
+import tunekit.shared.generated.resources.settings_note_names_solfeggio
 import tunekit.shared.generated.resources.settings_reset
 import tunekit.shared.generated.resources.settings_reset_confirm
 import tunekit.shared.generated.resources.settings_reset_message
@@ -175,6 +179,7 @@ fun SettingsScreen(
         spectrumSettings = spectrumSettings,
         initialSection = initialSection,
         onLanguageSelected = { language -> viewModel?.setLanguage(language) },
+        onNoteNamingSelected = { noteNaming -> viewModel?.setNoteNaming(noteNaming) },
         onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
         onResetRequest = { resetDialogVisible = true },
@@ -208,6 +213,8 @@ fun SettingsScreen(
  * @param spectrumSettings Current spectrum analyzer settings.
  * @param initialSection Section to scroll to when the screen opens.
  * @param onLanguageSelected Callback invoked when a language is tapped.
+ * @param onNoteNamingSelected Callback invoked when a note naming
+ * convention is tapped.
  * @param onTunerAlgorithmSelected Callback invoked when the tuner pitch
  * detection algorithm is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
@@ -222,6 +229,7 @@ internal fun SettingsContent(
     spectrumSettings: SpectrumSettings,
     initialSection: SettingsSection,
     onLanguageSelected: (AppLanguage) -> Unit,
+    onNoteNamingSelected: (NoteNaming) -> Unit,
     onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
     onResetRequest: () -> Unit,
@@ -280,6 +288,11 @@ internal fun SettingsContent(
         LanguageSelector(
             language = state.language,
             onLanguageSelected = onLanguageSelected,
+        )
+
+        NoteNamingSelector(
+            noteNaming = state.noteNaming,
+            onNoteNamingSelected = onNoteNamingSelected,
         )
 
         Spacer(Modifier.height(24.dp))
@@ -365,6 +378,30 @@ private fun LanguageOption(
                 .background(if (selected) White else Color.Transparent),
         )
     }
+}
+
+/**
+ * Note naming convention selector placed under the language selector:
+ * letter notation (`C D E`) and solfeggio (`До ре ми` / `Do re mi`),
+ * styled as a [SettingsOptionRow].
+ *
+ * @param noteNaming Currently selected naming convention.
+ * @param onNoteNamingSelected Callback invoked when an option is tapped.
+ */
+@Composable
+private fun NoteNamingSelector(
+    noteNaming: NoteNaming,
+    onNoteNamingSelected: (NoteNaming) -> Unit,
+) {
+    SettingsOptionRow(
+        label = stringResource(Res.string.settings_note_names),
+        options = listOf(
+            NoteNaming.Letter to stringResource(Res.string.settings_note_names_letters),
+            NoteNaming.Solfeggio to stringResource(Res.string.settings_note_names_solfeggio),
+        ),
+        selected = noteNaming,
+        onSelect = onNoteNamingSelected,
+    )
 }
 
 /**
@@ -497,6 +534,7 @@ private fun SettingsContentPreview() {
             spectrumSettings = SpectrumSettings(),
             initialSection = SettingsSection.General,
             onLanguageSelected = {},
+            onNoteNamingSelected = {},
             onTunerAlgorithmSelected = {},
             onSpectrumUpdate = {},
             onResetRequest = {},

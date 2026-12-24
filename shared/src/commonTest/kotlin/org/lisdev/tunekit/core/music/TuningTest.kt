@@ -15,6 +15,9 @@ class TuningTest {
         assertEquals(6, TuningPreset.notesOf(TuningPreset.C_SHARP_STANDARD).size)
         assertEquals(6, TuningPreset.notesOf(TuningPreset.DROP_D).size)
         assertEquals(6, TuningPreset.notesOf(TuningPreset.OPEN_G).size)
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.DROP_A).size)
+        assertEquals(6, TuningPreset.notesOf(TuningPreset.DROP_B).size)
+        assertEquals(7, TuningPreset.notesOf(TuningPreset.SEVEN_STRING_STANDARD).size)
         assertEquals(4, TuningPreset.notesOf(TuningPreset.BASS_STANDARD).size)
         assertEquals(4, TuningPreset.notesOf(TuningPreset.UKULELE).size)
     }
@@ -43,6 +46,27 @@ class TuningTest {
     }
 
     @Test
+    fun dropAUsesExpectedStrings() {
+        val notes = TuningPreset.notesOf(TuningPreset.DROP_A)
+        val expected = listOf("A1", "E2", "A2", "D3", "F#3", "B3")
+        assertEquals(expected, notes.map { (it as TuningNote.ByNote).note.label })
+    }
+
+    @Test
+    fun dropBUsesExpectedStrings() {
+        val notes = TuningPreset.notesOf(TuningPreset.DROP_B)
+        val expected = listOf("B1", "F#2", "B2", "E3", "G#3", "C#4")
+        assertEquals(expected, notes.map { (it as TuningNote.ByNote).note.label })
+    }
+
+    @Test
+    fun sevenStringStandardAddsHighA() {
+        val notes = TuningPreset.notesOf(TuningPreset.SEVEN_STRING_STANDARD)
+        val expected = listOf("E2", "A2", "D3", "G3", "B3", "E4", "A4")
+        assertEquals(expected, notes.map { (it as TuningNote.ByNote).note.label })
+    }
+
+    @Test
     fun bassStandardUsesExpectedStrings() {
         val notes = TuningPreset.notesOf(TuningPreset.BASS_STANDARD)
         val expected = listOf("E1", "A1", "D2", "G2")
@@ -54,6 +78,9 @@ class TuningTest {
     fun presetIdRoundTrip() {
         assertEquals(TuningPreset.GUITAR_STANDARD, TuningPreset.fromId("guitar_standard"))
         assertEquals(TuningPreset.C_SHARP_STANDARD, TuningPreset.fromId("c_sharp_standard"))
+        assertEquals(TuningPreset.DROP_A, TuningPreset.fromId("drop_a"))
+        assertEquals(TuningPreset.DROP_B, TuningPreset.fromId("drop_b"))
+        assertEquals(TuningPreset.SEVEN_STRING_STANDARD, TuningPreset.fromId("seven_string_standard"))
         assertEquals(TuningPreset.UKULELE, TuningPreset.fromId("ukulele"))
         assertNull(TuningPreset.fromId("unknown"))
     }

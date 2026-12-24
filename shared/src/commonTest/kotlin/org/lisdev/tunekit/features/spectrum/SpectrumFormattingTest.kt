@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -96,6 +97,14 @@ class SpectrumFormattingTest {
         assertEquals("A4", formatNoteLabel(432f, 432f))
         assertNull(formatNoteLabel(0f, 440f))
         assertNull(formatNoteLabel(Float.NaN, 440f))
+    }
+
+    @Test
+    fun nearestNoteFollowsNamingConventionAndLanguage() {
+        assertEquals("ля4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("до#4", formatNoteLabel(277.18f, 440f, NoteNaming.Solfeggio, "ru"))
+        assertEquals("la4", formatNoteLabel(440f, 440f, NoteNaming.Solfeggio, "en"))
+        assertEquals("A4", formatNoteLabel(440f, 440f, NoteNaming.Letter, "ru"))
     }
 
     @Test

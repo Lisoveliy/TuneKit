@@ -11,6 +11,9 @@
     <string name="settings_language_system">Системный</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_russian">Русский</string>
+    <string name="settings_note_names">Названия нот</string>
+    <string name="settings_note_names_letters">C D E</string>
+    <string name="settings_note_names_solfeggio">До ре ми</string>
     <string name="settings_reset">Сбросить настройки</string>
     <string name="settings_reset_title">Сбросить настройки?</string>
     <string name="settings_reset_message">Настройки всех инструментов вернутся к значениям по умолчанию, пользовательские строи будут удалены.</string>
@@ -122,7 +125,6 @@
     <string name="tuner_algorithm_description_yin">Стабильный и чувствительный алгоритм (по умолчанию).</string>
     <string name="tuner_algorithm_description_fft">Точный, но более медленный и менее чувствительный (экспериментально).</string>
     <string name="tuner_sound">Звук</string>
-    <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">Опорная частота A4</string>
     <string name="tuner_increase">Увеличить</string>
     <string name="tuner_decrease">Уменьшить</string>
@@ -141,12 +143,15 @@
     <string name="tuner_close">Закрыть</string>
     <string name="tuner_add_tuning">Добавить строй</string>
     <string name="tuner_edit">Изменить</string>
-    <string name="tuner_tuning_guitar_standard">Гитара (E Standard)</string>
-    <string name="tuner_tuning_c_sharp_standard">Гитара (C# Standard)</string>
-    <string name="tuner_tuning_drop_d">Drop D</string>
-    <string name="tuner_tuning_open_g">Open G</string>
-    <string name="tuner_tuning_bass_standard">Бас</string>
-    <string name="tuner_tuning_ukulele">Укулеле</string>
+    <string name="tuner_tuning_guitar_standard">Гитара: E Standard</string>
+    <string name="tuner_tuning_c_sharp_standard">Гитара: C# Standard</string>
+    <string name="tuner_tuning_drop_d">Гитара: Drop D</string>
+    <string name="tuner_tuning_open_g">Гитара: Open G</string>
+    <string name="tuner_tuning_drop_a">Гитара: Drop A</string>
+    <string name="tuner_tuning_drop_b">Гитара: Drop B</string>
+    <string name="tuner_tuning_seven_string_standard">Гитара: E Standard (7 струн)</string>
+    <string name="tuner_tuning_bass_standard">Бас: E Standard</string>
+    <string name="tuner_tuning_ukulele">Укулеле: G C E A</string>
 
     <!-- Tuning editor -->
     <string name="tuner_new_tuning">Новый строй</string>
