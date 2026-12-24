@@ -1048,7 +1048,7 @@ private fun SpectrumVisualizationArea(
                 softWrap = false,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 8.dp),
+                    .padding(top = 16.dp, end = 16.dp),
             )
         }
     }
