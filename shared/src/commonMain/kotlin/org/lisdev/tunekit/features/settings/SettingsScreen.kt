@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.features.settings
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +40,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
@@ -63,6 +68,9 @@ import tunekit.shared.generated.resources.settings_reset_message
 import tunekit.shared.generated.resources.settings_reset_title
 import tunekit.shared.generated.resources.settings_version
 import tunekit.shared.generated.resources.tuner_cancel
+
+/** Duration of the animated jump from the top to the target section, ms. */
+private const val ANCHOR_SCROLL_DURATION_MS = 600
 
 /**
  * Sample settings state rendered inside Compose previews.
@@ -221,16 +229,23 @@ internal fun SettingsContent(
     val scrollState = rememberScrollState()
     val sectionOffsets = remember { mutableStateMapOf<SettingsSection, Float>() }
     val topPaddingPx = with(LocalDensity.current) { 8.dp.toPx() }
-    val targetOffset = sectionOffsets[initialSection]
 
-    LaunchedEffect(initialSection, targetOffset) {
+    LaunchedEffect(initialSection) {
         when (initialSection) {
             SettingsSection.General -> scrollState.scrollTo(0)
 
             SettingsSection.Tuner, SettingsSection.Spectrum -> {
-                if (targetOffset != null) {
-                    scrollState.scrollTo((targetOffset - topPaddingPx).roundToInt().coerceAtLeast(0))
-                }
+                val targetOffset = snapshotFlow { sectionOffsets[initialSection] }
+                    .filterNotNull()
+                    .first()
+                val target = (targetOffset - topPaddingPx).roundToInt().coerceAtLeast(0)
+                // Start from the very top and animate down to the section so
+                // the user sees that the settings screen has other items above.
+                scrollState.scrollTo(0)
+                scrollState.animateScrollTo(
+                    value = target,
+                    animationSpec = tween(durationMillis = ANCHOR_SCROLL_DURATION_MS, easing = FastOutSlowInEasing),
+                )
             }
         }
     }
