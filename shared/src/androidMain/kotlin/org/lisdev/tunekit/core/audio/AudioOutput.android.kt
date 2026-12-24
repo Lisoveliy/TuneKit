@@ -1,0 +1,204 @@
+package org.lisdev.tunekit.core.audio
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import org.lisdev.tunekit.core.telemetry.DebugTelemetry
+import kotlin.jvm.Volatile
+
+/**
+ * Android implementation of [createAudioOutput]: a streaming [AudioTrack]
+ * routed to the media stream, fed by a dedicated output thread.
+ *
+ * The render callback runs on the output thread; the output keeps a bounded
+ * streaming buffer of a few 512-frame chunks, so underruns are handled by
+ * the platform track while the generator renders the next chunk. The state
+ * transition is guarded by [lock], allowing [stop] to be called from any
+ * thread (including the UI main thread) while the loop blocks in `write`.
+ */
+actual fun createAudioOutput(): AudioOutput = AndroidAudioOutput()
+
+/**
+ * [AudioOutput] backed by a streaming [AudioTrack].
+ */
+private class AndroidAudioOutput : AudioOutput {
+
+    private val lock = Any()
+
+    /** Whether the render loop should keep producing chunks. */
+    @Volatile
+    private var running = false
+
+    /** Active platform track, `null` when no stream is open. */
+    @Volatile
+    private var track: AudioTrack? = null
+
+    /** Background output thread of the active stream. */
+    private var worker: Thread? = null
+
+    override fun start(fill: (FloatArray) -> Unit) {
+        synchronized(lock) {
+            check(!running) { "AudioOutput is already running" }
+            val minBufferBytes = AudioTrack.getMinBufferSize(
+                AudioFormatSpec.SAMPLE_RATE,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            )
+            if (minBufferBytes <= 0) {
+                throw IllegalStateException("AudioTrack buffer size unavailable: $minBufferBytes")
+            }
+            val bufferBytes = maxOf(
+                minBufferBytes,
+                CHUNK_FRAMES * AudioFormatSpec.BYTES_PER_FRAME * BUFFER_CHUNKS,
+            )
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val format = AudioFormat.Builder()
+                .setSampleRate(AudioFormatSpec.SAMPLE_RATE)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val created = runCatching {
+                AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .build()
+            }.getOrNull()
+            if (created == null || created.state != AudioTrack.STATE_INITIALIZED) {
+                created?.let { runCatching { it.release() } }
+                throw IllegalStateException("AudioTrack initialization failed")
+            }
+            val floatBuffer = FloatArray(CHUNK_FRAMES)
+            val shortBuffer = ShortArray(CHUNK_FRAMES)
+            val startedAtNanos = System.nanoTime()
+            val outputThread = Thread(
+                { renderLoop(created, fill, floatBuffer, shortBuffer, startedAtNanos) },
+                "TuneKitAudioOutput",
+            )
+            track = created
+            worker = outputThread
+            running = true
+            try {
+                created.play()
+                if (created.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    throw IllegalStateException("AudioTrack did not enter the playing state")
+                }
+                outputThread.start()
+                DebugTelemetry.log("output") {
+                    "start sampleRate=${AudioFormatSpec.SAMPLE_RATE} chunk=$CHUNK_FRAMES " +
+                        "bufferBytes=$bufferBytes"
+                }
+            } catch (e: Exception) {
+                running = false
+                track = null
+                worker = null
+                runCatching { created.release() }
+                throw IllegalStateException("AudioTrack start failed", e)
+            }
+        }
+    }
+
+    override fun stop() {
+        val activeTrack: AudioTrack?
+        val workerToJoin: Thread?
+        synchronized(lock) {
+            activeTrack = track
+            workerToJoin = worker
+            if (!running && activeTrack == null && workerToJoin == null) return
+            running = false
+            track = null
+            worker = null
+            if (activeTrack != null) {
+                // pause/flush unblock a pending blocking write; the track is
+                // released only after the render thread has finished, so it
+                // is never released while `write` is still using it.
+                runCatching { activeTrack.pause() }
+                runCatching { activeTrack.flush() }
+                runCatching { activeTrack.stop() }
+            }
+        }
+        if (workerToJoin != null && workerToJoin !== Thread.currentThread()) {
+            runCatching { workerToJoin.join(STOP_JOIN_TIMEOUT_MS) }
+        }
+        // The render loop releases the track in its finally block; calling
+        // release here covers the case where the thread never started or
+        // did not exit within the join timeout, and is safe to repeat.
+        activeTrack?.let { runCatching { it.release() } }
+        DebugTelemetry.log("output") { "stop" }
+    }
+
+    /**
+     * Render loop running on the dedicated output thread: asks [fill] for
+     * the next chunk, converts it to 16-bit PCM and writes it blocking until
+     * the stream is stopped, an error occurs or the callback throws.
+     */
+    private fun renderLoop(
+        activeTrack: AudioTrack,
+        fill: (FloatArray) -> Unit,
+        floatBuffer: FloatArray,
+        shortBuffer: ShortArray,
+        startedAtNanos: Long,
+    ) {
+        var frames = 0L
+        var lastStatsAtNanos = System.nanoTime()
+        try {
+            while (running) {
+                fill(floatBuffer)
+                for (index in floatBuffer.indices) {
+                    val sample = floatBuffer[index].let { if (it.isFinite()) it else 0f }
+                    shortBuffer[index] = (sample.coerceIn(-1f, 1f) * FULL_SCALE).toInt().toShort()
+                }
+                val written = activeTrack.write(shortBuffer, 0, shortBuffer.size, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) {
+                    DebugTelemetry.log("output") { "write_error code=$written" }
+                    break
+                }
+                frames += written
+                val now = System.nanoTime()
+                if (now - lastStatsAtNanos >= STATS_PERIOD_NANOS) {
+                    lastStatsAtNanos = now
+                    DebugTelemetry.log("output") {
+                        "stats frames=$frames framesPerSec=${frames * NANOS_PER_SECOND / (now - startedAtNanos).coerceAtLeast(1L)}"
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            if (running) {
+                DebugTelemetry.log("output") { "error message=${e.message}" }
+            }
+        } finally {
+            running = false
+            runCatching { activeTrack.release() }
+            synchronized(lock) {
+                if (track === activeTrack) {
+                    track = null
+                    worker = null
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Output chunk size in frames (~11.6 ms at 44.1 kHz). */
+        const val CHUNK_FRAMES = 512
+
+        /** Desired streaming buffer size in chunks (4 × 512 frames ≈ 46 ms). */
+        const val BUFFER_CHUNKS = 4
+
+        /** Upper bound of the stop join wait; a stuck output thread must not freeze the caller. */
+        const val STOP_JOIN_TIMEOUT_MS = 500L
+
+        /** Interval of the output telemetry statistics. */
+        const val STATS_PERIOD_NANOS = 1_000_000_000L
+
+        /** Nanoseconds in one second. */
+        const val NANOS_PER_SECOND = 1_000_000_000L
+
+        /** Peak amplitude of 16-bit PCM. */
+        const val FULL_SCALE = Short.MAX_VALUE.toFloat()
+    }
+}

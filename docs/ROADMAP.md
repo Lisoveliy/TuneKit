@@ -79,6 +79,14 @@
 - [x] `docs/tools/spectrum.md` — анализатор спектра (подтверждено)
 - [ ] `docs/tools/generator.md` — генератор частоты (draft)
 
+Инфраструктурный фундамент для Spectrum и Generator:
+- [x] `AppAudioSession` и общий permission-диалог для микрофонных инструментов
+- [x] `ScreenActivationAware` / `ScreenActivityEffect` — остановка захвата при уходе с вкладки
+- [x] настройки `Spectrum`: доменная модель, DataStore-стор, общий репозиторий с persistence-gate
+- [x] секция `Spectrum` в общем `Settings` и переход к якорю секции из вкладки инструмента
+- [x] `AudioOutput` — streaming-выход PCM для генератора (`AudioTrack`)
+- [x] хендофф для реализации фич: `docs/architecture/tool-foundation.md`
+
 Шумометр (с калибровкой), метроном и анализатор аккордов — позже; для каждого спецификация в `docs/tools/` до начала разработки (пользователь описывает функцию детально).
 
 ### Этап 3 — Полировка
