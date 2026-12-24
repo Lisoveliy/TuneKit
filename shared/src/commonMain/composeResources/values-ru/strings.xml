@@ -24,8 +24,8 @@
     <string name="spectrum_overlap_description">Чем выше перекрытие, тем чаще обновляется спектр и выше нагрузка на процессор.</string>
     <string name="spectrum_averaging">Усреднение</string>
     <string name="spectrum_scale">Шкала частот</string>
+    <string name="spectrum_dbfs_scale">Шкала dBFS</string>
     <string name="spectrum_peak_hold">Удержание пиков</string>
-    <string name="spectrum_map_history">История карты</string>
     <string name="spectrum_record_format">Формат записи</string>
     <string name="spectrum_option_off">Выкл</string>
     <string name="spectrum_option_log">Логарифмическая</string>
@@ -64,6 +64,7 @@
     <string name="spectrum_plot_description">График спектра</string>
     <string name="spectrum_map_description">Карта спектра</string>
     <string name="spectrum_floor_description">Пол шкалы</string>
+    <string name="spectrum_history_description">История карты</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>

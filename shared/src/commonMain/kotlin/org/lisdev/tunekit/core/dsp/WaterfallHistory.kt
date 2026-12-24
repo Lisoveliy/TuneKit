@@ -73,7 +73,7 @@ fun waterfallCapacityRows(
  * Rows are stored oldest-first for chronological access while the underlying
  * buffer overwrites the oldest row when full. Levels are quantized to one
  * byte per bin (about 0.47 dB step over the -120..0 dBFS range), which keeps
- * 30 seconds of history under about three megabytes for every FFT size
+ * 60 seconds of history under about six megabytes for every FFT size
  * offered by the tool.
  *
  * @param binCount Number of spectrum bins per row.

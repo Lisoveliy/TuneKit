@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -195,8 +196,11 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
  * follows the marker and the target values block centered by its first
  * text (tap to swap note and frequency); below them a scrollable settings
  * panel (mode, sound, A4 calibration, tuning, thresholds) fills the rest
- * of the screen. The tuning list and tuning editor are full-screen
- * overlays covering the whole application.
+ * of the screen. In portrait, when the full natural height of all settings
+ * does not fit the available height, the settings panel is hidden and the
+ * scale expands to fill the remaining space while keeping the scale and
+ * target values fully on screen. The tuning list and tuning editor are
+ * full-screen overlays covering the whole application.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -212,6 +216,10 @@ fun TunerScreen(
     var noteFirst by rememberSaveable { mutableStateOf(true) }
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val permissionStatus = state.microphonePermission
+    // Natural heights of the tuner block and of the full settings content;
+    // used in portrait to hide the settings when they do not fit on screen.
+    var naturalTunerHeightPx by remember { mutableIntStateOf(0) }
+    var settingsContentHeightPx by remember { mutableIntStateOf(0) }
 
     // Bound once per ViewModel instance so the settings panel keeps its
     // arguments stable and skips recomposition on the per-frame measurement
@@ -255,37 +263,66 @@ fun TunerScreen(
         permissionDialogDismissed = false
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column {
-            ScaleSection(
-                state = measurement,
-                paused = state.tuningPickerVisible || state.editor.visible,
-                textMeasurer = textMeasurer,
-                modifier = Modifier.fillMaxWidth(),
-            )
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val portrait = maxWidth < maxHeight
+        val availableHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
+        val settingsHidden = portrait &&
+            availableHeightPx > 0 &&
+            naturalTunerHeightPx > 0 &&
+            settingsContentHeightPx > 0 &&
+            naturalTunerHeightPx + settingsContentHeightPx > availableHeightPx
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = if (settingsHidden) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { naturalTunerHeightPx = it.height }
+                },
+            ) {
+                ScaleSection(
+                    state = measurement,
+                    paused = state.tuningPickerVisible || state.editor.visible,
+                    textMeasurer = textMeasurer,
+                    adaptiveHeight = settingsHidden,
+                    modifier = if (settingsHidden) {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                )
 
-            TargetValuesBlock(
-                target = measurement.target,
-                noteFirst = noteFirst,
-                textMeasurer = textMeasurer,
-                onSwap = { noteFirst = !noteFirst },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-            )
+                TargetValuesBlock(
+                    target = measurement.target,
+                    noteFirst = noteFirst,
+                    textMeasurer = textMeasurer,
+                    onSwap = { noteFirst = !noteFirst },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                )
+            }
 
-            TunerSettingsPanel(
-                state = state,
-                target = measurement.target,
-                onModeSelected = onModeSelected,
-                onSoundChanged = onSoundChanged,
-                onA4Step = onA4Step,
-                onThresholdStep = onThresholdStep,
-                onOpenPicker = onOpenPicker,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
+            if (!settingsHidden) {
+                TunerSettingsPanel(
+                    state = state,
+                    target = measurement.target,
+                    onModeSelected = onModeSelected,
+                    onSoundChanged = onSoundChanged,
+                    onA4Step = onA4Step,
+                    onThresholdStep = onThresholdStep,
+                    onOpenPicker = onOpenPicker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    onContentHeightChanged = { height -> settingsContentHeightPx = height },
+                )
+            }
         }
 
         if (state.tuningPickerVisible) {
@@ -340,6 +377,9 @@ fun TunerScreen(
  * fade ticker can rest.
  * @param textMeasurer Shared measurer of the screen's text layouts.
  * @param modifier Modifier for the section root.
+ * @param adaptiveHeight Whether the scale canvas should expand to fill the
+ * height given to the section (portrait layout with hidden settings); tick
+ * sizes scale with the canvas height so everything stays on screen.
  */
 @Composable
 private fun ScaleSection(
@@ -347,6 +387,7 @@ private fun ScaleSection(
     paused: Boolean,
     textMeasurer: TextMeasurer,
     modifier: Modifier = Modifier,
+    adaptiveHeight: Boolean = false,
 ) {
     val inTune = state.isInTuneLit
     val trail = state.trail
@@ -397,11 +438,17 @@ private fun ScaleSection(
     Box(
         modifier = modifier.onSizeChanged { widthPx = it.width },
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(if (adaptiveHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ScaleCanvasHeight)
+                    .then(
+                        if (adaptiveHeight) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.height(ScaleCanvasHeight)
+                        },
+                    )
                     .semantics { contentDescription = scaleLabel },
             ) {
                 // Read the frame counter so the canvas redraws every frame.
@@ -596,20 +643,27 @@ private fun DrawScope.drawTunerScale(
     val midY = size.height / 2f
     val inTune = state.isInTuneLit
     val markerColor = if (inTune) AccentGreen else White
+    // Tick and marker lengths are authored for the default 200 dp canvas and
+    // scale proportionally when the adaptive layout gives the scale more or
+    // less height.
+    val heightScale = (size.height / ScaleCanvasHeight.toPx().coerceAtLeast(1f))
+        .coerceAtLeast(0f)
+    val majorHalfHeight = ScaleTickMajorHalfHeight.toPx() * heightScale
+    val minorHalfHeight = ScaleTickMinorHalfHeight.toPx() * heightScale
+    val centerLineHalfHeight = ScaleCenterLineHalfHeight.toPx() * heightScale
+    val trailHalfHeight = ScaleTrailHalfHeight.toPx() * heightScale
+    val glowHalfHeight = ScaleGlowHalfHeight.toPx() * heightScale
+    val markerHalfHeight = ScaleMarkerHalfHeight.toPx() * heightScale
 
     // Thin ticks every 10 cents; zero is occupied by the target line.
     for (cents in -SCALE_RANGE_CENTS.toInt()..SCALE_RANGE_CENTS.toInt() step 10) {
         if (cents == 0) continue
         val x = centsToX(cents.toFloat())
-        val halfHeight = if (cents % 50 == 0) {
-            ScaleTickMajorHalfHeight
-        } else {
-            ScaleTickMinorHalfHeight
-        }
+        val halfHeight = if (cents % 50 == 0) majorHalfHeight else minorHalfHeight
         drawLine(
             color = DarkGray,
-            start = Offset(x, midY - halfHeight.toPx()),
-            end = Offset(x, midY + halfHeight.toPx()),
+            start = Offset(x, midY - halfHeight),
+            end = Offset(x, midY + halfHeight),
             strokeWidth = if (cents % 50 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
         )
     }
@@ -618,8 +672,8 @@ private fun DrawScope.drawTunerScale(
     // tick field, it visually joins the target values shown right below.
     drawLine(
         color = White.copy(alpha = 0.85f),
-        start = Offset(size.width / 2f, midY - ScaleCenterLineHalfHeight.toPx()),
-        end = Offset(size.width / 2f, midY + ScaleCenterLineHalfHeight.toPx()),
+        start = Offset(size.width / 2f, midY - centerLineHalfHeight),
+        end = Offset(size.width / 2f, midY + centerLineHalfHeight),
         strokeWidth = 2.dp.toPx(),
         cap = StrokeCap.Round,
     )
@@ -634,7 +688,7 @@ private fun DrawScope.drawTunerScale(
             .coerceIn(0f, 1f)
         if (alpha < 0.02f) continue
         val x = centsToX(point.cents)
-        val dashHalf = ScaleTrailHalfHeight.toPx() * alpha
+        val dashHalf = trailHalfHeight * alpha
         drawLine(
             color = (if (point.inTune) AccentGreen else White).copy(alpha = alpha),
             start = Offset(x, midY - dashHalf),
@@ -649,16 +703,16 @@ private fun DrawScope.drawTunerScale(
     if (inTune) {
         drawLine(
             color = AccentGreen.copy(alpha = 0.30f),
-            start = Offset(markerX, midY - ScaleGlowHalfHeight.toPx()),
-            end = Offset(markerX, midY + ScaleGlowHalfHeight.toPx()),
+            start = Offset(markerX, midY - glowHalfHeight),
+            end = Offset(markerX, midY + glowHalfHeight),
             strokeWidth = 12.dp.toPx(),
             cap = StrokeCap.Round,
         )
     }
     drawLine(
         color = markerColor,
-        start = Offset(markerX, midY - ScaleMarkerHalfHeight.toPx()),
-        end = Offset(markerX, midY + ScaleMarkerHalfHeight.toPx()),
+        start = Offset(markerX, midY - markerHalfHeight),
+        end = Offset(markerX, midY + markerHalfHeight),
         strokeWidth = 3.dp.toPx(),
         cap = StrokeCap.Round,
     )

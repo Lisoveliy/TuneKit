@@ -2,6 +2,7 @@ package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
 import org.lisdev.tunekit.core.dsp.quantizeDbfs
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 
 /**
@@ -114,6 +115,7 @@ internal interface RecordingMapBuffer {
  * @property fftSize FFT window length of the rows.
  * @property sampleRate Sample rate in hertz.
  * @property scale Frequency axis scale locked at recording start.
+ * @property dbfsScale dBFS scale layout locked at recording start.
  * @property floorDb Scale floor locked at recording start.
  * @property durationSeconds Recording duration in seconds.
  */
@@ -124,6 +126,7 @@ internal data class SpectrumPngModel(
     val scale: FrequencyAxisScale,
     val floorDb: Float,
     val durationSeconds: Float,
+    val dbfsScale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
 )
 
 /**

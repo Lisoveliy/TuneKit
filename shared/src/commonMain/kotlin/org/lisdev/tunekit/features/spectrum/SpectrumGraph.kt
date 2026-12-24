@@ -97,7 +97,8 @@ internal fun SpectrumGraphView(
     val scale = settings.scale.toAxisScale()
     val axis = remember(scale) { FrequencyAxis(scale) }
     val floorDb = settings.floorDb
-    val dbLevels = remember(floorDb) { dbGridLevels(floorDb) }
+    val dbfsScale = settings.dbfsScale
+    val dbLevels = remember(floorDb, dbfsScale) { dbGridLevels(floorDb, dbfsScale) }
     val freqTicks = remember(scale) { frequencyAxisTicks(scale) }
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = Gray)
     val dbLayouts = remember(dbLevels, labelStyle, textMeasurer) {
@@ -208,11 +209,8 @@ internal fun SpectrumGraphView(
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
             val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
-            val dbSpan = 0f - floor
-            fun yFor(level: Float): Float {
-                val clamped = level.coerceIn(floor, 0f)
-                return plotTop + ((0f - clamped) / dbSpan) * plotHeight
-            }
+            fun yFor(level: Float): Float =
+                plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
 
             dbLevels.forEachIndexed { index, level ->
                 val y = yFor(level)
@@ -261,11 +259,8 @@ internal fun SpectrumGraphView(
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
             val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
-            val dbSpan = 0f - floor
-            fun yFor(level: Float): Float {
-                val clamped = level.coerceIn(floor, 0f)
-                return plotTop + ((0f - clamped) / dbSpan) * plotHeight
-            }
+            fun yFor(level: Float): Float =
+                plotTop + dbfsPosition(level, floor, dbfsScale) * plotHeight
 
             clipRect(left = plotLeft, top = plotTop, right = plotRight, bottom = plotBottom) {
                 val hasFrame = frozen != null || holder.hasFrame()

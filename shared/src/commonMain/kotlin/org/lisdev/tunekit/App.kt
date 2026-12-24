@@ -1,5 +1,11 @@
 package org.lisdev.tunekit
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -21,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -128,6 +133,9 @@ private fun settingsSectionFor(destination: Destination): SettingsSection = when
 /** Duration of the first-hide hint toast in milliseconds. */
 private const val MENU_HINT_DURATION_MS = 3500L
 
+/** Duration of the bottom navigation bar hide/show animation in milliseconds. */
+private const val MENU_ANIMATION_DURATION_MS = 260
+
 /**
  * Scaffold of the application: the hideable bottom navigation bar, the
  * selected destination screen, the swipe-up restore zone while the bar is
@@ -157,11 +165,26 @@ private fun AppContent(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (!menuHidden) {
+                AnimatedVisibility(
+                    visible = !menuHidden,
+                    enter = slideInVertically(
+                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                        initialOffsetY = { it },
+                    ) + expandVertically(
+                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                        expandFrom = Alignment.Bottom,
+                    ),
+                    exit = slideOutVertically(
+                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                        targetOffsetY = { it },
+                    ) + shrinkVertically(
+                        animationSpec = tween(MENU_ANIMATION_DURATION_MS),
+                        shrinkTowards = Alignment.Bottom,
+                    ),
+                ) {
                     TuneKitBottomBar(
                         currentDestination = currentDestination,
                         onDestinationSelected = { onDestinationSelected(it.id) },
-                        modifier = Modifier.graphicsLayer(),
                         onSwipeDown = onMenuHide,
                     )
                 }

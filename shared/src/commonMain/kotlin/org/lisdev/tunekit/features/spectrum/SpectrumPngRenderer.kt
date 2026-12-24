@@ -40,7 +40,7 @@ internal fun renderSpectrumPngMapPixels(
         sampleRate = model.sampleRate,
         scale = model.scale,
     )
-    val lut = buildSpectrumGrayLut(model.floorDb)
+    val lut = buildSpectrumGrayLut(model.floorDb, model.dbfsScale)
     val rowColumns = ByteArray(width)
     val bandMax = ByteArray(width)
     val lastRowColumns = ByteArray(width)

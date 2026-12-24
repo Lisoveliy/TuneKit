@@ -575,8 +575,8 @@ private fun renderSpectrumPngBitmap(model: SpectrumPngModel): Bitmap {
         canvas.drawRect(barX, plotTop + row.toFloat(), barX + barWidth, plotTop + row + 1f, colorPaint)
     }
     canvas.drawRect(barX, plotTop.toFloat(), barX + barWidth, plotBottom.toFloat(), gridPaint)
-    for (level in dbGridLevels(model.floorDb)) {
-        val fraction = ((0f - level) / (0f - model.floorDb)).coerceIn(0f, 1f)
+    for (level in dbGridLevels(model.floorDb, model.dbfsScale)) {
+        val fraction = dbfsPosition(level, model.floorDb, model.dbfsScale)
         val y = plotTop + fraction * plotHeight
         canvas.drawLine(barX - 6f, y, barX, y, gridPaint)
         val label = formatDbfsTick(level)

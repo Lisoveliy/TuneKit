@@ -18,9 +18,10 @@ class SpectrumPersistedCodecTest {
             overlap = SpectrumOverlap.Percent75,
             averaging = SpectrumAveraging.Ms1000,
             scale = SpectrumScale.Linear,
+            dbfsScale = SpectrumDbfsScale.Logarithmic,
             floorDb = -65f,
             peakHold = SpectrumPeakHold.Infinite,
-            mapHistory = SpectrumMapHistory.Seconds30,
+            mapHistorySeconds = 47,
             recordFormat = SpectrumRecordFormat.Png,
         )
 
@@ -64,6 +65,47 @@ class SpectrumPersistedCodecTest {
         assertEquals(-120f, SpectrumPersistedCodec.decode("""{"settings":{"floorDb":-999.0}}""")?.floorDb)
         assertEquals(-40f, SpectrumPersistedCodec.decode("""{"settings":{"floorDb":0.0}}""")?.floorDb)
         assertEquals(-95f, SpectrumPersistedCodec.decode("""{"settings":{"floorDb":-96.0}}""")?.floorDb)
+    }
+
+    @Test
+    fun mapHistorySecondsIsClampedOnDecode() {
+        assertEquals(2, SpectrumPersistedCodec.decode("""{"settings":{"mapHistorySeconds":-5}}""")?.mapHistorySeconds)
+        assertEquals(60, SpectrumPersistedCodec.decode("""{"settings":{"mapHistorySeconds":999}}""")?.mapHistorySeconds)
+        assertEquals(30, SpectrumPersistedCodec.decode("""{"settings":{"mapHistorySeconds":30}}""")?.mapHistorySeconds)
+    }
+
+    @Test
+    fun legacyMapHistoryEnumIsMigratedToSeconds() {
+        assertEquals(
+            5,
+            SpectrumPersistedCodec.decode("""{"settings":{"mapHistory":"Seconds5"}}""")?.mapHistorySeconds,
+        )
+        assertEquals(
+            10,
+            SpectrumPersistedCodec.decode("""{"settings":{"mapHistory":"Seconds10"}}""")?.mapHistorySeconds,
+        )
+        assertEquals(
+            30,
+            SpectrumPersistedCodec.decode("""{"settings":{"mapHistory":"Seconds30"}}""")?.mapHistorySeconds,
+        )
+        assertEquals(
+            17,
+            SpectrumPersistedCodec.decode(
+                """{"settings":{"mapHistory":"Seconds30","mapHistorySeconds":17}}""",
+            )?.mapHistorySeconds,
+        )
+    }
+
+    @Test
+    fun malformedDbfsScaleFallsBackToLinear() {
+        val decoded = SpectrumPersistedCodec.decode(
+            """{"settings":{"dbfsScale":"Bogus"}}""",
+        )
+        assertEquals(SpectrumDbfsScale.Linear, decoded?.dbfsScale)
+        assertEquals(
+            SpectrumDbfsScale.Logarithmic,
+            SpectrumPersistedCodec.decode("""{"settings":{"dbfsScale":"Logarithmic"}}""")?.dbfsScale,
+        )
     }
 
     @Test

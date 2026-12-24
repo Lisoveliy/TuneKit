@@ -117,14 +117,21 @@ class PeakHoldTrackerTest {
         assertEquals(-60f, output[2], 0.01f)
     }
 
-    /** Smooth peak hold tracks each interpolated point from its own peak time. */
+    /**
+     * Peak hold lives on the real FFT bins without upsampling, so each bin
+     * has its own peak time and the renderer interpolates between bins.
+     */
     @Test
-    fun smoothTrackerStartsHoldWhenInterpolatedPointReachesItsPeak() {
+    fun smoothTrackerKeepsRealFftBinsAndTracksEachPeakTime() {
         val tracker = SmoothPeakHoldTracker(
             fftSize = 1024,
             sampleRate = 44_100,
             holdSeconds = 1f,
         )
+        assertEquals(513, tracker.sourceBinCount)
+        assertEquals(1024, tracker.effectiveFftSize)
+        assertEquals(513, tracker.binCount)
+
         val first = FloatArray(513) { SPECTRUM_FLOOR_DB }
         first[23] = -20f
         tracker.update(first, timeSeconds = 0.0)
@@ -134,14 +141,42 @@ class PeakHoldTrackerTest {
         second[24] = -20f
         tracker.update(second, timeSeconds = 0.5)
 
-        // Halfway between source bins 23 and 24 on the effective 8192 grid.
-        val midpoint = 23 * (SmoothPeakHoldTracker.SMOOTH_FFT_SIZE / 1024) + 4
         val snapshot = tracker.snapshot(timeSeconds = 0.5)
+        // Bin 23 still holds its earlier peak until t = 1.0, then decays.
+        assertEquals(-20f, snapshot.levelAt(23, 0.0), 0.01f)
+        assertEquals(-20f, snapshot.levelAt(23, 0.5), 0.01f)
+        assertEquals(-24f, snapshot.levelAt(23, 0.6), 0.01f)
+        // Bin 24 reached its peak at t = 0.5 and holds until t = 1.5.
+        assertEquals(-20f, snapshot.levelAt(24, 0.5), 0.01f)
+        assertEquals(-20f, snapshot.levelAt(24, 1.0), 0.01f)
+        assertEquals(-24f, snapshot.levelAt(24, 1.1), 0.01f)
+        // Both bins decay at the same 40 dB/s rate once their hold expires.
+        assertEquals(-28f, snapshot.levelAt(23, 0.7), 0.01f)
+        assertEquals(-28f, snapshot.levelAt(24, 1.2), 0.01f)
+    }
 
-        assertEquals(-50f, snapshot.levelAt(midpoint, 0.0), 0.1f)
-        assertEquals(-50f, snapshot.levelAt(midpoint, 0.69), 0.1f)
-        assertEquals(-50f, snapshot.levelAt(midpoint, 1.0), 0.1f)
-        assertEquals(-54f, snapshot.levelAt(midpoint, 1.1), 0.1f)
+    /**
+     * FFT windows larger than the control grid are max-pooled so the number
+     * of independent hold timers stays bounded and narrow peaks survive.
+     */
+    @Test
+    fun largeFftIsMaxPooledToControlGrid() {
+        val tracker = SmoothPeakHoldTracker(
+            fftSize = 8192,
+            sampleRate = 44_100,
+            holdSeconds = 1f,
+        )
+        assertEquals(4096, tracker.effectiveFftSize)
+        assertEquals(2049, tracker.binCount)
+
+        val levels = FloatArray(4097) { SPECTRUM_FLOOR_DB }
+        // Narrow peak in an odd source bin (pooled together with bin 40).
+        levels[41] = -15f
+        tracker.update(levels, timeSeconds = 0.0)
+
+        val snapshot = tracker.snapshot(timeSeconds = 0.0)
+        assertEquals(-15f, snapshot.levelAt(20, 1.0), 0.01f)
+        assertEquals(SPECTRUM_FLOOR_DB, snapshot.levelAt(21, 1.0), 0.01f)
     }
 
     /** A snapshot keeps decaying correctly in the consumer's local time. */

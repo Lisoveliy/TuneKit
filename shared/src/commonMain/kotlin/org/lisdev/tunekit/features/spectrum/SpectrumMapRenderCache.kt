@@ -3,6 +3,7 @@ package org.lisdev.tunekit.features.spectrum
 import kotlinx.collections.immutable.PersistentList
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import kotlin.math.roundToInt
 
 /**
@@ -37,6 +38,7 @@ internal class SpectrumMapRenderCache {
     private var lastRowCount = 0
     private var colorLut = IntArray(256)
     private var cachedFloorDb = Float.NaN
+    private var cachedDbfsScale: SpectrumDbfsScale? = null
     private var bracketBefore = -1
     private var bracketAfter = -1
     private var bracketFraction = 0f
@@ -134,6 +136,7 @@ internal class SpectrumMapRenderCache {
      * edge of the map.
      * @param historySeconds Visible history duration.
      * @param floorDb Bottom of the dBFS color scale.
+     * @param dbfsScale Layout of the dBFS scale.
      */
     fun fillPixels(
         pixels: IntArray,
@@ -142,12 +145,14 @@ internal class SpectrumMapRenderCache {
         newestDisplayTimeSeconds: Double,
         historySeconds: Float,
         floorDb: Float,
+        dbfsScale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
     ) {
         require(pixels.size >= width * height) { "Pixel buffer is too small" }
         if (width <= 0 || height <= 0) return
-        if (floorDb != cachedFloorDb) {
+        if (floorDb != cachedFloorDb || dbfsScale != cachedDbfsScale) {
             cachedFloorDb = floorDb
-            colorLut = buildSpectrumGrayLut(floorDb)
+            cachedDbfsScale = dbfsScale
+            colorLut = buildSpectrumGrayLut(floorDb, dbfsScale)
         }
         val history = historySeconds.coerceAtLeast(0.001f).toDouble()
         if (strips.isEmpty()) {

@@ -2,6 +2,7 @@ package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
 import org.lisdev.tunekit.core.music.nearestChromatically
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.math.abs
@@ -105,23 +106,49 @@ internal fun frequencyAxisTicks(scale: FrequencyAxisScale): List<Float> = when (
 }
 
 /**
- * Horizontal grid levels in dBFS: every 20 dB from 0 down to the floor plus
- * the floor itself as the bottom boundary.
+ * Horizontal grid levels in dBFS.
+ *
+ * For the linear dBFS scale the levels go every 20 dB from 0 down to the
+ * floor plus the floor itself as the bottom boundary. For the logarithmic
+ * dBFS scale the ticks are geometrically spaced near 0 dBFS (`0, −1, −2,
+ * −4, −8, −16, −32, −64`) and the floor is always the bottom tick; ticks
+ * that would sit too close to the floor are omitted.
  *
  * @param floorDb Bottom of the dBFS scale.
+ * @param scale Layout of the dBFS scale.
  * @return Levels from top to bottom, starting with 0.
  */
-internal fun dbGridLevels(floorDb: Float): List<Float> {
+internal fun dbGridLevels(
+    floorDb: Float,
+    scale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
+): List<Float> {
     val floor = floorDb.coerceIn(SpectrumSettings.FLOOR_MIN_DB, SpectrumSettings.FLOOR_MAX_DB)
-    val levels = mutableListOf<Float>()
-    var level = 0f
-    while (level > floor + 0.001f) {
-        levels += level
-        level -= 20f
+    return when (scale) {
+        SpectrumDbfsScale.Linear -> {
+            val levels = mutableListOf<Float>()
+            var level = 0f
+            while (level > floor + 0.001f) {
+                levels += level
+                level -= 20f
+            }
+            levels += floor
+            levels
+        }
+
+        SpectrumDbfsScale.Logarithmic -> {
+            val candidates = listOf(0f, -1f, -2f, -4f, -8f, -16f, -32f, -64f)
+            val levels = candidates.filter { level ->
+                level > floor + 0.001f &&
+                    dbfsPosition(level, floor, scale) <= 1f - DBFS_LOG_MIN_TICK_GAP
+            }.toMutableList()
+            levels += floor
+            levels
+        }
     }
-    levels += floor
-    return levels
 }
+
+/** Minimum normalized gap between a logarithmic dBFS tick and the floor. */
+private const val DBFS_LOG_MIN_TICK_GAP = 0.06f
 
 /**
  * Horizontal time grid ticks of the map, given as row ages in seconds from
@@ -137,7 +164,7 @@ internal fun timeGridAges(historySeconds: Int): List<Int> {
         10 -> listOf(2, 4, 6, 8, 10)
         30 -> listOf(5, 10, 15, 20, 25, 30)
         else -> {
-            val step = (seconds / 5).coerceAtLeast(1)
+            val step = niceTimeStep(seconds)
             buildList {
                 var age = step
                 while (age <= seconds) {
@@ -148,6 +175,13 @@ internal fun timeGridAges(historySeconds: Int): List<Int> {
             }
         }
     }
+}
+
+/** Picks a human-friendly time tick step for about five divisions. */
+private fun niceTimeStep(seconds: Int): Int {
+    val desired = (seconds / 5f).coerceAtLeast(1f)
+    val candidates = listOf(1, 2, 5, 10, 15, 20, 30)
+    return candidates.firstOrNull { it >= desired } ?: 30
 }
 
 /**
