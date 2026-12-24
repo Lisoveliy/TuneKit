@@ -74,10 +74,10 @@
     <string name="generator_play">Пуск</string>
     <string name="generator_stop">Стоп</string>
     <string name="generator_waveform">Форма волны</string>
-    <string name="generator_waveform_sine">Sine</string>
-    <string name="generator_waveform_square">Square</string>
-    <string name="generator_waveform_saw">Saw</string>
-    <string name="generator_waveform_triangle">Triangle</string>
+    <string name="generator_waveform_sine">Синус</string>
+    <string name="generator_waveform_square">Квадрат</string>
+    <string name="generator_waveform_saw">Пила</string>
+    <string name="generator_waveform_triangle">Треугольник</string>
     <string name="generator_step">Шаг ±</string>
     <string name="generator_step_value">%1$s Гц</string>
     <string name="generator_octave">Октава</string>

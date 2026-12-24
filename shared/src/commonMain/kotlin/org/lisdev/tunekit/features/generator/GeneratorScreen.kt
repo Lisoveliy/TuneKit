@@ -629,8 +629,10 @@ private fun GeneratorSettingsPanel(
                     selected = settings.waveform == waveform,
                     onClick = { onWaveformSelected(waveform) },
                     modifier = Modifier.weight(1f),
+                    labelStyle = MaterialTheme.typography.labelMedium,
                     icon = waveformIcon(waveform),
                     iconSize = 20.dp,
+                    iconAboveLabel = true,
                 )
             }
         }
