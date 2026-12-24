@@ -13,13 +13,13 @@
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/tuner.png" width="260" alt="Тюнер"><br><sub>Тюнер</sub></td>
+    <td align="center"><img src="docs/screenshots/tuner-auto.png" width="260" alt="Тюнер: авто по строю"><br><sub>Тюнер: авто по строю</sub></td>
     <td align="center"><img src="docs/screenshots/spectrum.png" width="260" alt="Анализатор спектра"><br><sub>Анализатор спектра</sub></td>
-    <td align="center"><img src="docs/screenshots/generator.png" width="260" alt="Генератор частоты"><br><sub>Генератор частоты</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/generator.png" width="260" alt="Генератор частоты"><br><sub>Генератор частоты</sub></td>
     <td align="center"><img src="docs/screenshots/generator-synth.png" width="260" alt="Генератор: синтезатор"><br><sub>Генератор: синтезатор</sub></td>
     <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Настройки"><br><sub>Настройки</sub></td>
-    <td></td>
   </tr>
 </table>
 

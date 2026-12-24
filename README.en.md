@@ -13,13 +13,13 @@ A set of sound tools for Android.
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/en/tuner.png" width="260" alt="Tuner"><br><sub>Tuner</sub></td>
+    <td align="center"><img src="docs/screenshots/en/tuner-auto.png" width="260" alt="Tuner: auto by tuning"><br><sub>Tuner: auto by tuning</sub></td>
     <td align="center"><img src="docs/screenshots/en/spectrum.png" width="260" alt="Spectrum analyzer"><br><sub>Spectrum analyzer</sub></td>
-    <td align="center"><img src="docs/screenshots/en/generator.png" width="260" alt="Frequency generator"><br><sub>Frequency generator</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/en/generator.png" width="260" alt="Frequency generator"><br><sub>Frequency generator</sub></td>
     <td align="center"><img src="docs/screenshots/en/generator-synth.png" width="260" alt="Generator: synth"><br><sub>Generator: synth</sub></td>
     <td align="center"><img src="docs/screenshots/en/settings.png" width="260" alt="Settings"><br><sub>Settings</sub></td>
-    <td></td>
   </tr>
 </table>
 
