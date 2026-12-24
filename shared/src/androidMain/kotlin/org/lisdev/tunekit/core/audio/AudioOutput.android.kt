@@ -72,10 +72,22 @@ private class AndroidAudioOutput : AudioOutput {
                 .build()
             // Small low-latency buffer first; fall back to the framework
             // minimum in low-latency mode and finally to the regular mode so
-            // every device gets a working stream.
-            val lowLatencyTrack = createTrack(attributes, format, lowLatencyBytes, lowLatency = true)
+            // every device gets a working stream. Low-latency performance
+            // mode exists only since API 26, so older platforms go straight
+            // to the safe regular buffer instead of allocating a tiny buffer
+            // without low-latency scheduling.
+            val lowLatencySupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            val lowLatencyTrack = if (lowLatencySupported) {
+                createTrack(attributes, format, lowLatencyBytes, lowLatency = true)
+            } else {
+                null
+            }
             val created = lowLatencyTrack
-                ?: createTrack(attributes, format, safeBytes, lowLatency = true)
+                ?: (if (lowLatencySupported) {
+                    createTrack(attributes, format, safeBytes, lowLatency = true)
+                } else {
+                    null
+                })
                 ?: createTrack(attributes, format, safeBytes, lowLatency = false)
                 ?: throw IllegalStateException("AudioTrack initialization failed")
             val startedWithLowLatency = lowLatencyTrack != null
@@ -111,7 +123,7 @@ private class AndroidAudioOutput : AudioOutput {
                         "${if (startedWithLowLatency) lowLatencyBytes else safeBytes} " +
                         "bufferBytes=${effectiveFrames * AudioFormatSpec.BYTES_PER_FRAME} " +
                         "capacityFrames=${created.bufferCapacityInFrames} " +
-                        "perf=${created.performanceMode} lowLatency=$startedWithLowLatency"
+                        "perf=${created.safePerformanceMode()} lowLatency=$startedWithLowLatency"
                 }
             } catch (e: Exception) {
                 running = false
@@ -214,7 +226,7 @@ private class AndroidAudioOutput : AudioOutput {
                         "stats frames=$frames framesPerSec=${frames * NANOS_PER_SECOND / (now - startedAtNanos).coerceAtLeast(1L)} " +
                             "capacityFrames=${activeTrack.bufferCapacityInFrames} " +
                             "bufferFrames=${activeTrack.bufferSizeInFrames} " +
-                            "underruns=${activeTrack.underrunCount} perf=${activeTrack.performanceMode}"
+                            "underruns=${activeTrack.underrunCount} perf=${activeTrack.safePerformanceMode()}"
                     }
                 }
             }
@@ -267,3 +279,10 @@ private class AndroidAudioOutput : AudioOutput {
         const val FULL_SCALE = Short.MAX_VALUE.toFloat()
     }
 }
+
+/**
+ * Performance mode of the track, or `-1` below API 26 where
+ * [AudioTrack.getPerformanceMode] does not exist.
+ */
+private fun AudioTrack.safePerformanceMode(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) performanceMode else -1

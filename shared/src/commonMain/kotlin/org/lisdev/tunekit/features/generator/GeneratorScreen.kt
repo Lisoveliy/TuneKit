@@ -56,13 +56,13 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -181,12 +181,13 @@ internal fun rememberGeneratorViewModelOrNull(): GeneratorViewModel? {
  * Screen of the frequency generator tool.
  *
  * Layout from top to bottom: the logarithmic frequency scale, the current
- * values block (frequency, nearest note, minus/plus buttons and status), the
- * oscillator/synth mode selector and, depending on the mode, either the wide
- * Play/Stop button with the scrollable settings panel (waveform and step) or
- * the synthesizer keyboard with octave controls that fills the remaining
- * height. The keyboard shows one octave in portrait and two octaves in
- * landscape. Tapping the frequency opens the keyboard input dialog.
+ * values block (frequency and nearest note in the middle, arrow step buttons
+ * on the left and right), the oscillator/synth mode selector and, depending on
+ * the mode, either the wide Play/Stop button with the scrollable settings
+ * panel (waveform and step) or the synthesizer keyboard with octave controls
+ * that fills the remaining height. The keyboard shows one octave in portrait
+ * and two octaves in landscape. Tapping the frequency opens the keyboard input
+ * dialog.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -400,11 +401,19 @@ private fun FrequencyScale(
     }
 }
 
+/** Gap between the frequency value and the nearest note label in the values block. */
+private val GeneratorReadoutGap = 8.dp
+
+/** Horizontal touch padding around the tappable frequency value. */
+private val GeneratorFrequencyTouchPadding = 4.dp
+
 /**
  * Current values block: large tappable frequency with the nearest note label
  * in the middle, and arrow step buttons to the left and right of it. Tapping
  * an arrow changes the frequency by the selected step; holding it repeats
- * the step every [STEP_REPEAT_INTERVAL_MS].
+ * the step every [STEP_REPEAT_INTERVAL_MS]. The frequency and note text scale
+ * down together when the middle area is too narrow, so long values like
+ * `20000.0 Hz` with a four-character note never clip on narrow screens.
  */
 @Composable
 private fun GeneratorValuesBlock(
@@ -425,9 +434,12 @@ private fun GeneratorValuesBlock(
     val activeColor = if (isPlaying) AccentGreen else White
     val frequencyText = formatGeneratorFrequency(frequencyHz) + " " + hzUnit
     val frequencyModifier = Modifier
-        .semantics { contentDescription = frequencyDescription }
-        .clickable(role = Role.Button, onClick = onFrequencyClick)
-        .padding(horizontal = 4.dp, vertical = 2.dp)
+        .clickable(
+            onClickLabel = frequencyDescription,
+            role = Role.Button,
+            onClick = onFrequencyClick,
+        )
+        .padding(horizontal = GeneratorFrequencyTouchPadding, vertical = 2.dp)
 
     Row(
         modifier = modifier,
@@ -440,28 +452,15 @@ private fun GeneratorValuesBlock(
             repeatOnHold = true,
             onClick = onDecrease,
         )
-        Row(
+        GeneratorFrequencyReadout(
+            frequencyText = frequencyText,
+            noteLabel = noteLabel,
+            frequencyColor = activeColor,
+            frequencyModifier = frequencyModifier,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = frequencyText,
-                color = activeColor,
-                style = MaterialTheme.typography.displayMedium,
-                maxLines = 1,
-                modifier = frequencyModifier,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = noteLabel,
-                color = Gray,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-            )
-        }
+        )
         GeneratorStepButton(
             icon = vectorResource(Res.drawable.ic_arrow_right),
             description = increaseLabel,
@@ -469,6 +468,87 @@ private fun GeneratorValuesBlock(
             repeatOnHold = true,
             onClick = onIncrease,
         )
+    }
+}
+
+/**
+ * Frequency value and nearest note label of the values block. Both texts are
+ * scaled down together when the width available between the arrow buttons is
+ * smaller than their measured width, keeping the full value and note visible
+ * on narrow portrait screens and with large system font scales.
+ */
+@Composable
+private fun GeneratorFrequencyReadout(
+    frequencyText: String,
+    noteLabel: String,
+    frequencyColor: Color,
+    frequencyModifier: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val frequencyStyle = MaterialTheme.typography.displayMedium
+    val noteStyle = MaterialTheme.typography.titleSmall
+    val frequencyLayout = remember(textMeasurer, frequencyText, frequencyStyle, density) {
+        textMeasurer.measure(
+            text = frequencyText,
+            style = frequencyStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val noteLayout = remember(textMeasurer, noteLabel, noteStyle, density) {
+        textMeasurer.measure(
+            text = noteLabel,
+            style = noteStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val gapPx = with(density) { GeneratorReadoutGap.toPx() }
+    val touchPaddingPx = with(density) { GeneratorFrequencyTouchPadding.toPx() * 2f }
+    val showNote = noteLabel.isNotEmpty()
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val availablePx = constraints.maxWidth.toFloat() - touchPaddingPx
+        val textWidthPx = frequencyLayout.size.width +
+            if (showNote) gapPx + noteLayout.size.width else 0f
+        val scale = if (availablePx > 0f && textWidthPx > availablePx) {
+            // Small headroom for pixel rounding of the scaled text layouts.
+            (availablePx / textWidthPx * 0.995f).coerceAtLeast(0.1f)
+        } else {
+            1f
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = frequencyText,
+                color = frequencyColor,
+                style = frequencyStyle.copy(
+                    fontSize = (frequencyStyle.fontSize.value * scale).sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = frequencyModifier,
+            )
+            if (showNote) {
+                Spacer(Modifier.width(GeneratorReadoutGap * scale))
+                Text(
+                    text = noteLabel,
+                    color = Gray,
+                    style = noteStyle.copy(
+                        fontSize = (noteStyle.fontSize.value * scale).sp,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }
 
@@ -784,71 +864,78 @@ private fun SynthKeyboard(
                             soundingNote = target
                         }
                     }
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val width = size.width.toFloat()
-                    val height = size.height.toFloat()
-                    tracker.press(
-                        down.id.value,
-                        keyboardNoteAt(
-                            down.position.x,
-                            down.position.y,
-                            width,
-                            height,
-                            startOctave,
-                            octaveCount,
-                        ),
-                    )
-                    publishTarget()
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        for (change in event.changes) {
-                            val pointerId = change.id.value
-                            when {
-                                change.pressed && !change.previousPressed -> {
-                                    // A new finger pressed while older ones may
-                                    // still be held: it becomes the newest note.
-                                    tracker.press(
-                                        pointerId,
-                                        keyboardNoteAt(
-                                            change.position.x,
-                                            change.position.y,
-                                            width,
-                                            height,
-                                            startOctave,
-                                            octaveCount,
-                                        ),
-                                    )
-                                    change.consume()
-                                }
+                    try {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val width = size.width.toFloat()
+                        val height = size.height.toFloat()
+                        tracker.press(
+                            down.id.value,
+                            keyboardNoteAt(
+                                down.position.x,
+                                down.position.y,
+                                width,
+                                height,
+                                startOctave,
+                                octaveCount,
+                            ),
+                        )
+                        publishTarget()
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            for (change in event.changes) {
+                                val pointerId = change.id.value
+                                when {
+                                    change.pressed && !change.previousPressed -> {
+                                        // A new finger pressed while older ones may
+                                        // still be held: it becomes the newest note.
+                                        tracker.press(
+                                            pointerId,
+                                            keyboardNoteAt(
+                                                change.position.x,
+                                                change.position.y,
+                                                width,
+                                                height,
+                                                startOctave,
+                                                octaveCount,
+                                            ),
+                                        )
+                                        change.consume()
+                                    }
 
-                                !change.pressed && change.previousPressed -> {
-                                    tracker.release(pointerId)
-                                    change.consume()
-                                }
+                                    !change.pressed && change.previousPressed -> {
+                                        tracker.release(pointerId)
+                                        change.consume()
+                                    }
 
-                                change.pressed && change.position != change.previousPosition -> {
-                                    tracker.move(
-                                        pointerId,
-                                        keyboardNoteAt(
-                                            change.position.x,
-                                            change.position.y,
-                                            width,
-                                            height,
-                                            startOctave,
-                                            octaveCount,
-                                        ),
-                                    )
-                                    change.consume()
+                                    change.pressed && change.position != change.previousPosition -> {
+                                        tracker.move(
+                                            pointerId,
+                                            keyboardNoteAt(
+                                                change.position.x,
+                                                change.position.y,
+                                                width,
+                                                height,
+                                                startOctave,
+                                                octaveCount,
+                                            ),
+                                        )
+                                        change.consume()
+                                    }
                                 }
                             }
+                            publishTarget()
+                            if (event.changes.none { it.pressed }) break
                         }
-                        publishTarget()
-                        if (event.changes.none { it.pressed }) break
-                    }
-                    if (soundingNote != null) {
-                        currentOnNoteUp()
-                        soundingNote = null
+                    } finally {
+                        // A cancelled gesture (e.g. the octave changed while a
+                        // key was held, restarting this pointerInput) never
+                        // sees the pointer-up event; release the sounding note
+                        // so it cannot stick after the finger is lifted.
+                        if (soundingNote != null) {
+                            currentOnNoteUp()
+                            soundingNote = null
+                        }
                     }
                 }
             },
