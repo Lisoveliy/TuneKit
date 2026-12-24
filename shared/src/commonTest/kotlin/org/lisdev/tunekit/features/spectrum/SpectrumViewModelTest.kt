@@ -15,6 +15,7 @@ import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.settings.SpectrumAveraging
 import org.lisdev.tunekit.core.settings.SpectrumFftSize
 import org.lisdev.tunekit.core.settings.SpectrumOverlap
+import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumScale
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
 import kotlin.math.PI
@@ -49,6 +50,8 @@ class SpectrumViewModelTest {
         a4Loader: suspend () -> Float = { 440f },
         timeSource: TimeSource = TestTimeSource(),
         captureFactory: () -> SpectrumCapture,
+        recordingBackend: SpectrumRecordingBackend = FakeSpectrumRecordingBackend(),
+        requestLegacyStoragePermission: () -> Unit = {},
     ): SpectrumViewModel = SpectrumViewModel(
         repository = repository,
         captureFactory = captureFactory,
@@ -57,6 +60,9 @@ class SpectrumViewModelTest {
         externalScope = backgroundScope,
         timeSource = timeSource,
         audioSession = audioSession,
+        recordingBackend = recordingBackend,
+        recordingDispatcher = StandardTestDispatcher(testScheduler),
+        requestLegacyStoragePermission = requestLegacyStoragePermission,
     )
 
     private fun sine(frequencyHz: Double, size: Int, amplitude: Double = 0.5): FloatArray =
@@ -466,6 +472,287 @@ class SpectrumViewModelTest {
         viewModel.setFloorDb(-300f)
         runCurrent()
         assertEquals(-120f, repository.settings.value.floorDb)
+    }
+
+    /** Starts a configured 1024-sample recording and feeds one frame. */
+    private fun TestScope.prepareRecording(
+        format: SpectrumRecordFormat,
+        backend: FakeSpectrumRecordingBackend,
+        captures: MutableList<FakeSpectrumCapture>,
+        session: AppAudioSession = AppAudioSession(initialForeground = true),
+    ): SpectrumViewModel {
+        val repository = newRepository()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+            recordingBackend = backend,
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+                recordFormat = format,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        viewModel.startRecording()
+        runCurrent()
+        captures.last().send(FloatArray(1024))
+        runCurrent()
+        return viewModel
+    }
+
+    /** Recording streams raw chunks to WAV and frames to the PNG model. */
+    @Test
+    fun recordingWritesWavAndPngWithLockedSettings() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val backend = FakeSpectrumRecordingBackend()
+        val clock = TestTimeSource()
+        val session = AppAudioSession(initialForeground = true)
+        var permissionRequests = 0
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            timeSource = clock,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+            recordingBackend = backend,
+            requestLegacyStoragePermission = { permissionRequests++ },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        val capture = captures.single()
+
+        viewModel.startRecording()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isRecording)
+        assertEquals(1, permissionRequests)
+        val recordingSession = backend.sessions.single()
+
+        val fftSize = 1024
+        val chunk = sine(47.0 * sampleRate / fftSize, fftSize)
+        capture.send(chunk)
+        runCurrent()
+        clock += 2.seconds
+        advanceTimeBy(300)
+        runCurrent()
+        assertEquals(2, viewModel.uiState.value.recordingElapsedSeconds)
+
+        viewModel.stopRecording()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isRecording)
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertFalse(result.failed)
+        assertEquals(
+            listOf("Music/TuneKit/spectrum-fake.wav", "Pictures/TuneKit/spectrum-fake.png"),
+            result.files,
+        )
+        assertEquals(1, recordingSession.wavChunks.size)
+        assertTrue(recordingSession.wavChunks.single().contentEquals(chunk))
+        assertEquals(1, recordingSession.pngModels.size)
+        val model = recordingSession.pngModels.single()
+        assertEquals(1, model.rows.size)
+        assertEquals(2f, model.durationSeconds, 0.1f)
+        assertEquals(fftSize, model.fftSize)
+        assertEquals(-100f, model.floorDb)
+        assertEquals(513, model.rows.single().levelsQ.size)
+        assertTrue(recordingSession.cancelled)
+
+        viewModel.dismissRecordingResult()
+        assertNull(viewModel.uiState.value.recordingResult)
+    }
+
+    /** Recording is unavailable without the microphone permission. */
+    @Test
+    fun recordingRequiresPermission() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture() },
+            recordingBackend = backend,
+        )
+        runCurrent()
+        viewModel.setScreenActive(true)
+        runCurrent()
+
+        viewModel.startRecording()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isRecording)
+        assertTrue(backend.sessions.isEmpty())
+    }
+
+    /** Leaving the screen or backgrounding stops and finalizes recording. */
+    @Test
+    fun recordingStopsOnScreenLeaveAndBackground() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = prepareRecording(
+            format = SpectrumRecordFormat.WavAndPng,
+            backend = backend,
+            captures = captures,
+            session = session,
+        )
+        assertTrue(viewModel.uiState.value.isRecording)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isRecording)
+        assertEquals(1, backend.sessions.size)
+        assertTrue(backend.sessions[0].cancelled)
+        assertTrue(captures[0].stopped)
+        assertNotNull(viewModel.uiState.value.recordingResult)
+
+        viewModel.setScreenActive(true)
+        runCurrent()
+        assertEquals(2, captures.size)
+        viewModel.startRecording()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isRecording)
+        captures[1].send(FloatArray(512))
+        runCurrent()
+
+        session.setForeground(false)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isRecording)
+        assertEquals(2, backend.sessions.size)
+        assertTrue(backend.sessions[1].cancelled)
+        assertTrue(captures[1].stopped)
+        assertNotNull(viewModel.uiState.value.recordingResult)
+    }
+
+    /** FFT, overlap, averaging, scale and floor stay locked while recording. */
+    @Test
+    fun recordingLocksAnalysisParameters() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val backend = FakeSpectrumRecordingBackend()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+            recordingBackend = backend,
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        viewModel.startRecording()
+        runCurrent()
+
+        viewModel.setFloorDb(-40f)
+        runCurrent()
+        assertEquals(-100f, repository.settings.value.floorDb)
+
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft2048,
+                overlap = SpectrumOverlap.Percent75,
+                averaging = SpectrumAveraging.Ms1000,
+                scale = SpectrumScale.Linear,
+            )
+        }
+        runCurrent()
+        val locked = repository.settings.value
+        assertEquals(SpectrumFftSize.Fft1024, locked.fftSize)
+        assertEquals(SpectrumOverlap.Percent50, locked.overlap)
+        assertEquals(SpectrumAveraging.Off, locked.averaging)
+        assertEquals(SpectrumScale.Log, locked.scale)
+        assertEquals(-100f, locked.floorDb)
+        assertEquals(1, captures.size)
+        assertFalse(captures[0].stopped)
+
+        viewModel.setViewMode(SpectrumViewMode.Both)
+        runCurrent()
+        assertEquals(SpectrumViewMode.Both, repository.settings.value.viewMode)
+        assertTrue(viewModel.uiState.value.isRecording)
+
+        viewModel.stopRecording()
+        runCurrent()
+        assertNotNull(viewModel.uiState.value.recordingResult)
+    }
+
+    /** WAV-only and PNG-only formats skip the other output. */
+    @Test
+    fun recordingFormatsSelectOutputs() = runTest {
+        for (format in listOf(SpectrumRecordFormat.Wav, SpectrumRecordFormat.Png)) {
+            val backend = FakeSpectrumRecordingBackend()
+            val captures = mutableListOf<FakeSpectrumCapture>()
+            val viewModel = prepareRecording(format, backend, captures)
+            viewModel.stopRecording()
+            runCurrent()
+            val recordingSession = backend.sessions.single()
+            val result = assertNotNull(viewModel.uiState.value.recordingResult)
+            assertFalse(result.failed)
+            when (format) {
+                SpectrumRecordFormat.Wav -> {
+                    assertEquals(1, recordingSession.wavChunks.size)
+                    assertTrue(recordingSession.pngModels.isEmpty())
+                    assertEquals(listOf("Music/TuneKit/spectrum-fake.wav"), result.files)
+                }
+
+                SpectrumRecordFormat.Png -> {
+                    assertTrue(recordingSession.wavChunks.isEmpty())
+                    assertEquals(1, recordingSession.pngModels.size)
+                    assertEquals(listOf("Pictures/TuneKit/spectrum-fake.png"), result.files)
+                }
+
+                SpectrumRecordFormat.WavAndPng -> error("Unexpected format")
+            }
+        }
+    }
+
+    /** A failing PNG save still reports the saved WAV and marks failure. */
+    @Test
+    fun recordingReportsPartialFailure() = runTest {
+        val backend = FakeSpectrumRecordingBackend()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.WavAndPng, backend, captures)
+        backend.sessions.single().savePngThrows = true
+
+        viewModel.stopRecording()
+        runCurrent()
+
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertTrue(result.failed)
+        assertEquals(listOf("Music/TuneKit/spectrum-fake.wav"), result.files)
+    }
+
+    /** Failure to open the platform session surfaces as an error result. */
+    @Test
+    fun recordingOpenFailureReportsError() = runTest {
+        val backend = FakeSpectrumRecordingBackend().apply { failOpen = true }
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val viewModel = prepareRecording(SpectrumRecordFormat.Wav, backend, captures)
+
+        assertFalse(viewModel.uiState.value.isRecording)
+        val result = assertNotNull(viewModel.uiState.value.recordingResult)
+        assertTrue(result.failed)
+        assertTrue(result.files.isEmpty())
     }
 
     /** A never-advancing test clock still drives frame timestamps and map rows. */

@@ -40,6 +40,12 @@
     <string name="spectrum_mode_both">Both</string>
     <string name="spectrum_hold">Hold</string>
     <string name="spectrum_reset">Reset</string>
+    <string name="spectrum_record">Record</string>
+    <string name="spectrum_stop">Stop</string>
+    <string name="spectrum_recording_saved_title">Recording saved</string>
+    <string name="spectrum_recording_error_title">Recording error</string>
+    <string name="spectrum_recording_error_message">Some recording files could not be saved.</string>
+    <string name="spectrum_ok">OK</string>
     <string name="spectrum_status_live">Live</string>
     <string name="spectrum_status_silence">Silence</string>
     <string name="spectrum_latency">Latency ~%1$d ms</string>

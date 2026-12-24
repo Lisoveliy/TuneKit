@@ -3,7 +3,6 @@ package org.lisdev.tunekit.features.spectrum
 import kotlinx.collections.immutable.PersistentList
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
-import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import kotlin.math.roundToInt
 
 /**
@@ -36,7 +35,7 @@ internal class SpectrumMapRenderCache {
     private var strips = ArrayList<SpectrumMapStrip>()
     private var lastRow: SpectrumMapRow? = null
     private var lastRowCount = 0
-    private val colorLut = IntArray(256)
+    private var colorLut = IntArray(256)
     private var cachedFloorDb = Float.NaN
     private var bracketBefore = -1
     private var bracketAfter = -1
@@ -148,12 +147,12 @@ internal class SpectrumMapRenderCache {
         if (width <= 0 || height <= 0) return
         if (floorDb != cachedFloorDb) {
             cachedFloorDb = floorDb
-            rebuildColorLut(floorDb)
+            colorLut = buildSpectrumGrayLut(floorDb)
         }
         val history = historySeconds.coerceAtLeast(0.001f).toDouble()
         if (strips.isEmpty()) {
             for (i in 0 until width * height) {
-                pixels[i] = BLACK
+                pixels[i] = SPECTRUM_MAP_BLACK
             }
             return
         }
@@ -164,7 +163,7 @@ internal class SpectrumMapRenderCache {
             val rowOffset = py * width
             if (!resolveBracket(targetTime)) {
                 for (x in 0 until width) {
-                    pixels[rowOffset + x] = BLACK
+                    pixels[rowOffset + x] = SPECTRUM_MAP_BLACK
                 }
                 continue
             }
@@ -283,22 +282,7 @@ internal class SpectrumMapRenderCache {
         }
     }
 
-    /** Rebuilds the black-to-white grayscale LUT for the given floor. */
-    private fun rebuildColorLut(floorDb: Float) {
-        val floorQ = quantizeDbfs(floorDb)
-        val span = (255 - floorQ).coerceAtLeast(1)
-        for (q in 0..255) {
-            if (q <= floorQ) {
-                colorLut[q] = BLACK
-            } else {
-                val gray = (((q - floorQ).toFloat() / span) * 255f).roundToInt().coerceIn(0, 255)
-                colorLut[q] = (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
-            }
-        }
-    }
-
     private companion object {
-        const val BLACK = 0xFF000000.toInt()
         const val TIME_EPSILON = 1e-9
     }
 }

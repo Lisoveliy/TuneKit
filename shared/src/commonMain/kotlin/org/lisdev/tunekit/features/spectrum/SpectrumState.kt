@@ -57,6 +57,18 @@ data class SpectrumCursorReadout(
 )
 
 /**
+ * Result of a finished recording session shown as a short confirmation.
+ *
+ * @property files Saved file locations (human-readable paths or URIs).
+ * @property failed Whether at least one requested file could not be saved.
+ */
+@Immutable
+data class SpectrumRecordingResult(
+    val files: List<String> = emptyList(),
+    val failed: Boolean = false,
+)
+
+/**
  * Slowly changing UI state of the spectrum screen.
  *
  * @property holdEnabled Whether peak hold is displayed and accumulated.
@@ -66,6 +78,11 @@ data class SpectrumCursorReadout(
  * @property isCapturing Whether the microphone capture pipeline is running.
  * @property a4ReferenceHz A4 reference pitch from the tuner settings, used
  * for the nearest note of the main peak.
+ * @property isRecording Whether a recording session is active.
+ * @property recordingElapsedSeconds Elapsed recording time in whole
+ * seconds for the `MM:SS` timer.
+ * @property recordingResult Confirmation of the last finished recording,
+ * or `null` when no confirmation is pending.
  */
 @Immutable
 data class SpectrumUiState(
@@ -74,6 +91,9 @@ data class SpectrumUiState(
     val microphonePermission: MicrophonePermissionStatus = MicrophonePermissionStatus.NotRequested,
     val isCapturing: Boolean = false,
     val a4ReferenceHz: Float = TunerSettings.DEFAULT_A4,
+    val isRecording: Boolean = false,
+    val recordingElapsedSeconds: Int = 0,
+    val recordingResult: SpectrumRecordingResult? = null,
 )
 
 /**

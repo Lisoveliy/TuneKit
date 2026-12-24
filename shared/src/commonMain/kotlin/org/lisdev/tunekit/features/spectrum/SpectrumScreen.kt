@@ -17,10 +17,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +64,7 @@ import org.lisdev.tunekit.ui.components.ScreenActivityEffect
 import org.lisdev.tunekit.ui.components.UnderlinedTab
 import org.lisdev.tunekit.ui.theme.AccentGreen
 import org.lisdev.tunekit.ui.theme.Black
+import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
@@ -73,9 +79,15 @@ import tunekit.shared.generated.resources.spectrum_mode_both
 import tunekit.shared.generated.resources.spectrum_mode_map
 import tunekit.shared.generated.resources.spectrum_mode_spectrum
 import tunekit.shared.generated.resources.spectrum_no_value
+import tunekit.shared.generated.resources.spectrum_ok
+import tunekit.shared.generated.resources.spectrum_record
+import tunekit.shared.generated.resources.spectrum_recording_error_message
+import tunekit.shared.generated.resources.spectrum_recording_error_title
+import tunekit.shared.generated.resources.spectrum_recording_saved_title
 import tunekit.shared.generated.resources.spectrum_reset
 import tunekit.shared.generated.resources.spectrum_status_live
 import tunekit.shared.generated.resources.spectrum_status_silence
+import tunekit.shared.generated.resources.spectrum_stop
 import tunekit.shared.generated.resources.unit_hz
 import kotlin.math.abs
 import kotlin.math.ln
@@ -277,7 +289,65 @@ fun SpectrumScreen(
                 onDismiss = { permissionDialogDismissed = true },
             )
         }
+
+        val recordingResult = state.recordingResult
+        if (recordingResult != null) {
+            SpectrumRecordingResultDialog(
+                result = recordingResult,
+                onDismiss = { viewModel?.dismissRecordingResult() },
+            )
+        }
     }
+}
+
+/**
+ * Short confirmation dialog of the finished recording listing the saved
+ * file locations, or reporting that files could not be saved.
+ */
+@Composable
+private fun SpectrumRecordingResultDialog(
+    result: SpectrumRecordingResult,
+    onDismiss: () -> Unit,
+) {
+    val title = stringResource(
+        if (result.files.isNotEmpty()) {
+            Res.string.spectrum_recording_saved_title
+        } else {
+            Res.string.spectrum_recording_error_title
+        },
+    )
+    val errorMessage = stringResource(Res.string.spectrum_recording_error_message)
+    val okLabel = stringResource(Res.string.spectrum_ok)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                result.files.forEach { path ->
+                    Text(
+                        text = path,
+                        color = White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (result.failed) {
+                    if (result.files.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(
+                        text = errorMessage,
+                        color = Gray,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(okLabel)
+            }
+        },
+    )
 }
 
 /**
@@ -297,7 +367,17 @@ private fun SpectrumTopBarControls(
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val holdLabel = stringResource(Res.string.spectrum_hold)
     val resetLabel = stringResource(Res.string.spectrum_reset)
+    val recordLabel = stringResource(
+        if (state.isRecording) Res.string.spectrum_stop else Res.string.spectrum_record,
+    )
     val mode = settings.viewMode
+    val canRecord = state.microphonePermission == MicrophonePermissionStatus.Granted
+    val recordEnabled = state.isRecording || canRecord
+    val recordColor = when {
+        state.isRecording -> AccentGreen
+        canRecord -> White
+        else -> DarkGray
+    }
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -306,6 +386,15 @@ private fun SpectrumTopBarControls(
     }
     val onResetClick: () -> Unit = remember(viewModel) {
         { viewModel?.resetPeakHold() }
+    }
+    val onRecordClick: () -> Unit = remember(viewModel, state.isRecording) {
+        {
+            if (state.isRecording) {
+                viewModel?.stopRecording()
+            } else {
+                viewModel?.startRecording()
+            }
+        }
     }
 
     FlowRow(
@@ -348,6 +437,26 @@ private fun SpectrumTopBarControls(
                     onClick = onResetClick,
                 )
             }
+            TopBarAction(
+                text = recordLabel,
+                color = recordColor,
+                enabled = recordEnabled,
+                onClick = onRecordClick,
+            )
+            if (state.isRecording) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 2.dp)
+                        .size(8.dp)
+                        .background(AccentGreen, CircleShape),
+                )
+                Text(
+                    text = formatRecordingTimer(state.recordingElapsedSeconds),
+                    color = White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
     }
 }
@@ -360,13 +469,14 @@ private fun TopBarAction(
     text: String,
     color: Color,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Text(
         text = text,
-        color = color,
+        color = if (enabled) color else DarkGray,
         style = MaterialTheme.typography.titleSmall,
         modifier = Modifier
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     )
 }
@@ -661,6 +771,7 @@ private fun SpectrumVisualizationArea(
         SpectrumFloorSlider(
             floorDb = settings.floorDb,
             onFloorChange = onFloorChange,
+            enabled = !state.isRecording,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 2.dp),

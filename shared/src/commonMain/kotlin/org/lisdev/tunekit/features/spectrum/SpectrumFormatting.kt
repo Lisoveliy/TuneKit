@@ -151,6 +151,22 @@ internal fun timeGridAges(historySeconds: Int): List<Int> {
 }
 
 /**
+ * Formats the recording timer as `MM:SS`, e.g. `01:05`. Minutes are not
+ * wrapped at one hour.
+ *
+ * @param elapsedSeconds Non-negative elapsed recording time in seconds.
+ * @return Formatted timer text.
+ */
+internal fun formatRecordingTimer(elapsedSeconds: Int): String {
+    val total = elapsedSeconds.coerceAtLeast(0)
+    val minutes = total / 60
+    val seconds = total % 60
+    val minuteText = if (minutes < 10) "0$minutes" else "$minutes"
+    val secondText = if (seconds < 10) "0$seconds" else "$seconds"
+    return "$minuteText:$secondText"
+}
+
+/**
  * Nearest equal-temperament note label for the frequency, using the shared
  * tuner A4 reference.
  *

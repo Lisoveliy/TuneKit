@@ -40,6 +40,12 @@
     <string name="spectrum_mode_both">Оба</string>
     <string name="spectrum_hold">Удерж</string>
     <string name="spectrum_reset">Сброс</string>
+    <string name="spectrum_record">Запись</string>
+    <string name="spectrum_stop">Стоп</string>
+    <string name="spectrum_recording_saved_title">Запись сохранена</string>
+    <string name="spectrum_recording_error_title">Ошибка записи</string>
+    <string name="spectrum_recording_error_message">Не удалось сохранить часть файлов записи.</string>
+    <string name="spectrum_ok">ОК</string>
     <string name="spectrum_status_live">Сигнал</string>
     <string name="spectrum_status_silence">Тишина</string>
     <string name="spectrum_latency">Задержка ~%1$d мс</string>

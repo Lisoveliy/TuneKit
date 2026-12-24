@@ -67,6 +67,8 @@ private const val FLOOR_ACTIVE_ALPHA = 1f
  *
  * @param floorDb Current floor in dBFS.
  * @param onFloorChange Callback invoked with the requested floor in dBFS.
+ * @param enabled Whether the slider accepts gestures; disabled while a
+ * recording locks the analysis parameters.
  * @param modifier Modifier for the overlay root.
  */
 @Composable
@@ -74,6 +76,7 @@ internal fun SpectrumFloorSlider(
     floorDb: Float,
     onFloorChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val currentFloor by rememberUpdatedState(floorDb)
     val currentOnFloorChange by rememberUpdatedState(onFloorChange)
@@ -109,12 +112,14 @@ internal fun SpectrumFloorSlider(
             .height(FloorSliderHeight)
             .onSizeChanged { heightPx = it.height }
             .semantics { contentDescription = "$description $valueText" }
-            .pointerInput(heightPx) {
+            .pointerInput(heightPx, enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
                     currentOnFloorChange(floorFromY(offset.y))
                 }
             }
-            .pointerInput(heightPx) {
+            .pointerInput(heightPx, enabled) {
+                if (!enabled) return@pointerInput
                 detectVerticalDragGestures(
                     onDragStart = {
                         active = true

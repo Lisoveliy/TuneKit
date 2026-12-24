@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.lisdev.tunekit.core.app.ScreenActivationAware
 import org.lisdev.tunekit.core.audio.AppAudioSession
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
@@ -30,6 +31,7 @@ import org.lisdev.tunekit.core.dsp.SpectrumAnalyzer
 import org.lisdev.tunekit.core.dsp.SpectrumFrame
 import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import org.lisdev.tunekit.core.dsp.waterfallCapacityRows
+import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
 import org.lisdev.tunekit.core.settings.TunerLoadResult
@@ -65,6 +67,11 @@ import kotlin.time.TimeSource
  * so the ViewModel never touches `Dispatchers.Main`.
  * @param timeSource Monotonic clock used for frame timestamps.
  * @param audioSession Shared audio session with permission and foreground.
+ * @param recordingBackend Platform backend that publishes WAV and PNG files.
+ * @param recordingDispatcher Dispatcher of the post-recording finalization
+ * and background PNG rendering.
+ * @param requestLegacyStoragePermission Invokes the platform storage
+ * permission request when needed on Android API 24–28.
  */
 class SpectrumViewModel internal constructor(
     private val repository: SpectrumSettingsRepository,
@@ -74,6 +81,11 @@ class SpectrumViewModel internal constructor(
     private val externalScope: CoroutineScope? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
+    private val recordingBackend: SpectrumRecordingBackend = createSpectrumRecordingBackend(),
+    private val recordingDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val requestLegacyStoragePermission: () -> Unit = {
+        requestLegacyStoragePermissionIfNeeded()
+    },
 ) : ViewModel(), ScreenActivationAware {
 
     /**
@@ -139,6 +151,17 @@ class SpectrumViewModel internal constructor(
     /** Waterfall rows; guarded by [analysisMutex]. */
     private var mapRows: PersistentList<SpectrumMapRow> = persistentListOf()
 
+    /** Active recording session, or `null` when not recording. */
+    @Volatile
+    private var recording: ActiveRecording? = null
+
+    /** Whether a recording session currently accepts samples and frames. */
+    @Volatile
+    private var recordingActive = false
+
+    /** Ticker updating the recording timer in the slow UI state. */
+    private var recordingTickerJob: Job? = null
+
     init {
         scope.launch { repository.load() }
         scope.launch { reloadA4() }
@@ -196,7 +219,96 @@ class SpectrumViewModel internal constructor(
      * @param floorDb Requested floor in dBFS.
      */
     fun setFloorDb(floorDb: Float) {
+        if (recordingActive) return
         repository.update { it.withFloorDb(floorDb) }
+    }
+
+    /**
+     * Starts a recording session in the format selected in the settings.
+     *
+     * Recording requires the microphone permission and an active capture
+     * pipeline; the analysis parameters (FFT, overlap, averaging, scale and
+     * floor) are locked at their current values for the whole recording. On
+     * Android API 24–28 the legacy storage permission is requested
+     * asynchronously; files that cannot be published to the shared
+     * collections fall back to the app-specific directory.
+     */
+    fun startRecording() {
+        if (recordingActive) return
+        if (audioSession.permission.value != MicrophonePermissionStatus.Granted) return
+        if (!captureActive) return
+        val currentSettings = repository.settings.value
+        val format = currentSettings.recordFormat
+        val session = try {
+            recordingBackend.openSession(format)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugTelemetry.log("spectrum") { "recording_error open=${e.message}" }
+            null
+        }
+        if (session == null) {
+            DebugTelemetry.log("spectrum") { "recording_error open_failed format=$format" }
+            _uiState.update { it.copy(recordingResult = SpectrumRecordingResult(failed = true)) }
+            return
+        }
+        val includeWav = format == SpectrumRecordFormat.Wav ||
+            format == SpectrumRecordFormat.WavAndPng
+        val includePng = format == SpectrumRecordFormat.Png ||
+            format == SpectrumRecordFormat.WavAndPng
+        val active = ActiveRecording(
+            session = session,
+            format = format,
+            settings = currentSettings,
+            includeWav = includeWav,
+            includePng = includePng,
+            startElapsedSeconds = currentElapsedSeconds(),
+            mapBuffer = if (includePng) RecordingMapBuffer(currentSettings.fftSize.samples) else null,
+        )
+        recording = active
+        recordingActive = true
+        _uiState.update {
+            it.copy(
+                isRecording = true,
+                recordingElapsedSeconds = 0,
+                recordingResult = null,
+            )
+        }
+        startRecordingTicker()
+        requestLegacyStoragePermission()
+        DebugTelemetry.log("spectrum") {
+            "recording_start format=$format fft=${currentSettings.fftSize.samples} " +
+                "overlap=${currentSettings.overlap.percent} averagingMs=${currentSettings.averaging.tauMs} " +
+                "scale=${currentSettings.scale} floorDb=${currentSettings.floorDb}"
+        }
+    }
+
+    /**
+     * Stops the active recording session and finalizes its files in the
+     * background. Called by the Stop button and automatically when the
+     * screen leaves the composition, the app goes to the background or the
+     * microphone permission is revoked. Idempotent.
+     */
+    fun stopRecording() {
+        if (!recordingActive && recording == null) return
+        recordingActive = false
+        recordingTickerJob?.cancel()
+        recordingTickerJob = null
+        val active = recording
+        recording = null
+        if (active == null) {
+            _uiState.update { it.copy(isRecording = false, recordingElapsedSeconds = 0) }
+            return
+        }
+        active.endElapsedSeconds = currentElapsedSeconds()
+        _uiState.update { it.copy(isRecording = false, recordingElapsedSeconds = 0) }
+        DebugTelemetry.log("spectrum") { "recording_stop_requested" }
+        scope.launch { finalizeRecording(active) }
+    }
+
+    /** Dismisses the recording confirmation dialog after it was shown. */
+    fun dismissRecordingResult() {
+        _uiState.update { it.copy(recordingResult = null) }
     }
 
     /**
@@ -292,10 +404,108 @@ class SpectrumViewModel internal constructor(
     }
 
     override fun onCleared() {
+        stopRecording()
         captureActive = false
         stopActiveCapture()
         repository.flush()
         super.onCleared()
+    }
+
+    /** Monotonic clock value in seconds on the ViewModel frame clock. */
+    private fun currentElapsedSeconds(): Double =
+        startMark.elapsedNow().inWholeNanoseconds / NANOS_PER_SECOND
+
+    /** Launches the coroutine that refreshes the recording timer. */
+    private fun startRecordingTicker() {
+        recordingTickerJob?.cancel()
+        recordingTickerJob = scope.launch {
+            while (recordingActive) {
+                val active = recording
+                val elapsed = if (active != null) {
+                    (currentElapsedSeconds() - active.startElapsedSeconds).coerceAtLeast(0.0)
+                } else {
+                    0.0
+                }
+                _uiState.update { state ->
+                    if (state.isRecording) {
+                        state.copy(recordingElapsedSeconds = elapsed.toInt())
+                    } else {
+                        state
+                    }
+                }
+                delay(RECORDING_TICK_MS)
+            }
+        }
+    }
+
+    /**
+     * Finalizes WAV, renders the PNG map in the background and publishes
+     * the recording confirmation.
+     */
+    private suspend fun finalizeRecording(active: ActiveRecording) {
+        val rows: List<SpectrumRecordedRow> = if (active.includePng) {
+            analysisMutex.withLock {
+                active.mapBuffer?.snapshotRows().orEmpty()
+            }
+        } else {
+            emptyList()
+        }
+        val durationSeconds = (active.endElapsedSeconds - active.startElapsedSeconds)
+            .coerceAtLeast(0.0)
+            .toFloat()
+        val saved = mutableListOf<String>()
+        var failed = active.failed
+        withContext(recordingDispatcher) {
+            if (active.includeWav) {
+                val path = try {
+                    active.session.finishWav()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    DebugTelemetry.log("spectrum") { "recording_error wav_finish=${e.message}" }
+                    null
+                }
+                if (path != null) saved += path else failed = true
+            }
+            if (active.includePng) {
+                val model = SpectrumPngModel(
+                    rows = rows,
+                    fftSize = active.settings.fftSize.samples,
+                    sampleRate = AudioFormatSpec.SAMPLE_RATE,
+                    scale = active.settings.scale.toAxisScale(),
+                    floorDb = active.settings.floorDb,
+                    durationSeconds = durationSeconds,
+                )
+                val path = try {
+                    active.session.savePng(model)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    DebugTelemetry.log("spectrum") { "recording_error png_save=${e.message}" }
+                    null
+                }
+                if (path != null) saved += path else failed = true
+            }
+            try {
+                active.session.cancel()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Cleanup failures must not turn a saved recording into an error.
+            }
+        }
+        _uiState.update {
+            it.copy(
+                recordingResult = SpectrumRecordingResult(
+                    files = saved.toList(),
+                    failed = failed,
+                ),
+            )
+        }
+        DebugTelemetry.log("spectrum") {
+            "recording_stop files=${saved.size} failed=$failed " +
+                "durationMs=${(durationSeconds * 1000f).toLong()}"
+        }
     }
 
     /** Reloads the A4 reference pitch from the tuner settings. */
@@ -317,6 +527,9 @@ class SpectrumViewModel internal constructor(
         val active = screenActive &&
             audioSession.foreground.value &&
             audioSession.permission.value == MicrophonePermissionStatus.Granted
+        if (!active && recordingActive) {
+            stopRecording()
+        }
         if (captureActive == active) return
         captureActive = active
         DebugTelemetry.log("spectrum") { "capture_gate active=$active" }
@@ -403,6 +616,17 @@ class SpectrumViewModel internal constructor(
                 val timestampNanos = startMark.elapsedNow().inWholeNanoseconds
                 try {
                     analysisMutex.withLock {
+                        val activeRecording = recording?.takeIf { recordingActive }
+                        if (activeRecording != null && activeRecording.includeWav) {
+                            try {
+                                activeRecording.session.appendWav(chunk)
+                            } catch (e: Exception) {
+                                activeRecording.failed = true
+                                DebugTelemetry.log("spectrum") {
+                                    "recording_error wav_append=${e.message}"
+                                }
+                            }
+                        }
                         val frames = analyzer.feed(chunk, timestampNanos = timestampNanos)
                         for (frame in frames) {
                             applyFrameLocked(frame)
@@ -425,6 +649,15 @@ class SpectrumViewModel internal constructor(
     private fun applyFrameLocked(frame: SpectrumFrame) {
         val settingsNow = repository.settings.value
         val ui = _uiState.value
+
+        val activeRecording = recording?.takeIf { recordingActive }
+        if (activeRecording != null && activeRecording.includePng) {
+            activeRecording.mapBuffer?.addRow(
+                timeSeconds = (frame.timestampSeconds - activeRecording.startElapsedSeconds)
+                    .coerceAtLeast(0.0),
+                levelsDb = frame.levelsDb,
+            )
+        }
 
         val holdSnapshot: PeakHoldSnapshot? = if (ui.holdEnabled) {
             peakHoldTracker.update(frame.levelsDb, frame.timestampSeconds)
@@ -496,8 +729,38 @@ class SpectrumViewModel internal constructor(
         ByteArray(levelsDb.size) { bin -> quantizeDbfs(levelsDb[bin]).toByte() }
 
     /** Reacts to persistent settings changes from the shared repository. */
-    private suspend fun handleSettingsChange(newSettings: SpectrumSettings) {
+    private suspend fun handleSettingsChange(incoming: SpectrumSettings) {
         val old = previousSettings
+        if (incoming == old) return
+        var newSettings = incoming
+        if (recordingActive) {
+            val locked = recording?.settings
+            if (locked != null) {
+                val lockedFieldsSame = incoming.fftSize == locked.fftSize &&
+                    incoming.overlap == locked.overlap &&
+                    incoming.averaging == locked.averaging &&
+                    incoming.scale == locked.scale &&
+                    incoming.floorDb == locked.floorDb
+                if (!lockedFieldsSame) {
+                    newSettings = incoming.copy(
+                        fftSize = locked.fftSize,
+                        overlap = locked.overlap,
+                        averaging = locked.averaging,
+                        scale = locked.scale,
+                        floorDb = locked.floorDb,
+                    )
+                    repository.update {
+                        it.copy(
+                            fftSize = locked.fftSize,
+                            overlap = locked.overlap,
+                            averaging = locked.averaging,
+                            scale = locked.scale,
+                            floorDb = locked.floorDb,
+                        )
+                    }
+                }
+            }
+        }
         if (newSettings == old) return
         previousSettings = newSettings
 
@@ -571,9 +834,29 @@ class SpectrumViewModel internal constructor(
             holdSeconds = settings.peakHold.seconds?.toFloat(),
         )
 
+    /** Active recording session and its locked analysis snapshot. */
+    private class ActiveRecording(
+        val session: SpectrumRecordingSession,
+        val format: SpectrumRecordFormat,
+        val settings: SpectrumSettings,
+        val includeWav: Boolean,
+        val includePng: Boolean,
+        val startElapsedSeconds: Double,
+        val mapBuffer: RecordingMapBuffer?,
+    ) {
+        var failed: Boolean = false
+        var endElapsedSeconds: Double = startElapsedSeconds
+    }
+
     private companion object {
         /** Pause before retrying a failed capture session, milliseconds. */
         const val CAPTURE_RESTART_MS = 500L
+
+        /** Recording timer refresh interval, milliseconds. */
+        const val RECORDING_TICK_MS = 250L
+
+        /** Nanoseconds in one second as a double. */
+        const val NANOS_PER_SECOND = 1_000_000_000.0
     }
 }
 
