@@ -54,8 +54,8 @@ import kotlin.math.roundToInt
  * analysis frames through [holder] and redraws only when [tick] or
  * [renderVersion] changes or its inputs change.
  *
- * Tapping sets/toggles the cursor; a horizontal drag moves it continuously
- * after placement.
+ * Tapping sets/toggles the cursor; a horizontal drag moves an existing
+ * cursor relatively (without teleporting to the touch point).
  *
  * @param settings Current spectrum settings.
  * @param ui Current slow UI state.
@@ -108,6 +108,7 @@ internal fun SpectrumGraphView(
     val labelTopGapPx = with(density) { 2.dp.toPx() }
     val currentOnTapFrequency by rememberUpdatedState(onTapFrequency)
     val currentOnDragFrequency by rememberUpdatedState(onDragFrequency)
+    val currentCursor by rememberUpdatedState(ui.cursor)
 
     var widthPx by remember { mutableIntStateOf(0) }
     var heightPx by remember { mutableIntStateOf(0) }
@@ -148,6 +149,8 @@ internal fun SpectrumGraphView(
                     val pointerId = down.id
                     var moved = false
                     var dragging = false
+                    var dragStartFraction = 0f
+                    var dragStartX = 0f
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -156,10 +159,21 @@ internal fun SpectrumGraphView(
                             moved = true
                         }
                         if (!dragging && moved && abs(delta.x) >= abs(delta.y)) {
-                            dragging = true
+                            val cursor = currentCursor
+                            if (cursor != null) {
+                                dragging = true
+                                dragStartFraction = axis.fractionOf(cursor.frequencyHz)
+                                dragStartX = down.position.x
+                            }
                         }
                         if (dragging) {
-                            frequencyAt(change.position.x)?.let(currentOnDragFrequency)
+                            val left = leftInsetPx
+                            val right = widthPx - rightInsetPx
+                            if (right > left) {
+                                val deltaFraction = (change.position.x - dragStartX) / (right - left)
+                                val fraction = (dragStartFraction + deltaFraction).coerceIn(0f, 1f)
+                                currentOnDragFrequency(axis.frequencyAt(fraction))
+                            }
                             change.consume()
                         }
                         if (!change.pressed) {

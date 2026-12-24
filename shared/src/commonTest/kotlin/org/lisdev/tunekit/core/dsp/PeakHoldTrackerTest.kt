@@ -71,6 +71,31 @@ class PeakHoldTrackerTest {
         assertEquals(-60f, tracker.levelAt(0, 4.5), 0.01f)
     }
 
+    /** A steady level at the held peak refreshes the hold deadline. */
+    @Test
+    fun levelAtHeldPeakRefreshesHold() {
+        val tracker = PeakHoldTracker(binCount = 1, holdSeconds = 1f)
+        tracker.update(floatArrayOf(-20f), timeSeconds = 0.0)
+        tracker.update(floatArrayOf(-20f), timeSeconds = 1.0)
+
+        assertEquals(-20f, tracker.levelAt(0, 1.99), 0.01f)
+        assertEquals(-20f, tracker.levelAt(0, 2.0), 0.01f)
+        assertEquals(-30f, tracker.levelAt(0, 2.5), 0.01f)
+        assertEquals(-40f, tracker.levelAt(0, 3.0), 0.01f)
+    }
+
+    /** Small fluctuations around the peak also keep the hold refreshed. */
+    @Test
+    fun nearPeakLevelRefreshesHoldWithoutLoweringPeak() {
+        val tracker = PeakHoldTracker(binCount = 1, holdSeconds = 1f)
+        tracker.update(floatArrayOf(-20f), timeSeconds = 0.0)
+        tracker.update(floatArrayOf(-20.1f), timeSeconds = 1.0)
+
+        assertEquals(-20f, tracker.levelAt(0, 1.9), 0.01f)
+        assertEquals(-20f, tracker.levelAt(0, 2.0), 0.01f)
+        assertEquals(-22f, tracker.levelAt(0, 2.1), 0.01f)
+    }
+
     /** Lower levels never lower a held peak. */
     @Test
     fun lowerLevelDoesNotLowerPeak() {

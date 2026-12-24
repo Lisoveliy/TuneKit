@@ -391,20 +391,22 @@ class SpectrumViewModel internal constructor(
     }
 
     /**
-     * Moves the spectrum cursor while the user drags horizontally across the
-     * graph. Unlike [onSpectrumTap] this never toggles the cursor off; if no
-     * cursor exists yet it is placed at the dragged frequency. In Both mode
-     * an existing map point keeps its selected row time.
+     * Moves an existing spectrum cursor horizontally across the graph.
+     * Unlike [onSpectrumTap] this never creates, places or toggles the
+     * cursor: it is a no-op when no cursor is active, so the cursor position
+     * is only set by a tap. In Both mode an existing map point keeps its
+     * selected row time.
      *
-     * @param frequencyHz Frequency under the pointer in hertz.
+     * @param frequencyHz New absolute frequency in hertz, computed by the
+     * graph from the relative drag offset.
      */
     fun onSpectrumDrag(frequencyHz: Float) {
         if (repository.settings.value.viewMode == SpectrumViewMode.Map) return
-        val current = _uiState.value.cursor
+        val current = _uiState.value.cursor ?: return
         updateCursor(
             SpectrumCursor(
                 frequencyHz = clampCursorFrequency(frequencyHz),
-                mapTimeSeconds = current?.mapTimeSeconds,
+                mapTimeSeconds = current.mapTimeSeconds,
             ),
         )
     }
@@ -437,18 +439,28 @@ class SpectrumViewModel internal constructor(
     }
 
     /**
-     * Moves the map cursor while the user drags across the waterfall. The
-     * selected time snaps to the nearest stored row.
+     * Moves an existing cursor while the user drags across the waterfall.
+     * Never creates or places a cursor; a map-less graph cursor keeps its
+     * `null` row time, while a map cursor snaps the selected time to the
+     * nearest stored row.
      *
-     * @param frequencyHz Frequency under the pointer in hertz.
-     * @param timeSeconds Time under the pointer in seconds.
+     * @param frequencyHz New absolute frequency in hertz.
+     * @param timeSeconds New absolute time in seconds, or `null` to keep
+     * the cursor without a map row point.
      */
-    fun onMapDrag(frequencyHz: Float, timeSeconds: Double) {
+    fun onMapDrag(frequencyHz: Float, timeSeconds: Double?) {
         if (repository.settings.value.viewMode == SpectrumViewMode.Spectrum) return
-        val rowTime = nearestMapRowTime(_fastState.value.map.rows, timeSeconds) ?: return
+        val current = _uiState.value.cursor ?: return
+        val frequency = clampCursorFrequency(frequencyHz)
+        val currentRowTime = current.mapTimeSeconds
+        val rowTime = if (currentRowTime != null && timeSeconds != null) {
+            nearestMapRowTime(_fastState.value.map.rows, timeSeconds) ?: currentRowTime
+        } else {
+            currentRowTime
+        }
         updateCursor(
             SpectrumCursor(
-                frequencyHz = clampCursorFrequency(frequencyHz),
+                frequencyHz = frequency,
                 mapTimeSeconds = rowTime,
             ),
         )

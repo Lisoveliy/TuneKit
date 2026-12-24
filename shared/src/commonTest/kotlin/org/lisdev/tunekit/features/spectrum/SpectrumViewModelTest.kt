@@ -372,6 +372,10 @@ class SpectrumViewModelTest {
         assertNull(viewModel.uiState.value.cursor)
         assertNull(viewModel.fastState.value.cursorReadout)
 
+        // Dragging never places a cursor; only a tap does.
+        viewModel.onSpectrumDrag(700f)
+        assertNull(viewModel.uiState.value.cursor)
+
         viewModel.setViewMode(SpectrumViewMode.Map)
         runCurrent()
         val rowTime = assertNotNull(viewModel.fastState.value.map.newestTimeSeconds)

@@ -266,6 +266,10 @@ fun SpectrumScreen(
                 viewModel = viewModel,
                 landscape = landscape,
             )
+            SpectrumInfoHeader(
+                state = state,
+                settings = settings,
+            )
             SpectrumVisualizationArea(
                 state = state,
                 settings = settings,
@@ -376,9 +380,9 @@ private val ValueSlotGap = 6.dp
  * Adaptive top bar of the spectrum screen.
  *
  * Landscape uses one row: mode tabs on the left, the fixed-width peak
- * values in the center and the controls on the right. Portrait uses three
- * compact rows: mode tabs, all control buttons together under the mode
- * selector, and the peak values. In map-only mode Hold and Reset are hidden.
+ * values in the center and the controls on the right. Portrait uses two
+ * compact rows: mode tabs and all controls together on one line, then the
+ * peak values. In map-only mode Hold and Reset are hidden.
  */
 @Composable
 private fun SpectrumTopBar(
@@ -403,7 +407,6 @@ private fun SpectrumTopBar(
             ) {
                 SpectrumValuesBlock(
                     state = state,
-                    settings = settings,
                     modifier = Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 )
@@ -418,28 +421,27 @@ private fun SpectrumTopBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SpectrumModeTabs(settings = settings, viewModel = viewModel)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                SpectrumModeTabs(
+                    settings = settings,
+                    viewModel = viewModel,
+                    compact = true,
+                )
                 SpectrumControls(
                     state = state,
                     settings = settings,
                     viewModel = viewModel,
+                    compact = true,
                 )
             }
             SpectrumValuesBlock(
                 state = state,
-                settings = settings,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -456,11 +458,13 @@ private fun SpectrumTopBar(
 private fun SpectrumModeTabs(
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
+    compact: Boolean = false,
 ) {
     val spectrumLabel = stringResource(Res.string.spectrum_mode_spectrum)
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
+    val horizontalPadding = if (compact) 2.dp else 8.dp
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -469,19 +473,19 @@ private fun SpectrumModeTabs(
             label = spectrumLabel,
             selected = mode == SpectrumViewMode.Spectrum,
             onClick = { onModeSelected(SpectrumViewMode.Spectrum) },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         )
         UnderlinedTab(
             label = mapLabel,
             selected = mode == SpectrumViewMode.Map,
             onClick = { onModeSelected(SpectrumViewMode.Map) },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         )
         UnderlinedTab(
             label = bothLabel,
             selected = mode == SpectrumViewMode.Both,
             onClick = { onModeSelected(SpectrumViewMode.Both) },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         )
     }
 }
@@ -496,6 +500,7 @@ private fun SpectrumControls(
     state: SpectrumUiState,
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
+    compact: Boolean = false,
 ) {
     val holdLabel = stringResource(Res.string.spectrum_hold)
     val resetLabel = stringResource(Res.string.spectrum_reset)
@@ -510,6 +515,8 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
+    val actionPadding = if (compact) 2.dp else 6.dp
+    val dotGap = if (compact) 3.dp else 4.dp
     val onHoldClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
     }
@@ -530,15 +537,22 @@ private fun SpectrumControls(
         if (state.isRecording) {
             Box(
                 modifier = Modifier
-                    .padding(start = 2.dp, end = 2.dp)
-                    .size(8.dp)
+                    .padding(
+                        start = if (compact) 1.dp else 2.dp,
+                        end = if (compact) 1.dp else 2.dp,
+                    )
+                    .size(if (compact) 6.dp else 8.dp)
                     .background(AccentGreen, CircleShape),
             )
             Text(
                 text = formatRecordingTimer(state.recordingElapsedSeconds),
                 color = White,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(end = 4.dp),
+                style = if (compact) {
+                    MaterialTheme.typography.labelSmall
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
+                modifier = Modifier.padding(end = if (compact) 2.dp else 4.dp),
             )
         }
         if (mode != SpectrumViewMode.Map) {
@@ -547,11 +561,14 @@ private fun SpectrumControls(
                 color = if (state.holdEnabled) AccentGreen else Gray,
                 onClick = onHoldClick,
                 dotColor = if (state.holdEnabled) AccentGreen else DarkGray,
+                horizontalPadding = actionPadding,
+                dotGap = dotGap,
             )
             TopBarAction(
                 text = resetLabel,
                 color = White,
                 onClick = onResetClick,
+                horizontalPadding = actionPadding,
             )
         }
         TopBarAction(
@@ -559,6 +576,7 @@ private fun SpectrumControls(
             color = recordColor,
             enabled = recordEnabled,
             onClick = onRecordClick,
+            horizontalPadding = actionPadding,
         )
     }
 }
@@ -573,11 +591,13 @@ private fun TopBarAction(
     onClick: () -> Unit,
     enabled: Boolean = true,
     dotColor: Color? = null,
+    horizontalPadding: Dp = 6.dp,
+    dotGap: Dp = 4.dp,
 ) {
     Row(
         modifier = Modifier
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -588,7 +608,7 @@ private fun TopBarAction(
             softWrap = false,
         )
         if (dotColor != null) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(dotGap))
             Box(
                 modifier = Modifier
                     .size(5.dp)
@@ -599,18 +619,16 @@ private fun TopBarAction(
 }
 
 /**
- * Main peak values of the top bar: latency breakdown line above the
- * frequency, then fixed-width slots for frequency + note, level and
- * Live/Silence status. Slot widths, row height and font sizes follow the
- * system font scale (capped by the available width) so larger accessibility
- * fonts do not overflow the slots, while the widths still stay static
- * regardless of the number of digits. All values are centered vertically
- * inside the row.
+ * Main peak values of the top bar: fixed-width slots for frequency + note,
+ * level and Live/Silence status. Slot widths, row height and font sizes
+ * follow the system font scale (capped by the available width) so larger
+ * accessibility fonts do not overflow the slots, while the widths still
+ * stay static regardless of the number of digits. All values are centered
+ * vertically inside the row.
  */
 @Composable
 private fun SpectrumValuesBlock(
     state: SpectrumUiState,
-    settings: SpectrumSettings,
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
@@ -651,7 +669,6 @@ private fun SpectrumValuesBlock(
     val statusText = stringResource(
         if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
     )
-    val latencyText = spectrumLatencyText(settings, fast)
     val density = LocalDensity.current
     val fontScale = density.fontScale.coerceAtLeast(0.01f)
     val desiredScale = fontScale.coerceAtLeast(1f)
@@ -685,17 +702,6 @@ private fun SpectrumValuesBlock(
         val rowHeight = ValueRowHeight * scale
 
         Column(horizontalAlignment = horizontalAlignment) {
-            Text(
-                text = latencyText,
-                color = Gray,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = (9f * spScale).sp,
-                    lineHeight = (11f * spScale).sp,
-                ),
-                maxLines = 1,
-                softWrap = false,
-            )
-            Spacer(Modifier.height(2.dp * scale))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ValueSlotGap),
@@ -770,8 +776,9 @@ private fun SpectrumValuesBlock(
 }
 
 /**
- * Builds the localized latency breakdown line shown above the frequency:
- * total estimate plus FFT size, hop percentage and averaging time constant.
+ * Builds the localized latency breakdown line shown above the frequency
+ * visualization: total estimate plus FFT size, hop percentage and averaging
+ * time constant.
  */
 @Composable
 private fun spectrumLatencyText(
@@ -815,7 +822,7 @@ private fun spectrumLatencyText(
 }
 
 /**
- * Builds the localized cursor line for the visualization overlay, or `null`
+ * Builds the localized cursor line for the visualization header, or `null`
  * when no cursor is active or its live readout is not available yet.
  */
 @Composable
@@ -852,11 +859,84 @@ private fun spectrumCursorLine(
 }
 
 /**
+ * Info strip between the top bar and the visualization: the latency
+ * breakdown is on the left above the frequency plot, and the active cursor
+ * readout is on the right (wrapped to a right-aligned second line on narrow
+ * portrait screens). It is outside the Canvas, so it never overlaps axis
+ * labels or the rendered graph.
+ */
+@Composable
+private fun SpectrumInfoHeader(
+    state: SpectrumUiState,
+    settings: SpectrumSettings,
+    modifier: Modifier = Modifier,
+) {
+    val fast = rememberSpectrumFastState()
+    val hzUnit = stringResource(Res.string.unit_hz)
+    val latencyText = spectrumLatencyText(settings, fast)
+    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit)
+    val latencyStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 9.sp,
+        lineHeight = 11.sp,
+    )
+    val cursorStyle = MaterialTheme.typography.bodySmall
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        if (cursorLine != null && maxWidth >= 600.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = latencyText,
+                    color = Gray,
+                    style = latencyStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = cursorLine,
+                    color = Gray,
+                    style = cursorStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = latencyText,
+                    color = Gray,
+                    style = latencyStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (cursorLine != null) {
+                    Text(
+                        text = cursorLine,
+                        color = Gray,
+                        style = cursorStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Visualization area: the spectrum graph, the waterfall map or both
- * depending on the selected mode. The cursor readout is overlaid in the top
- * left corner; the invisible full-height floor slider belongs to the graph
- * pane (in Both mode it is only on the graph, never on the map). Portrait
- * Both stacks the graph and map with minimal inner gap.
+ * depending on the selected mode. The invisible full-height floor slider
+ * belongs to the graph pane (in Both mode it is only on the graph, never on
+ * the map). Portrait Both stacks the graph and map with minimal inner gap.
  */
 @Composable
 private fun SpectrumVisualizationArea(
@@ -886,7 +966,7 @@ private fun SpectrumVisualizationArea(
     val onMapTap: (Float, Double) -> Unit = remember(viewModel) {
         { frequency, time -> viewModel?.onMapTap(frequency, time) }
     }
-    val onMapDrag: (Float, Double) -> Unit = remember(viewModel) {
+    val onMapDrag: (Float, Double?) -> Unit = remember(viewModel) {
         { frequency, time -> viewModel?.onMapDrag(frequency, time) }
     }
     val onFloorChange: (Float) -> Unit = remember(viewModel) {
@@ -1027,14 +1107,6 @@ private fun SpectrumVisualizationArea(
             }
         }
 
-        SpectrumCursorOverlay(
-            state = state,
-            settings = settings,
-            fast = fast,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 8.dp, top = 4.dp),
-        )
     }
 }
 
@@ -1095,7 +1167,7 @@ private fun SpectrumMapPane(
     renderVersion: State<Int>,
     textMeasurer: TextMeasurer,
     onTapMap: (Float, Double) -> Unit,
-    onDragMap: (Float, Double) -> Unit,
+    onDragMap: (Float, Double?) -> Unit,
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
     modifier: Modifier = Modifier,
@@ -1124,26 +1196,6 @@ private fun SpectrumMapPane(
             )
         }
     }
-}
-
-/**
- * Cursor readout overlaid in the top-left corner of the visualization area.
- */
-@Composable
-private fun SpectrumCursorOverlay(
-    state: SpectrumUiState,
-    settings: SpectrumSettings,
-    fast: SpectrumFastState,
-    modifier: Modifier = Modifier,
-) {
-    val hzUnit = stringResource(Res.string.unit_hz)
-    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit) ?: return
-    Text(
-        text = cursorLine,
-        color = Gray,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = modifier,
-    )
 }
 
 /**

@@ -63,8 +63,8 @@ private const val MAP_DOWNSAMPLE = 2
  * @param textMeasurer Shared text measurer.
  * @param onTapMap Callback invoked with the frequency and time of a tap or
  * long press on the map.
- * @param onDragMap Callback invoked with the frequency and time while the
- * map cursor is dragged.
+ * @param onDragMap Callback invoked with the frequency and optional time
+ * while an existing map cursor is dragged.
  * @param modifier Modifier for the map root.
  * @param topInset Top label inset; reduced in compact panes.
  */
@@ -78,7 +78,7 @@ internal fun SpectrumMapView(
     renderVersion: State<Int>,
     textMeasurer: TextMeasurer,
     onTapMap: (Float, Double) -> Unit,
-    onDragMap: (Float, Double) -> Unit = { _, _ -> },
+    onDragMap: (Float, Double?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     topInset: Dp = 12.dp,
 ) {
@@ -120,6 +120,7 @@ internal fun SpectrumMapView(
     val currentOnTapMap by rememberUpdatedState(onTapMap)
     val currentOnDragMap by rememberUpdatedState(onDragMap)
     val currentHistorySeconds by rememberUpdatedState(historySeconds)
+    val currentCursor by rememberUpdatedState(ui.cursor)
 
     Canvas(
         modifier = modifier
@@ -129,17 +130,15 @@ internal fun SpectrumMapView(
                 heightPx = it.height
             }
             .semantics { contentDescription = description }
-            .pointerInput(widthPx, heightPx, scale) {
-                fun mapPointAt(offset: Offset, clampToPlot: Boolean): Pair<Float, Double>? {
+            .pointerInput(widthPx, heightPx, scale, topInsetPx) {
+                fun mapPointAt(offset: Offset): Pair<Float, Double>? {
                     if (widthPx <= 0 || heightPx <= 0) return null
                     val left = leftInsetPx
                     val right = widthPx - rightInsetPx
                     val top = topInsetPx
                     val bottom = heightPx - bottomInsetPx
                     if (right <= left || bottom <= top) return null
-                    if (!clampToPlot &&
-                        (offset.x < left || offset.x > right || offset.y < top || offset.y > bottom)
-                    ) {
+                    if (offset.x < left || offset.x > right || offset.y < top || offset.y > bottom) {
                         return null
                     }
                     val frequencyFraction = ((offset.x - left) / (right - left)).coerceIn(0f, 1f)
@@ -154,6 +153,10 @@ internal fun SpectrumMapView(
                     val pointerId = down.id
                     var moved = false
                     var dragging = false
+                    var dragStartFractionX = 0f
+                    var dragStartAgeFraction: Float? = null
+                    var dragStartX = 0f
+                    var dragStartY = 0f
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -162,17 +165,48 @@ internal fun SpectrumMapView(
                             moved = true
                         }
                         if (!dragging && moved) {
-                            dragging = true
+                            val cursor = currentCursor
+                            if (cursor != null) {
+                                dragging = true
+                                dragStartFractionX = axis.fractionOf(cursor.frequencyHz)
+                                dragStartX = down.position.x
+                                dragStartY = down.position.y
+                                val cursorTime = cursor.mapTimeSeconds
+                                dragStartAgeFraction = if (cursorTime != null) {
+                                    val history = currentHistorySeconds.toDouble().coerceAtLeast(0.001)
+                                    ((holder.displayNowSeconds() - cursorTime) / history)
+                                        .toFloat()
+                                        .coerceIn(0f, 1f)
+                                } else {
+                                    null
+                                }
+                            }
                         }
                         if (dragging) {
-                            mapPointAt(change.position, clampToPlot = true)?.let { (frequency, time) ->
-                                currentOnDragMap(frequency, time)
+                            val left = leftInsetPx
+                            val right = widthPx - rightInsetPx
+                            val top = topInsetPx
+                            val bottom = heightPx - bottomInsetPx
+                            if (right > left && bottom > top) {
+                                val deltaFractionX = (change.position.x - dragStartX) / (right - left)
+                                val fractionX = (dragStartFractionX + deltaFractionX).coerceIn(0f, 1f)
+                                val frequency = axis.frequencyAt(fractionX)
+                                val startAge = dragStartAgeFraction
+                                val timeSeconds = if (startAge != null) {
+                                    val deltaFractionY = (change.position.y - dragStartY) / (bottom - top)
+                                    val ageFraction = (startAge - deltaFractionY).coerceIn(0f, 1f)
+                                    holder.displayNowSeconds() -
+                                        ageFraction * currentHistorySeconds.toDouble()
+                                } else {
+                                    null
+                                }
+                                currentOnDragMap(frequency, timeSeconds)
                             }
                             change.consume()
                         }
                         if (!change.pressed) {
                             if (!moved && !dragging) {
-                                mapPointAt(change.position, clampToPlot = false)?.let { (frequency, time) ->
+                                mapPointAt(change.position)?.let { (frequency, time) ->
                                     currentOnTapMap(frequency, time)
                                 }
                             }

@@ -72,10 +72,21 @@ class PeakHoldTracker(
         for (bin in 0 until binCount) {
             val level = levelsDb[bin].let { if (it.isFinite()) it else floorDb }
                 .coerceIn(floorDb, ceilingDb)
+            val currentPeak = heldPeakDb[bin]
             val displayed = displayedAt(bin, timeSeconds)
-            if (level > displayed) {
-                heldPeakDb[bin] = level
-                decayStartSeconds[bin] = holdSeconds?.let { timeSeconds + it } ?: Double.POSITIVE_INFINITY
+            when {
+                level > currentPeak || level > displayed -> {
+                    heldPeakDb[bin] = level
+                    decayStartSeconds[bin] = holdSeconds?.let { timeSeconds + it } ?: Double.POSITIVE_INFINITY
+                }
+
+                currentPeak > floorDb && level >= currentPeak - PEAK_REFRESH_TOLERANCE_DB -> {
+                    // The signal is still at the held peak (within a small
+                    // tolerance). Refresh the hold deadline without lowering
+                    // the stored peak, so a steady tone never lets bins
+                    // expire and restart at different phases.
+                    decayStartSeconds[bin] = holdSeconds?.let { timeSeconds + it } ?: Double.POSITIVE_INFINITY
+                }
             }
         }
     }
@@ -153,6 +164,12 @@ class PeakHoldTracker(
     companion object {
         /** Default post-hold decay rate in dB per second. */
         const val DEFAULT_DECAY_DB_PER_SECOND = 20f
+
+        /**
+         * Tolerance within which an incoming level still counts as sitting
+         * on the held peak and refreshes the hold deadline.
+         */
+        private const val PEAK_REFRESH_TOLERANCE_DB = 0.25f
     }
 }
 
