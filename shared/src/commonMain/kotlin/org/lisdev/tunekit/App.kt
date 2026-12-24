@@ -225,7 +225,7 @@ private fun MenuShowSwipeOverlay(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(96.dp)
             .pointerInput(onSwipeUp) {
                 val threshold = 24.dp.toPx()
                 var draggedUp = 0f
