@@ -8,7 +8,7 @@ import org.lisdev.tunekit.core.dsp.LatencyBreakdown
 import org.lisdev.tunekit.core.dsp.PeakHoldSnapshot
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.dsp.SpectrumPeak
-import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.core.settings.A4Reference
 
 /** Maximum map history duration kept in memory, seconds. */
 internal const val SPECTRUM_MAX_MAP_HISTORY_SECONDS: Float = 60f
@@ -62,8 +62,8 @@ data class SpectrumRecordingResult(val files: List<String> = emptyList(), val fa
  * @property microphonePermission Microphone permission reported by the
  * shared audio session.
  * @property isCapturing Whether the microphone capture pipeline is running.
- * @property a4ReferenceHz A4 reference pitch from the tuner settings, used
- * for the nearest note of the main peak.
+ * @property a4ReferenceHz A4 reference pitch from the shared application
+ * settings, used for the nearest note of the main peak.
  * @property isRecording Whether a recording session is active.
  * @property isFinalizing Whether the last stopped recording is still being
  * finalized and saved; a new recording cannot start until it completes.
@@ -80,7 +80,7 @@ data class SpectrumUiState(
     val cursor: SpectrumCursor? = null,
     val microphonePermission: MicrophonePermissionStatus = MicrophonePermissionStatus.NotRequested,
     val isCapturing: Boolean = false,
-    val a4ReferenceHz: Float = TunerSettings.DEFAULT_A4,
+    val a4ReferenceHz: Float = A4Reference.DEFAULT_HZ,
     val isRecording: Boolean = false,
     val isFinalizing: Boolean = false,
     val recordingElapsedSeconds: Int = 0,

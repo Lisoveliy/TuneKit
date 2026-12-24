@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -24,15 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
-import org.lisdev.tunekit.core.music.Note
-import org.lisdev.tunekit.core.music.NoteName
 import org.lisdev.tunekit.core.music.Tuning
 import org.lisdev.tunekit.core.music.TuningNote
 import org.lisdev.tunekit.core.music.TuningPreset
@@ -48,8 +42,6 @@ import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.ic_arrow_left
 import tunekit.shared.generated.resources.ic_arrow_right
-import tunekit.shared.generated.resources.ic_tuning_fork
-import tunekit.shared.generated.resources.tuner_a4_reference
 import tunekit.shared.generated.resources.tuner_decrease
 import tunekit.shared.generated.resources.tuner_increase
 import tunekit.shared.generated.resources.tuner_mode_auto
@@ -75,7 +67,6 @@ import tunekit.shared.generated.resources.tuner_tuning_seven_string_standard
 import tunekit.shared.generated.resources.tuner_tuning_ukulele
 import tunekit.shared.generated.resources.unit_cents
 import tunekit.shared.generated.resources.unit_hz
-import kotlin.math.roundToInt
 
 /**
  * Bounds of the hit threshold whose steppers are shown in the settings
@@ -89,14 +80,14 @@ internal enum class ThresholdBound {
     Max,
 }
 
-/** Shared fixed width of the stepper value field, keeping +/- buttons aligned with the A4 row. */
+/** Shared fixed width of the stepper value fields, keeping the Min and Max +/- buttons aligned. */
 private val StepperValueWidth = 72.dp
 
 /**
  * Scrollable settings panel of the tuner shown below the target values
- * block: the mode selector comes first, then the sound toggle and the A4
- * calibration, then the tuning selector and finally the threshold
- * steppers. The pitch detection algorithm lives in the global settings
+ * block: the mode selector comes first, then the sound toggle, then the
+ * tuning selector and finally the threshold steppers. The A4 reference
+ * calibration and the pitch detection algorithm live in the global settings
  * screen. The panel scrolls vertically when the available space on a
  * particular screen or orientation is not enough.
  *
@@ -108,8 +99,6 @@ private val StepperValueWidth = 72.dp
  * @param target Current target slice (status, target, tuning note index).
  * @param onModeSelected Callback invoked with the selected resolution mode.
  * @param onSoundChanged Callback invoked with the new beep-on-hit state.
- * @param onA4Step Callback invoked with the A4 reference step: `+1` to
- * increase, `-1` to decrease.
  * @param onThresholdStep Callback invoked with a threshold bound and its
  * step: `+1` to increase, `-1` to decrease.
  * @param onOpenPicker Callback invoked when the tuning selector is tapped.
@@ -125,7 +114,6 @@ internal fun TunerSettingsPanel(
     target: TunerTargetState,
     onModeSelected: (TunerMode) -> Unit,
     onSoundChanged: (Boolean) -> Unit,
-    onA4Step: (Int) -> Unit,
     onThresholdStep: (ThresholdBound, Int) -> Unit,
     onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
@@ -150,11 +138,6 @@ internal fun TunerSettingsPanel(
             SoundToggle(
                 enabled = state.settings.soundOnHit,
                 onToggle = onSoundChanged,
-            )
-
-            A4Calibration(
-                settings = state.settings,
-                onStep = onA4Step,
             )
 
             Spacer(Modifier.height(12.dp))
@@ -236,68 +219,6 @@ private fun SoundToggle(enabled: Boolean, onToggle: (Boolean) -> Unit) {
         Switch(
             checked = enabled,
             onCheckedChange = null,
-        )
-    }
-}
-
-/**
- * A4 reference calibration row: a label, the current value in hertz and
- * minus/plus step buttons.
- *
- * @param settings Current tuner settings.
- * @param onStep Callback invoked with the A4 reference step: `+1` to
- * increase, `-1` to decrease.
- */
-@Composable
-private fun A4Calibration(settings: TunerSettings, onStep: (Int) -> Unit) {
-    val noteLabels = rememberNoteLabeler()
-    val a4Label = noteLabels.label(Note(NoteName.A, 4))
-    val a4Description = stringResource(Res.string.tuner_a4_reference)
-    val decreaseLabel = stringResource(Res.string.tuner_decrease)
-    val increaseLabel = stringResource(Res.string.tuner_increase)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.semantics { contentDescription = a4Description },
-        ) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_tuning_fork),
-                contentDescription = null,
-                tint = White,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = a4Label,
-                color = White,
-                style = MaterialTheme.typography.titleSmall,
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        TuneKitSquareButton(
-            icon = vectorResource(Res.drawable.ic_arrow_left),
-            description = decreaseLabel,
-            enabled = settings.a4Reference > TunerSettings.A4_MIN,
-            onClick = { onStep(-1) },
-        )
-        Text(
-            text = "${settings.a4Reference.roundToInt()} " +
-                stringResource(Res.string.unit_hz),
-            color = White,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(StepperValueWidth),
-        )
-        TuneKitSquareButton(
-            icon = vectorResource(Res.drawable.ic_arrow_right),
-            description = increaseLabel,
-            enabled = settings.a4Reference < TunerSettings.A4_MAX,
-            onClick = { onStep(1) },
         )
     }
 }

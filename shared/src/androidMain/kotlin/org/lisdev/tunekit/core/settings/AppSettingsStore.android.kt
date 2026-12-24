@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CancellationException
@@ -16,11 +17,12 @@ import org.lisdev.tunekit.core.music.NoteNaming
 
 /**
  * Android implementation of [createAppSettingsStore]: an AndroidX DataStore
- * preferences file with the language tag and note naming convention. An
- * unreadable file, a corruption replaced by the corruption handler or an
- * unknown value all resolve to defaults; failed writes are logged and
- * dropped, so a broken settings file never prevents the application from
- * starting.
+ * preferences file with the language tag, note naming convention and A4
+ * reference pitch. A missing file, a corruption replaced by the corruption
+ * handler or an unknown value resolves to defaults; a failed read yields
+ * [AppSettingsLoadResult.Error], so the caller never overwrites possibly
+ * intact data. Failed writes are logged and dropped, so a broken settings
+ * file never prevents the application from starting.
  *
  * The file is deliberately separate from the tuner DataStore: application
  * settings are written by the settings screen while the tuner state may still
@@ -45,18 +47,22 @@ private val appSettingsDataStore: DataStore<Preferences> by lazy {
  */
 private class DataStoreAppSettingsStore : AppSettingsStore {
 
-    override suspend fun load(): AppSettings {
+    override suspend fun load(): AppSettingsLoadResult {
         val preferences = try {
             appSettingsDataStore.data.first()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "App settings read failed", e)
-            return AppSettings()
+            return AppSettingsLoadResult.Error
         }
-        return AppSettings(
-            language = AppLanguage.fromTag(preferences[KEY_LANGUAGE]),
-            noteNaming = NoteNaming.fromId(preferences[KEY_NOTE_NAMING]),
+        return AppSettingsLoadResult.Loaded(
+            AppSettings(
+                language = AppLanguage.fromTag(preferences[KEY_LANGUAGE]),
+                noteNaming = NoteNaming.fromId(preferences[KEY_NOTE_NAMING]),
+                a4Reference = preferences[KEY_A4_REFERENCE]?.let(A4Reference::sanitize)
+                    ?: A4Reference.DEFAULT_HZ,
+            ),
         )
     }
 
@@ -65,6 +71,7 @@ private class DataStoreAppSettingsStore : AppSettingsStore {
             appSettingsDataStore.edit { preferences ->
                 preferences[KEY_LANGUAGE] = settings.language.tag.orEmpty()
                 preferences[KEY_NOTE_NAMING] = settings.noteNaming.id
+                preferences[KEY_A4_REFERENCE] = A4Reference.sanitize(settings.a4Reference)
             }
         } catch (e: CancellationException) {
             throw e
@@ -85,3 +92,6 @@ private val KEY_LANGUAGE = stringPreferencesKey("language")
 
 /** Key of the note naming convention identifier inside the preferences file. */
 private val KEY_NOTE_NAMING = stringPreferencesKey("note_naming")
+
+/** Key of the A4 reference pitch in hertz inside the preferences file. */
+private val KEY_A4_REFERENCE = floatPreferencesKey("a4_reference")

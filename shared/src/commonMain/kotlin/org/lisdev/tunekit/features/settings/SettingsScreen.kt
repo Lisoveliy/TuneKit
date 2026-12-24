@@ -150,9 +150,10 @@ internal fun rememberTunerSettingsState(): TunerSettings {
 }
 
 /**
- * Screen of the application settings: the general section (language, reset
- * action, About) plus the sections of rarely changed tool settings, currently
- * the `Tuner` and `Spectrum` sections. The language and tool settings are
+ * Screen of the application settings: the general section (language, note
+ * names, A4 reference, reset action, About) plus the sections of rarely
+ * changed tool settings, currently the `Tuner` and `Spectrum` sections. The
+ * language, note naming convention, A4 reference and tool settings are
  * applied and persisted by [SettingsViewModel] through their shared
  * repositories. The screen scrolls to [initialSection] when it opens,
  * implementing the anchor requested by the tab the user came from.
@@ -175,6 +176,12 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
         initialSection = initialSection,
         onLanguageSelected = { language -> viewModel?.setLanguage(language) },
         onNoteNamingSelected = { noteNaming -> viewModel?.setNoteNaming(noteNaming) },
+        onA4Step = { step ->
+            when (step) {
+                1 -> viewModel?.increaseA4()
+                -1 -> viewModel?.decreaseA4()
+            }
+        },
         onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
         onResetRequest = { resetDialogVisible = true },
@@ -185,6 +192,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
         ResetConfirmationDialog(
             onConfirm = {
                 resetDialogVisible = false
+                viewModel?.resetA4ToDefault()
                 viewModel?.resetTunerToDefaults()
                 viewModel?.resetSpectrumToDefaults()
                 viewModel?.resetGeneratorToDefaults()
@@ -196,10 +204,11 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
 
 /**
  * Content of the settings screen rendered from its state: the `Tuner` and
- * `Spectrum` sections come first, then the language selector, the reset
- * action and finally the About section with the application name, version,
- * copyright, license notice and website. When [initialSection] is not
- * [SettingsSection.General] the content scrolls so the matching section
+ * `Spectrum` sections come first, then the general settings: language
+ * selector, note naming convention and the A4 reference calibration, then the
+ * reset action and finally the About section with the application name,
+ * version, copyright, license notice and website. When [initialSection] is
+ * not [SettingsSection.General] the content scrolls so the matching section
  * title sits at the top of the viewport once the first layout has been
  * measured.
  *
@@ -210,6 +219,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * @param onLanguageSelected Callback invoked when a language is tapped.
  * @param onNoteNamingSelected Callback invoked when a note naming
  * convention is tapped.
+ * @param onA4Step Callback invoked with the A4 reference step: `+1` to
+ * increase, `-1` to decrease.
  * @param onTunerAlgorithmSelected Callback invoked when the tuner pitch
  * detection algorithm is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
@@ -225,6 +236,7 @@ internal fun SettingsContent(
     initialSection: SettingsSection,
     onLanguageSelected: (AppLanguage) -> Unit,
     onNoteNamingSelected: (NoteNaming) -> Unit,
+    onA4Step: (Int) -> Unit,
     onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
     onResetRequest: () -> Unit,
@@ -288,6 +300,12 @@ internal fun SettingsContent(
         NoteNamingSelector(
             noteNaming = state.noteNaming,
             onNoteNamingSelected = onNoteNamingSelected,
+        )
+
+        A4ReferenceRow(
+            a4Reference = state.a4Reference,
+            onStep = onA4Step,
+            modifier = Modifier.padding(top = 12.dp),
         )
 
         Spacer(Modifier.height(24.dp))
@@ -499,6 +517,7 @@ private fun SettingsContentPreview() {
             initialSection = SettingsSection.General,
             onLanguageSelected = {},
             onNoteNamingSelected = {},
+            onA4Step = {},
             onTunerAlgorithmSelected = {},
             onSpectrumUpdate = {},
             onResetRequest = {},

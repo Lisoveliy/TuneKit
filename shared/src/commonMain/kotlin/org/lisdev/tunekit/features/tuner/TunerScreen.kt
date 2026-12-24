@@ -197,7 +197,7 @@ internal fun rememberTunerViewModelOrNull(): TunerViewModel? {
  * center line that joins the target note, the current values row that
  * follows the marker and the target values block centered by its first
  * text (tap to swap note and frequency); below them a scrollable settings
- * panel (mode, sound, A4 calibration, tuning, thresholds) fills the rest
+ * panel (mode, sound, tuning, thresholds) fills the rest
  * of the screen. In portrait the settings panel always stays available and
  * scrollable, even on short screens. In landscape, when the full natural
  * height of all settings does not fit the available height, the settings
@@ -231,14 +231,6 @@ fun TunerScreen(modifier: Modifier = Modifier) {
     }
     val onSoundChanged: (Boolean) -> Unit = remember(viewModel) {
         { enabled -> viewModel?.setSoundOnHit(enabled) }
-    }
-    val onA4Step: (Int) -> Unit = remember(viewModel) {
-        { step ->
-            when (step) {
-                1 -> viewModel?.increaseA4()
-                -1 -> viewModel?.decreaseA4()
-            }
-        }
     }
     val onThresholdStep: (ThresholdBound, Int) -> Unit = remember(viewModel) {
         { bound, step ->
@@ -324,7 +316,6 @@ fun TunerScreen(modifier: Modifier = Modifier) {
                     target = measurement.target,
                     onModeSelected = onModeSelected,
                     onSoundChanged = onSoundChanged,
-                    onA4Step = onA4Step,
                     onThresholdStep = onThresholdStep,
                     onOpenPicker = onOpenPicker,
                     modifier = Modifier
@@ -765,7 +756,6 @@ private fun TunerSettingsPanelPreview() {
             target = PreviewTunerMeasurementState.target,
             onModeSelected = {},
             onSoundChanged = {},
-            onA4Step = {},
             onThresholdStep = { _, _ -> },
             onOpenPicker = {},
             modifier = Modifier.fillMaxSize(),

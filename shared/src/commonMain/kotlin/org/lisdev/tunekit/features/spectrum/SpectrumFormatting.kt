@@ -3,9 +3,9 @@ package org.lisdev.tunekit.features.spectrum
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.nearestChromatically
+import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumSettings
-import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -215,7 +215,7 @@ internal fun nearestNote(frequencyHz: Float, a4ReferenceHz: Float): Note? {
     val a4 = if (a4ReferenceHz.isFinite() && a4ReferenceHz > 0f) {
         a4ReferenceHz
     } else {
-        TunerSettings.DEFAULT_A4
+        A4Reference.DEFAULT_HZ
     }
     return nearestChromatically(frequencyHz, a4).note
 }

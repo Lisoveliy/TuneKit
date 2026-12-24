@@ -16,6 +16,7 @@ import org.lisdev.tunekit.core.audio.AppAudioSession
 import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
+import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.SpectrumAveraging
 import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumFftSize
@@ -23,7 +24,6 @@ import org.lisdev.tunekit.core.settings.SpectrumOverlap
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumScale
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
-import org.lisdev.tunekit.core.settings.TunerSettings
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -53,7 +53,7 @@ class SpectrumViewModelTest {
     private fun TestScope.newViewModel(
         repository: SpectrumSettingsRepository = newRepository(),
         audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
-        a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
+        a4Source: Flow<Float> = flowOf(A4Reference.DEFAULT_HZ),
         timeSource: TimeSource = TestTimeSource(),
         captureFactory: () -> SpectrumCapture,
         recordingBackend: SpectrumRecordingBackend = FakeSpectrumRecordingBackend(),
@@ -566,9 +566,9 @@ class SpectrumViewModelTest {
         assertTrue(captures[1].started)
     }
 
-    /** A4 reference follows live tuner changes and ignores invalid values. */
+    /** A4 reference follows live shared settings changes and ignores invalid values. */
     @Test
-    fun a4ReferenceFollowsTunerChangesLive() = runTest {
+    fun a4ReferenceFollowsSharedSettingsChangesLive() = runTest {
         val a4 = MutableStateFlow(432f)
         val viewModel = newViewModel(
             a4Source = a4,

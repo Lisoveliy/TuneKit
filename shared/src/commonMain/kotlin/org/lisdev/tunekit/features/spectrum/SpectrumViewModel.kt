@@ -34,12 +34,12 @@ import org.lisdev.tunekit.core.dsp.SpectrumAnalyzer
 import org.lisdev.tunekit.core.dsp.SpectrumFrame
 import org.lisdev.tunekit.core.dsp.quantizeDbfs
 import org.lisdev.tunekit.core.dsp.waterfallCapacityRows
+import org.lisdev.tunekit.core.settings.A4Reference
+import org.lisdev.tunekit.core.settings.AppSettingsGraph
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.SpectrumViewMode
-import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
-import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.time.TimeSource
@@ -63,9 +63,9 @@ import kotlin.time.TimeSource
  *
  * @param repository Shared spectrum settings repository.
  * @param captureFactory Factory of a fresh capture instance per attempt.
- * @param a4Source Live stream of the tuner A4 reference pitch; the shared
- * tuner repository emits every change immediately, without waiting for the
- * debounced DataStore write.
+ * @param a4Source Live stream of the shared A4 reference pitch; the shared
+ * application settings repository emits every change immediately, without
+ * waiting for the debounced DataStore write.
  * @param analysisDispatcher Dispatcher of the capture and analysis loop.
  * @param externalScope Scope for background work; tests inject a test scope
  * so the ViewModel never touches `Dispatchers.Main`.
@@ -80,7 +80,7 @@ import kotlin.time.TimeSource
 class SpectrumViewModel internal constructor(
     private val repository: SpectrumSettingsRepository,
     private val captureFactory: () -> SpectrumCapture,
-    private val a4Source: Flow<Float> = flowOf(TunerSettings.DEFAULT_A4),
+    private val a4Source: Flow<Float> = flowOf(A4Reference.DEFAULT_HZ),
     private val analysisDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val externalScope: CoroutineScope? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
@@ -101,7 +101,7 @@ class SpectrumViewModel internal constructor(
     constructor() : this(
         repository = SpectrumSettingsGraph.repository,
         captureFactory = { AudioSpectrumCapture() },
-        a4Source = TunerSettingsGraph.observeA4Reference(),
+        a4Source = AppSettingsGraph.observeA4Reference(),
         externalScope = null,
         audioSession = appAudioSession,
     )

@@ -30,17 +30,24 @@ internal data class ResolvedTunerTarget(val target: PitchTarget, val tuningNoteI
  * @param frequencyHz Measured frequency in hertz.
  * @param settings Current tuner settings.
  * @param tuning Selected tuning, or `null` when none is available.
+ * @param a4Reference Reference pitch of `A4` in hertz from the shared
+ * application settings; explicit frequencies in tunings are not shifted by it.
  * @return Target, tuning index and measurement status.
  */
-internal fun resolveTunerTarget(frequencyHz: Float, settings: TunerSettings, tuning: Tuning?): ResolvedTunerTarget {
+internal fun resolveTunerTarget(
+    frequencyHz: Float,
+    settings: TunerSettings,
+    tuning: Tuning?,
+    a4Reference: Float,
+): ResolvedTunerTarget {
     val tuningTarget = if (settings.mode == TunerMode.AutoByTuning) {
-        tuning?.let { nearestInTuning(frequencyHz, settings.a4Reference, it) }
+        tuning?.let { nearestInTuning(frequencyHz, a4Reference, it) }
     } else {
         null
     }
-    val target = tuningTarget ?: nearestChromatically(frequencyHz, settings.a4Reference)
+    val target = tuningTarget ?: nearestChromatically(frequencyHz, a4Reference)
     val tuningNoteIndex = if (tuningTarget != null && tuning != null) {
-        tuningNoteIndexOf(frequencyHz, settings.a4Reference, tuning)
+        tuningNoteIndexOf(frequencyHz, a4Reference, tuning)
     } else {
         null
     }

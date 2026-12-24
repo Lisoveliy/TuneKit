@@ -16,7 +16,6 @@ class TunerSettingsTest {
     fun defaults() {
         val settings = TunerSettings()
         assertEquals(TunerMode.Chromatic, settings.mode)
-        assertEquals(440f, settings.a4Reference)
         assertEquals(-5f, settings.thresholdMinCents)
         assertEquals(5f, settings.thresholdMaxCents)
         assertEquals("guitar_standard", settings.selectedTuningId)
@@ -31,15 +30,6 @@ class TunerSettingsTest {
         assertTrue(settings.isInTune(5f))
         assertFalse(settings.isInTune(-3.01f))
         assertFalse(settings.isInTune(5.01f))
-    }
-
-    @Test
-    fun a4StepperIsClamped() {
-        var settings = TunerSettings(a4Reference = 440f)
-        repeat(30) { settings = settings.increaseA4() }
-        assertEquals(TunerSettings.A4_MAX, settings.a4Reference)
-        repeat(100) { settings = settings.decreaseA4() }
-        assertEquals(TunerSettings.A4_MIN, settings.a4Reference)
     }
 
     @Test

@@ -15,6 +15,10 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
+import org.lisdev.tunekit.core.settings.AppSettings
+import org.lisdev.tunekit.core.settings.AppSettingsLoadResult
+import org.lisdev.tunekit.core.settings.AppSettingsRepository
+import org.lisdev.tunekit.core.settings.FakeAppSettingsStore
 import org.lisdev.tunekit.core.settings.TunerMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +54,30 @@ class TunerViewModelTest {
         assertEquals(1, measurement.trail.size)
         assertEquals(measurement.centsOffset, measurement.trail.single().cents)
         assertTrue(measurement.trail.single().inTune)
+    }
+
+    @Test
+    fun a4ReferenceFromSharedSettingsTunesTheTarget() = runTest {
+        val appSettings = AppSettingsRepository(
+            FakeAppSettingsStore().apply {
+                loadResult = AppSettingsLoadResult.Loaded(AppSettings(a4Reference = 432f))
+            },
+            persistScope = backgroundScope,
+        )
+        val viewModel = createViewModel(
+            source = MockTunerSource(listOf(PitchFrame(432f))),
+            appSettings = appSettings,
+        )
+        runCurrent()
+
+        viewModel.setScreenActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+
+        val measurement = viewModel.measurement.value
+        assertEquals(Note(NoteName.A, 4), measurement.targetNote)
+        assertEquals(432f, measurement.targetFrequency)
+        assertEquals(TunerStatus.InTune, measurement.status)
     }
 
     @Test
@@ -176,6 +204,7 @@ class TunerViewModelTest {
         var attempts = 0
         val viewModel = TunerViewModel(
             repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope),
+            appSettings = AppSettingsRepository(FakeAppSettingsStore(), persistScope = backgroundScope),
             sourceFactory = {
                 attempts += 1
                 if (attempts == 1) {
@@ -215,6 +244,7 @@ class TunerViewModelTest {
         var attempts = 0
         val viewModel = TunerViewModel(
             repository = repository,
+            appSettings = AppSettingsRepository(FakeAppSettingsStore(), persistScope = backgroundScope),
             sourceFactory = {
                 attempts += 1
                 MockTunerSource(listOf(PitchFrame(440f)))
@@ -287,10 +317,15 @@ class TunerViewModelTest {
         source: TunerMeasurementSource,
         signal: HitSignal = RecordingSignal(),
         timeSource: TimeSource = TimeSource.Monotonic,
+        appSettings: AppSettingsRepository = AppSettingsRepository(
+            FakeAppSettingsStore(),
+            persistScope = backgroundScope,
+        ),
     ): TunerViewModel {
         val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
         return TunerViewModel(
             repository = repository,
+            appSettings = appSettings,
             sourceFactory = { source },
             signal = signal,
             permissionGranted = { true },

@@ -2,7 +2,7 @@ package org.lisdev.tunekit.features.generator
 
 import androidx.compose.runtime.Immutable
 import org.lisdev.tunekit.core.music.Note
-import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.core.settings.A4Reference
 
 /**
  * Operating mode of the frequency generator screen.
@@ -24,8 +24,9 @@ enum class GeneratorMode {
  *
  * @property mode Selected operating mode; not persisted by specification.
  * @property isPlaying Whether the generator is currently producing sound.
- * @property a4ReferenceHz A4 reference pitch from the tuner settings, used
- * for the nearest note label and the synthesizer keyboard frequencies.
+ * @property a4ReferenceHz A4 reference pitch from the shared application
+ * settings, used for the nearest note label and the synthesizer keyboard
+ * frequencies.
  * @property keyboardOctave Scientific octave of the first key of the
  * synthesizer keyboard, clamped to [MIN_KEYBOARD_OCTAVE]..[MAX_KEYBOARD_OCTAVE].
  * @property pressedNote Note currently held on the synthesizer keyboard, or
@@ -35,7 +36,7 @@ enum class GeneratorMode {
 data class GeneratorUiState(
     val mode: GeneratorMode = GeneratorMode.Oscillator,
     val isPlaying: Boolean = false,
-    val a4ReferenceHz: Float = TunerSettings.DEFAULT_A4,
+    val a4ReferenceHz: Float = A4Reference.DEFAULT_HZ,
     val keyboardOctave: Int = DEFAULT_KEYBOARD_OCTAVE,
     val pressedNote: Note? = null,
 )

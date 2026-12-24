@@ -36,7 +36,7 @@ class TuningRepositoryTest {
         val store = FakeTunerStore(
             loadResult = TunerLoadResult.Loaded(
                 PersistedTunerState(
-                    settings = TunerSettings(a4Reference = 442f),
+                    settings = TunerSettings(thresholdMinCents = -10f),
                     customTunings = listOf(customTuning),
                 ),
             ),
@@ -45,7 +45,7 @@ class TuningRepositoryTest {
 
         repository.load()
 
-        assertEquals(442f, repository.state.value.settings.a4Reference)
+        assertEquals(-10f, repository.state.value.settings.thresholdMinCents)
         assertEquals(Tuning.presets() + customTuning, repository.state.value.tunings)
         assertTrue(store.saves.isEmpty())
     }
@@ -55,19 +55,19 @@ class TuningRepositoryTest {
         val store = FakeTunerStore(
             loadResult = TunerLoadResult.Loaded(
                 PersistedTunerState(
-                    settings = TunerSettings(a4Reference = 442f),
+                    settings = TunerSettings(thresholdMinCents = -10f),
                     customTunings = emptyList(),
                 ),
             ),
         )
         val repository = TuningRepository(store, persistScope = backgroundScope)
         repository.load()
-        repository.updateSettings { it.copy(a4Reference = 430f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -8f) }
 
         repository.load()
         runCurrent()
 
-        assertEquals(430f, repository.state.value.settings.a4Reference)
+        assertEquals(-8f, repository.state.value.settings.thresholdMinCents)
     }
 
     @Test
@@ -75,23 +75,23 @@ class TuningRepositoryTest {
         val store = FakeTunerStore(
             loadResult = TunerLoadResult.Loaded(
                 PersistedTunerState(
-                    settings = TunerSettings(a4Reference = 442f),
+                    settings = TunerSettings(thresholdMinCents = -10f),
                     customTunings = emptyList(),
                 ),
             ),
         )
         val repository = TuningRepository(store, persistScope = backgroundScope)
 
-        repository.updateSettings { it.copy(a4Reference = 441f) }
-        assertEquals(TunerSettings.DEFAULT_A4, repository.state.value.settings.a4Reference)
+        repository.updateSettings { it.copy(thresholdMinCents = -7f) }
+        assertEquals(TunerSettings().thresholdMinCents, repository.state.value.settings.thresholdMinCents)
 
         repository.load()
         advanceTimeBy(PERSIST_DEBOUNCE_MS)
         runCurrent()
 
-        assertEquals(441f, repository.state.value.settings.a4Reference)
+        assertEquals(-7f, repository.state.value.settings.thresholdMinCents)
         assertEquals(1, store.saves.size)
-        assertEquals(441f, store.saves.single().settings.a4Reference)
+        assertEquals(-7f, store.saves.single().settings.thresholdMinCents)
     }
 
     @Test
@@ -100,10 +100,10 @@ class TuningRepositoryTest {
         val repository = TuningRepository(store, persistScope = backgroundScope)
 
         repository.load()
-        repository.updateSettings { it.copy(a4Reference = 441f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -7f) }
         runCurrent()
 
-        assertEquals(441f, repository.state.value.settings.a4Reference)
+        assertEquals(-7f, repository.state.value.settings.thresholdMinCents)
         assertTrue(store.saves.isEmpty())
 
         repository.flush()
@@ -117,13 +117,13 @@ class TuningRepositoryTest {
         val repository = TuningRepository(store, persistScope = backgroundScope)
 
         repository.load()
-        repository.updateSettings { it.copy(a4Reference = 441f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -7f) }
         runCurrent()
-        repository.updateSettings { it.copy(a4Reference = 442f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -3f) }
         repository.flush()
         runCurrent()
 
-        assertEquals(442f, store.saves.last().settings.a4Reference)
+        assertEquals(-3f, store.saves.last().settings.thresholdMinCents)
     }
 
     @Test
@@ -132,9 +132,9 @@ class TuningRepositoryTest {
         val repository = TuningRepository(store, persistScope = backgroundScope)
         repository.load()
 
-        repository.updateSettings { it.copy(a4Reference = 441f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -7f) }
         advanceTimeBy(PERSIST_DEBOUNCE_MS - 1)
-        repository.updateSettings { it.copy(a4Reference = 442f) }
+        repository.updateSettings { it.copy(thresholdMinCents = -3f) }
         advanceTimeBy(PERSIST_DEBOUNCE_MS - 1)
         runCurrent()
 
@@ -144,7 +144,7 @@ class TuningRepositoryTest {
         runCurrent()
 
         assertEquals(1, store.saves.size)
-        assertEquals(442f, store.saves.single().settings.a4Reference)
+        assertEquals(-3f, store.saves.single().settings.thresholdMinCents)
     }
 
     @Test

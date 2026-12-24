@@ -2,7 +2,7 @@ package org.lisdev.tunekit.features.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,12 +14,12 @@ import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.app.AppInfo
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.NoteNaming
+import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.AppLanguage
-import org.lisdev.tunekit.core.settings.AppSettings
-import org.lisdev.tunekit.core.settings.AppSettingsStore
+import org.lisdev.tunekit.core.settings.AppSettingsGraph
+import org.lisdev.tunekit.core.settings.AppSettingsRepository
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
-import org.lisdev.tunekit.core.settings.createAppSettingsStore
 import org.lisdev.tunekit.features.generator.GeneratorSettingsGraph
 import org.lisdev.tunekit.features.generator.GeneratorSettingsRepository
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
@@ -36,6 +36,8 @@ import org.lisdev.tunekit.features.tuner.TuningRepository
  * @property language Currently selected application language.
  * @property noteNaming Convention of note names applied across the
  * application.
+ * @property a4Reference Reference pitch of `A4` in hertz shared by the
+ * tuner, the spectrum analyzer and the generator.
  * @property version Version name of the application reported by the
  * platform build; an empty value hides the version line of the About
  * section.
@@ -44,38 +46,55 @@ data class SettingsUiState(
     val loaded: Boolean = false,
     val language: AppLanguage = AppLanguage.System,
     val noteNaming: NoteNaming = NoteNaming.Letter,
+    val a4Reference: Float = A4Reference.DEFAULT_HZ,
     val version: String = "",
 )
 
 /**
  * ViewModel of the settings screen. Owns the application-level settings
- * (language and note naming convention): restores them from the
- * [AppSettingsStore] once at start and persists every selection. Exposes the
- * shared [SpectrumSettingsRepository] state and actions for the `Spectrum`
- * section and the shared tuner repository settings for the `Tuner` section,
- * so edits there are immediately seen by the tool screens (the same
- * repository instances back them). The build version of [AppInfo] is
- * captured once for the About section.
+ * (language, note naming convention and the A4 reference pitch) through the
+ * shared [AppSettingsRepository]: restores them once at start and persists
+ * every change, so edits are immediately seen by every tool screen. Exposes
+ * the shared [SpectrumSettingsRepository] state and actions for the
+ * `Spectrum` section and the shared tuner repository settings for the
+ * `Tuner` section, so edits there are immediately seen by the tool screens
+ * (the same repository instances back them). The build version of [AppInfo]
+ * is captured once for the About section.
+ *
+ * @param appSettings Shared application settings repository.
+ * @param spectrumRepository Shared spectrum settings repository.
+ * @param tunerRepository Shared tuner settings repository.
+ * @param generatorRepository Shared generator settings repository.
+ * @param externalScope Scope for background work; tests inject a test scope
+ * so the ViewModel never touches `Dispatchers.Main`.
  */
 class SettingsViewModel internal constructor(
-    private val store: AppSettingsStore,
+    private val appSettings: AppSettingsRepository,
     private val spectrumRepository: SpectrumSettingsRepository,
     private val tunerRepository: TuningRepository,
     private val generatorRepository: GeneratorSettingsRepository,
+    private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
-     * factory; the shared repositories are resolved from
+     * factory; the shared repositories are resolved from [AppSettingsGraph],
      * [SpectrumSettingsGraph], [TunerSettingsGraph] and
      * [GeneratorSettingsGraph].
      */
     constructor() : this(
-        store = createAppSettingsStore(),
+        appSettings = AppSettingsGraph.repository,
         spectrumRepository = SpectrumSettingsGraph.repository,
         tunerRepository = TunerSettingsGraph.repository,
         generatorRepository = GeneratorSettingsGraph.repository,
     )
+
+    /**
+     * Scope of the background work. Tests supply an external scope so the
+     * ViewModel never touches `Dispatchers.Main`; the app uses the regular
+     * `viewModelScope`.
+     */
+    private val scope: CoroutineScope by lazy { externalScope ?: viewModelScope }
 
     private val _uiState = MutableStateFlow(SettingsUiState(version = AppInfo.versionName))
 
@@ -88,13 +107,13 @@ class SettingsViewModel internal constructor(
     /** Shared tuner settings shown in the `Tuner` section. */
     val tunerSettings: StateFlow<TunerSettings> = tunerRepository.state
         .map { it.settings }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, TunerSettings())
+        .stateIn(scope, SharingStarted.Eagerly, TunerSettings())
 
     init {
         loadAppSettings()
-        viewModelScope.launch { spectrumRepository.load() }
-        viewModelScope.launch { tunerRepository.load() }
-        viewModelScope.launch { generatorRepository.load() }
+        scope.launch { spectrumRepository.load() }
+        scope.launch { tunerRepository.load() }
+        scope.launch { generatorRepository.load() }
     }
 
     /**
@@ -133,6 +152,7 @@ class SettingsViewModel internal constructor(
     }
 
     override fun onCleared() {
+        appSettings.flush()
         spectrumRepository.flush()
         tunerRepository.flush()
         generatorRepository.flush()
@@ -140,25 +160,31 @@ class SettingsViewModel internal constructor(
     }
 
     /**
-     * Restores the stored application settings. A failed read falls back to
-     * defaults and still marks the state as loaded, so the application never
-     * waits forever for a broken store.
+     * Restores the stored application settings through the shared
+     * repository and starts observing its state, so changes made by other
+     * owners (for example a reset action) are reflected here too. A failed
+     * read keeps the defaults and still marks the state as loaded, so the
+     * application never waits forever for a broken store.
      */
     private fun loadAppSettings() {
-        viewModelScope.launch {
-            val settings = try {
-                store.load()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                AppSettings()
-            }
+        scope.launch {
+            appSettings.load()
             _uiState.update {
                 it.copy(
                     loaded = true,
-                    language = settings.language,
-                    noteNaming = settings.noteNaming,
+                    language = appSettings.settings.value.language,
+                    noteNaming = appSettings.settings.value.noteNaming,
+                    a4Reference = appSettings.settings.value.a4Reference,
                 )
+            }
+            appSettings.settings.collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        language = settings.language,
+                        noteNaming = settings.noteNaming,
+                        a4Reference = settings.a4Reference,
+                    )
+                }
             }
         }
     }
@@ -173,7 +199,7 @@ class SettingsViewModel internal constructor(
      */
     fun setLanguage(language: AppLanguage) {
         _uiState.update { it.copy(loaded = true, language = language) }
-        persist()
+        appSettings.update { it.copy(language = language) }
     }
 
     /**
@@ -185,13 +211,27 @@ class SettingsViewModel internal constructor(
      */
     fun setNoteNaming(noteNaming: NoteNaming) {
         _uiState.update { it.copy(loaded = true, noteNaming = noteNaming) }
-        persist()
+        appSettings.update { it.copy(noteNaming = noteNaming) }
     }
 
-    /** Persists the current in-memory application settings. */
-    private fun persist() {
-        val state = _uiState.value
-        val settings = AppSettings(language = state.language, noteNaming = state.noteNaming)
-        viewModelScope.launch { store.save(settings) }
+    /** Increases the A4 reference by one step. */
+    fun increaseA4() {
+        _uiState.update { it.copy(a4Reference = A4Reference.stepped(it.a4Reference, 1)) }
+        appSettings.update { it.increaseA4() }
+    }
+
+    /** Decreases the A4 reference by one step. */
+    fun decreaseA4() {
+        _uiState.update { it.copy(a4Reference = A4Reference.stepped(it.a4Reference, -1)) }
+        appSettings.update { it.decreaseA4() }
+    }
+
+    /**
+     * Restores the A4 reference to the concert pitch. The language and the
+     * note naming convention are kept unchanged.
+     */
+    fun resetA4ToDefault() {
+        _uiState.update { it.copy(a4Reference = A4Reference.DEFAULT_HZ) }
+        appSettings.resetA4ToDefault()
     }
 }
