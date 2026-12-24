@@ -65,6 +65,8 @@
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>
     <string name="settings_version">Version %1$s</string>
+    <string name="app_copyright">© 2026 Savely-Pavel Savianok</string>
+    <string name="app_license">GNU AGPL-3.0-or-later</string>
     <string name="app_site">lisdev.org</string>
 
     <string name="unit_cents">c</string>

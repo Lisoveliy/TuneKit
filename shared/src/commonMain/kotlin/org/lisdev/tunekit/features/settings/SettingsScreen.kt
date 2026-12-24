@@ -46,6 +46,8 @@ import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.app_copyright
+import tunekit.shared.generated.resources.app_license
 import tunekit.shared.generated.resources.app_name
 import tunekit.shared.generated.resources.app_site
 import tunekit.shared.generated.resources.settings_language
@@ -168,8 +170,8 @@ fun SettingsScreen(
 /**
  * Content of the settings screen rendered from its state: the language
  * selector comes first, the `Spectrum` section follows, then the reset
- * action and finally the About section with the application name, version
- * and website. When [initialSection] is not [SettingsSection.General] the
+ * action and finally the About section with the application name, version,
+ * copyright and license notice and website. When [initialSection] is not [SettingsSection.General] the
  * content scrolls to the matching section anchor once the first layout has
  * been measured.
  *
@@ -342,7 +344,8 @@ private fun ResetButton(
 
 /**
  * About section at the bottom of the settings screen: the application
- * name, the build version and the project website, centered as one block.
+ * name, the build version, the copyright and license notice and the
+ * project website, centered as one block.
  *
  * @param version Version name reported by the platform build; the version
  * line is hidden when the value is empty.
@@ -354,6 +357,8 @@ private fun AboutSection(
     modifier: Modifier = Modifier,
 ) {
     val appName = stringResource(Res.string.app_name)
+    val copyright = stringResource(Res.string.app_copyright)
+    val license = stringResource(Res.string.app_license)
     val site = stringResource(Res.string.app_site)
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -372,6 +377,18 @@ private fun AboutSection(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = copyright,
+            color = Gray,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = license,
+            color = Gray,
+            style = MaterialTheme.typography.bodySmall,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = site,
