@@ -93,8 +93,9 @@
     <string name="tuner_mode_auto">Auto</string>
     <string name="tuner_algorithm">Algorithm</string>
     <string name="tuner_algorithm_yin">YIN</string>
-    <string name="tuner_algorithm_fft">FFT (experimental)</string>
-    <string name="tuner_algorithm_description">YIN is the default stable algorithm. FFT (experimental) is an alternative detector and may be less stable.</string>
+    <string name="tuner_algorithm_fft">FFT</string>
+    <string name="tuner_algorithm_description_yin">Stable and sensitive algorithm (default).</string>
+    <string name="tuner_algorithm_description_fft">Accurate, but slower and less sensitive (experimental).</string>
     <string name="tuner_sound">Sound</string>
     <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">A4 reference frequency</string>

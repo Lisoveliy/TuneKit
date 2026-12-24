@@ -93,8 +93,9 @@
     <string name="tuner_mode_auto">Авто</string>
     <string name="tuner_algorithm">Алгоритм</string>
     <string name="tuner_algorithm_yin">YIN</string>
-    <string name="tuner_algorithm_fft">FFT (экспериментальный)</string>
-    <string name="tuner_algorithm_description">YIN — основной алгоритм по умолчанию, стабильный. FFT (экспериментальный) — альтернативный детектор, может работать менее стабильно.</string>
+    <string name="tuner_algorithm_fft">FFT</string>
+    <string name="tuner_algorithm_description_yin">Стабильный и чувствительный алгоритм (по умолчанию).</string>
+    <string name="tuner_algorithm_description_fft">Точный, но более медленный и менее чувствительный (экспериментально).</string>
     <string name="tuner_sound">Звук</string>
     <string name="tuner_a4">A4</string>
     <string name="tuner_a4_reference">Опорная частота A4</string>
