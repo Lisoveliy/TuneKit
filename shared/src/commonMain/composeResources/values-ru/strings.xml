@@ -49,7 +49,7 @@
     <string name="spectrum_ok">ОК</string>
     <string name="spectrum_status_live">Сигнал</string>
     <string name="spectrum_status_silence">Тишина</string>
-    <string name="spectrum_latency">Задержка ~%1$d мс · FFT %2$d / HOP %3$d%% / AVG %4$s</string>
+    <string name="spectrum_latency">Задержка ~%1$d мс · FFT %2$d / HOP %3$s / AVG %4$s</string>
     <string name="spectrum_floor_value">%1$s dBFS</string>
     <string name="spectrum_dbfs_value">%1$s dBFS</string>
     <string name="spectrum_cursor_spectrum">Курсор: %1$s · %2$s</string>

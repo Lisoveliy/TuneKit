@@ -1,8 +1,5 @@
 package org.lisdev.tunekit.features.spectrum
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,15 +26,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.audio.MicrophonePermissionBridge
@@ -200,10 +202,12 @@ internal fun rememberSpectrumUiState(): SpectrumUiState {
  * a sample state inside Compose previews and the ViewModel state otherwise.
  */
 @Composable
-internal fun rememberSpectrumFastState(): SpectrumFastState {
-    if (LocalInspectionMode.current) return PreviewSpectrumFastState
+internal fun rememberSpectrumFastStateState(): State<SpectrumFastState> {
+    if (LocalInspectionMode.current) {
+        return remember { mutableStateOf(PreviewSpectrumFastState) }
+    }
     val viewModel: SpectrumViewModel = viewModel()
-    return viewModel.fastState.collectAsState().value
+    return viewModel.fastState.collectAsState()
 }
 
 /**
@@ -252,6 +256,7 @@ fun SpectrumScreen(
     val settings = rememberSpectrumSettingsState()
     val viewModel = rememberSpectrumViewModelOrNull()
     ScreenActivityEffect(viewModel)
+    val fastState = rememberSpectrumFastStateState()
     var permissionDialogDismissed by rememberSaveable { mutableStateOf(false) }
     var frozenSpectrum by remember { mutableStateOf<FrozenSpectrumSnapshot?>(null) }
     val permissionStatus = state.microphonePermission
@@ -263,17 +268,25 @@ fun SpectrumScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight && maxWidth >= 700.dp
         Column(modifier = Modifier.fillMaxSize()) {
-            SpectrumTopBar(
-                state = state,
-                settings = settings,
-                viewModel = viewModel,
-                landscape = landscape,
-                frozen = frozenSpectrum,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer(),
+            ) {
+                SpectrumTopBar(
+                    state = state,
+                    settings = settings,
+                    viewModel = viewModel,
+                    landscape = landscape,
+                    fastState = fastState,
+                    frozen = frozenSpectrum,
+                )
+            }
             SpectrumVisualizationArea(
                 state = state,
                 settings = settings,
                 viewModel = viewModel,
+                fastState = fastState,
                 frozenSpectrum = frozenSpectrum,
                 onFrozenSpectrumChange = { frozenSpectrum = it },
                 modifier = Modifier
@@ -378,6 +391,15 @@ private val ValueRowHeight = 26.dp
 /** Gap between the fixed-width value slots. */
 private val ValueSlotGap = 6.dp
 
+/** Display ticker period of the visualization (about 60 fps). */
+private const val DISPLAY_TICK_MS = 16L
+
+/** Refresh period of the live peak values readout, milliseconds. */
+private const val VALUE_REFRESH_MS = 66L
+
+/** Refresh period of the latency breakdown label, milliseconds. */
+private const val LATENCY_REFRESH_MS = 250L
+
 /**
  * Adaptive top bar of the spectrum screen.
  *
@@ -392,6 +414,7 @@ private fun SpectrumTopBar(
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
     landscape: Boolean,
+    fastState: State<SpectrumFastState>,
     frozen: FrozenSpectrumSnapshot?,
 ) {
     if (landscape) {
@@ -410,6 +433,7 @@ private fun SpectrumTopBar(
             ) {
                 SpectrumValuesBlock(
                     state = state,
+                    fastState = fastState,
                     frozen = frozen,
                     modifier = Modifier,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -446,6 +470,7 @@ private fun SpectrumTopBar(
             }
             SpectrumValuesBlock(
                 state = state,
+                fastState = fastState,
                 frozen = frozen,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -663,34 +688,69 @@ private fun TopBarAction(
 @Composable
 private fun SpectrumValuesBlock(
     state: SpectrumUiState,
+    fastState: State<SpectrumFastState>,
     frozen: FrozenSpectrumSnapshot? = null,
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
-    val fast = rememberSpectrumFastState()
+    if (frozen != null) {
+        SpectrumValuesContent(
+            state = state,
+            hasFrame = true,
+            displayFrequency = frozen.peakFrequencyHz,
+            displayLevel = frozen.peakLevelDb,
+            live = frozen.status == SpectrumStatus.Live,
+            modifier = modifier,
+            horizontalAlignment = horizontalAlignment,
+        )
+    } else {
+        val fast = rememberSampledFastState(fastState, VALUE_REFRESH_MS)
+        SpectrumValuesContent(
+            state = state,
+            hasFrame = fast.hasFrame,
+            displayFrequency = fast.peakFrequencyHz,
+            displayLevel = fast.peakLevelDb,
+            live = fast.status == SpectrumStatus.Live,
+            modifier = modifier,
+            horizontalAlignment = horizontalAlignment,
+        )
+    }
+}
+
+/**
+ * Samples the live fast state at a bounded cadence without subscribing the
+ * whole readout to every analysis frame.
+ */
+@Composable
+private fun rememberSampledFastState(
+    fastState: State<SpectrumFastState>,
+    intervalMs: Long,
+): SpectrumFastState {
+    val sampled by produceState(
+        initialValue = SpectrumFastState(),
+        key1 = fastState,
+        key2 = intervalMs,
+    ) {
+        while (true) {
+            value = fastState.value
+            delay(intervalMs)
+        }
+    }
+    return sampled
+}
+
+@Composable
+private fun SpectrumValuesContent(
+    state: SpectrumUiState,
+    hasFrame: Boolean,
+    displayFrequency: Float,
+    displayLevel: Float,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+) {
     val hzUnit = stringResource(Res.string.unit_hz)
     val placeholder = stringResource(Res.string.spectrum_no_value)
-    val durationMs = (fast.intervalSeconds * 1000f).roundToInt().coerceIn(16, 400)
-    val animationSpec = remember(durationMs) {
-        tween<Float>(durationMillis = durationMs, easing = LinearEasing)
-    }
-    val targetFrequency = frozen?.peakFrequencyHz
-        ?: if (fast.hasFrame) fast.peakFrequencyHz else 0f
-    val targetLevel = frozen?.peakLevelDb
-        ?: if (fast.hasFrame) fast.peakLevelDb else SPECTRUM_FLOOR_DB
-    val animatedFrequency by animateFloatAsState(
-        targetValue = targetFrequency,
-        animationSpec = animationSpec,
-        label = "spectrum-peak-frequency",
-    )
-    val animatedLevel by animateFloatAsState(
-        targetValue = targetLevel,
-        animationSpec = animationSpec,
-        label = "spectrum-peak-level",
-    )
-    val displayFrequency = frozen?.peakFrequencyHz ?: animatedFrequency
-    val displayLevel = frozen?.peakLevelDb ?: animatedLevel
-    val hasFrame = frozen != null || fast.hasFrame
     val frequencyText = if (hasFrame) {
         formatFrequencyHz(displayFrequency) + " " + hzUnit
     } else {
@@ -706,11 +766,6 @@ private fun SpectrumValuesBlock(
     } else {
         placeholder
     }
-    val live = if (frozen != null) {
-        frozen.status == SpectrumStatus.Live
-    } else {
-        fast.status == SpectrumStatus.Live
-    }
     val statusText = stringResource(
         if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
     )
@@ -723,15 +778,20 @@ private fun SpectrumValuesBlock(
         else -> Alignment.TopStart
     }
 
-    BoxWithConstraints(
-        modifier = modifier,
+    var availableWidthPx by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = modifier.onSizeChanged { availableWidthPx = it.width },
         contentAlignment = boxAlignment,
     ) {
         val baseSlotsWidth = ValueFrequencySlotWidth.value +
             ValueLevelSlotWidth.value +
             ValueStatusSlotWidth.value
         val baseGapsWidth = ValueSlotGap.value * 2f
-        val availableWidth = maxWidth.value
+        val availableWidth = if (availableWidthPx > 0) {
+            with(density) { availableWidthPx.toDp().value }
+        } else {
+            Float.POSITIVE_INFINITY
+        }
         val maxScale = if (availableWidth.isFinite() && availableWidth > baseGapsWidth) {
             (availableWidth - baseGapsWidth) / baseSlotsWidth
         } else {
@@ -861,7 +921,7 @@ private fun spectrumLatencyText(
         Res.string.spectrum_latency,
         latencyMs,
         fftSamples,
-        hopPercent,
+        "$hopPercent%",
         averagingText,
     )
 }
@@ -917,11 +977,11 @@ private fun SpectrumVisualizationArea(
     state: SpectrumUiState,
     settings: SpectrumSettings,
     viewModel: SpectrumViewModel?,
+    fastState: State<SpectrumFastState>,
     frozenSpectrum: FrozenSpectrumSnapshot?,
     onFrozenSpectrumChange: (FrozenSpectrumSnapshot?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fast = rememberSpectrumFastState()
     val preview = LocalInspectionMode.current
     val holder = remember {
         SpectrumAnimationHolder().also {
@@ -949,40 +1009,51 @@ private fun SpectrumVisualizationArea(
     val onFloorChange: (Float) -> Unit = remember(viewModel) {
         { floor -> viewModel?.setFloorDb(floor) }
     }
-    val hzUnit = stringResource(Res.string.unit_hz)
-    val latencyText = spectrumLatencyText(settings, fast)
-    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit)
-
-    LaunchedEffect(fast.frameIndex) {
-        if (fast.hasFrame) {
-            holder.onNewFrame(fast)
-        } else {
-            holder.clear()
+    LaunchedEffect(holder) {
+        snapshotFlow { fastState.value }.collect { fast ->
+            if (fast.hasFrame) {
+                holder.onNewFrame(fast)
+            } else {
+                holder.clear()
+            }
         }
-        renderVersion.value += 1
     }
 
-    LaunchedEffect(state.spectrumFrozen, fast.frameIndex) {
+    LaunchedEffect(state.spectrumFrozen, fastState) {
         if (!state.spectrumFrozen) {
             currentOnFrozenSpectrumChange(null)
-        } else if (frozenSpectrum == null && fast.hasFrame) {
-            val holdElapsed = if (holder.currentTimestampSeconds() == fast.timestampSeconds) {
-                holder.holdElapsedSeconds()
-            } else {
-                0.0
+        } else if (frozenSpectrum == null) {
+            val fast = fastState.value
+            if (fast.hasFrame) {
+                val holdElapsed = if (holder.currentTimestampSeconds() == fast.timestampSeconds) {
+                    holder.holdElapsedSeconds()
+                } else {
+                    0.0
+                }
+                frozenSpectrumFromFrame(fast, holdElapsed)?.let(currentOnFrozenSpectrumChange)
             }
-            frozenSpectrumFromFrame(fast, holdElapsed)?.let(currentOnFrozenSpectrumChange)
         }
     }
 
-    LaunchedEffect(fast.frameIndex, state.isCapturing, state.holdEnabled, state.spectrumFrozen) {
+    LaunchedEffect(
+        state.isCapturing,
+        state.holdEnabled,
+        state.spectrumFrozen,
+        settings.viewMode,
+    ) {
         if (preview) return@LaunchedEffect
+        val mapVisible = settings.viewMode != SpectrumViewMode.Spectrum
         while (true) {
-            val active = state.isCapturing ||
-                holder.isTransitionActive() ||
-                (!state.spectrumFrozen && holder.isHoldAnimationActive())
+            val active = if (state.spectrumFrozen) {
+                state.isCapturing && mapVisible
+            } else {
+                state.isCapturing ||
+                    holder.isTransitionActive() ||
+                    holder.isHoldAnimationActive()
+            }
             if (!active) break
-            withFrameNanos { tick.value = it }
+            delay(DISPLAY_TICK_MS)
+            tick.value += 1L
         }
     }
 
@@ -1000,7 +1071,7 @@ private fun SpectrumVisualizationArea(
                     onDragFrequency = onGraphDrag,
                     onFloorChange = onFloorChange,
                     withFloorSlider = true,
-                    latencyText = latencyText,
+                    fastState = fastState,
                     frozen = frozenSpectrum,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1010,7 +1081,7 @@ private fun SpectrumVisualizationArea(
                 SpectrumMapPane(
                     state = state,
                     settings = settings,
-                    map = fast.map,
+                    fastState = fastState,
                     holder = holder,
                     tick = tick,
                     renderVersion = renderVersion,
@@ -1019,7 +1090,7 @@ private fun SpectrumVisualizationArea(
                     onDragMap = onMapDrag,
                     onFloorChange = onFloorChange,
                     withFloorSlider = true,
-                    latencyText = latencyText,
+                    latency = true,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1040,7 +1111,7 @@ private fun SpectrumVisualizationArea(
                                 onDragFrequency = onGraphDrag,
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
-                                latencyText = latencyText,
+                                fastState = fastState,
                                 frozen = frozenSpectrum,
                                 modifier = Modifier
                                     .weight(1f)
@@ -1049,7 +1120,7 @@ private fun SpectrumVisualizationArea(
                             SpectrumMapPane(
                                 state = state,
                                 settings = settings,
-                                map = fast.map,
+                                fastState = fastState,
                                 holder = holder,
                                 tick = tick,
                                 renderVersion = renderVersion,
@@ -1076,7 +1147,7 @@ private fun SpectrumVisualizationArea(
                                 onDragFrequency = onGraphDrag,
                                 onFloorChange = onFloorChange,
                                 withFloorSlider = true,
-                                latencyText = latencyText,
+                                fastState = fastState,
                                 frozen = frozenSpectrum,
                                 bottomInset = 2.dp,
                                 showFrequencyLabels = false,
@@ -1087,7 +1158,7 @@ private fun SpectrumVisualizationArea(
                             SpectrumMapPane(
                                 state = state,
                                 settings = settings,
-                                map = fast.map,
+                                fastState = fastState,
                                 holder = holder,
                                 tick = tick,
                                 renderVersion = renderVersion,
@@ -1107,19 +1178,65 @@ private fun SpectrumVisualizationArea(
             }
         }
 
-        if (cursorLine != null) {
-            Text(
-                text = cursorLine,
-                color = Gray,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 16.dp, end = 16.dp),
-            )
-        }
+        SpectrumCursorOverlay(
+            state = state,
+            settings = settings,
+            fastState = fastState,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 16.dp, end = 16.dp)
+                .graphicsLayer(),
+        )
     }
+}
+
+/**
+ * Cursor readout composable that reads the fast state in its own narrow
+ * recomposition scope, so live frames do not recompose the visualization.
+ */
+@Composable
+private fun SpectrumCursorOverlay(
+    state: SpectrumUiState,
+    settings: SpectrumSettings,
+    fastState: State<SpectrumFastState>,
+    modifier: Modifier = Modifier,
+) {
+    if (state.cursor == null) return
+    val fast = fastState.value
+    val hzUnit = stringResource(Res.string.unit_hz)
+    val cursorLine = spectrumCursorLine(state, settings, fast, hzUnit) ?: return
+    Text(
+        text = cursorLine,
+        color = Gray,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Latency breakdown label that reads the fast state in its own narrow
+ * recomposition scope.
+ */
+@Composable
+private fun SpectrumLatencyLabel(
+    settings: SpectrumSettings,
+    fastState: State<SpectrumFastState>,
+    modifier: Modifier = Modifier,
+) {
+    val fast = rememberSampledFastState(fastState, LATENCY_REFRESH_MS)
+    Text(
+        text = spectrumLatencyText(settings, fast),
+        color = Gray,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+        ),
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -1139,7 +1256,7 @@ private fun SpectrumGraphPane(
     onDragFrequency: (Float) -> Unit,
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
-    latencyText: String? = null,
+    fastState: State<SpectrumFastState>,
     frozen: FrozenSpectrumSnapshot? = null,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 22.dp,
@@ -1168,22 +1285,15 @@ private fun SpectrumGraphPane(
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
-        if (latencyText != null) {
-            Text(
-                text = latencyText,
-                color = Gray,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                ),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp)
-                    .padding(bottom = bottomInset + 2.dp),
-            )
-        }
+        SpectrumLatencyLabel(
+            settings = settings,
+            fastState = fastState,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp)
+                .padding(bottom = bottomInset + 2.dp)
+                .graphicsLayer(),
+        )
     }
 }
 
@@ -1194,7 +1304,7 @@ private fun SpectrumGraphPane(
 private fun SpectrumMapPane(
     state: SpectrumUiState,
     settings: SpectrumSettings,
-    map: SpectrumMapState,
+    fastState: State<SpectrumFastState>,
     holder: SpectrumAnimationHolder,
     tick: State<Long>,
     renderVersion: State<Int>,
@@ -1203,7 +1313,7 @@ private fun SpectrumMapPane(
     onDragMap: (Float, Double?) -> Unit,
     onFloorChange: (Float) -> Unit,
     withFloorSlider: Boolean,
-    latencyText: String? = null,
+    latency: Boolean = false,
     modifier: Modifier = Modifier,
     topInset: Dp = 12.dp,
 ) {
@@ -1211,7 +1321,7 @@ private fun SpectrumMapPane(
         SpectrumMapView(
             settings = settings,
             ui = state,
-            map = map,
+            fastState = fastState,
             holder = holder,
             tick = tick,
             renderVersion = renderVersion,
@@ -1229,20 +1339,15 @@ private fun SpectrumMapPane(
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
-        if (latencyText != null) {
-            Text(
-                text = latencyText,
-                color = Gray,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                ),
-                maxLines = 1,
-                softWrap = false,
+        if (latency) {
+            SpectrumLatencyLabel(
+                settings = settings,
+                fastState = fastState,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(bottom = 24.dp)
+                    .graphicsLayer(),
             )
         }
     }

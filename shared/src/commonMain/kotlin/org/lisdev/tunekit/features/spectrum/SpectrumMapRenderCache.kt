@@ -274,10 +274,12 @@ internal class SpectrumMapRenderCache {
         fraction: Float,
         lut: IntArray,
     ) {
+        val fixed = (fraction * 256f).roundToInt().coerceIn(0, 256)
+        val inverse = 256 - fixed
         for (x in 0 until width) {
             val a = before[x].toInt() and 0xFF
             val b = after[x].toInt() and 0xFF
-            val q = (a + (b - a) * fraction).roundToInt().coerceIn(0, 255)
+            val q = (a * inverse + b * fixed + 128) shr 8
             pixels[rowOffset + x] = lut[q]
         }
     }
