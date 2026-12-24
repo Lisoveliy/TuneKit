@@ -408,10 +408,12 @@ private const val LATENCY_REFRESH_MS = 250L
 /**
  * Adaptive top bar of the spectrum screen.
  *
- * Landscape uses one row: mode tabs on the left, the fixed-width peak
- * values in the center and the controls on the right. Portrait uses two
- * compact rows: mode tabs and all controls together on one line, then the
- * peak values. In map-only mode Peak, Hold and Reset are hidden.
+ * Landscape uses one row: mode tabs on the left, the peak values in the
+ * center and the controls on the right, all vertically centered. Portrait
+ * stacks mode tabs, peak values and controls in three compact rows. The
+ * values block itself has two lines: the large frequency with the nearest
+ * note, then the level and Live/Silence status in the secondary label style.
+ * In map-only mode Peak, Hold and Reset are hidden.
  */
 @Composable
 private fun SpectrumTopBar(
@@ -456,23 +458,11 @@ private fun SpectrumTopBar(
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SpectrumModeTabs(
-                    settings = settings,
-                    viewModel = viewModel,
-                    compact = true,
-                )
-                SpectrumControls(
-                    state = state,
-                    settings = settings,
-                    viewModel = viewModel,
-                    compact = true,
-                )
-            }
+            SpectrumModeTabs(
+                settings = settings,
+                viewModel = viewModel,
+                compact = true,
+            )
             SpectrumValuesBlock(
                 state = state,
                 fastState = fastState,
@@ -482,6 +472,18 @@ private fun SpectrumTopBar(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.Start,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpectrumControls(
+                    state = state,
+                    settings = settings,
+                    viewModel = viewModel,
+                    compact = true,
+                )
+            }
         }
     }
 }
@@ -499,12 +501,12 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = if (compact) 2.dp else 8.dp
-    val labelStyle = MaterialTheme.typography.titleSmall
+    val horizontalPadding = if (compact) 4.dp else 8.dp
+    val labelStyle = MaterialTheme.typography.titleMedium
     // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
-    // 9/3 dp vertical split keeps the label itself centered in the tab and
-    // aligned with the text-only top-bar actions.
-    val tabPadding = PaddingValues(start = horizontalPadding, top = 9.dp, end = horizontalPadding, bottom = 3.dp)
+    // 14/8 dp vertical split keeps the label itself centered in the tab and
+    // aligned with the taller text-only top-bar actions.
+    val tabPadding = PaddingValues(start = horizontalPadding, top = 14.dp, end = horizontalPadding, bottom = 8.dp)
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -559,9 +561,9 @@ private fun SpectrumControls(
         !recordEnabled -> DarkGray
         else -> White
     }
-    val actionPadding = if (compact) 1.dp else 4.dp
+    val actionPadding = 4.dp
     val dotGap = if (compact) 2.dp else 4.dp
-    val actionStyle = MaterialTheme.typography.titleSmall
+    val actionStyle = MaterialTheme.typography.titleMedium
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
     }
@@ -652,12 +654,12 @@ private fun TopBarAction(
     dotColor: Color? = null,
     horizontalPadding: Dp = 6.dp,
     dotGap: Dp = 4.dp,
-    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall,
+    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     Row(
         modifier = Modifier
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = horizontalPadding, vertical = 8.dp),
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -679,12 +681,12 @@ private fun TopBarAction(
 }
 
 /**
- * Main peak values of the top bar: fixed-width slots for frequency + note,
- * level and Live/Silence status. Slot widths, row height and font sizes
- * follow the system font scale (capped by the available width) so larger
- * accessibility fonts do not overflow the slots, while the widths still
- * stay static regardless of the number of digits. All values are centered
- * vertically inside the row.
+ * Main peak values of the top bar in two lines: the large frequency with the
+ * nearest note on the first line, the level and Live/Silence status on the
+ * second line. Slot widths stay static regardless of the number of digits;
+ * secondary values use the tuner's secondary label style. Slot widths, row
+ * height and font sizes follow the system font scale (capped by the
+ * available width) so larger accessibility fonts do not overflow the slots.
  */
 @Composable
 private fun SpectrumValuesBlock(
@@ -784,17 +786,17 @@ private fun SpectrumValuesContent(
         modifier = modifier.onSizeChanged { availableWidthPx = it.width },
         contentAlignment = boxAlignment,
     ) {
-        val baseSlotsWidth = ValueFrequencySlotWidth.value +
-            ValueLevelSlotWidth.value +
-            ValueStatusSlotWidth.value
-        val baseGapsWidth = ValueSlotGap.value * 2f
+        val baseRowWidth = maxOf(
+            ValueFrequencySlotWidth.value,
+            ValueLevelSlotWidth.value + ValueSlotGap.value + ValueStatusSlotWidth.value,
+        )
         val availableWidth = if (availableWidthPx > 0) {
             with(density) { availableWidthPx.toDp().value }
         } else {
             Float.POSITIVE_INFINITY
         }
-        val maxScale = if (availableWidth.isFinite() && availableWidth > baseGapsWidth) {
-            (availableWidth - baseGapsWidth) / baseSlotsWidth
+        val maxScale = if (availableWidth.isFinite() && availableWidth > 0f) {
+            availableWidth / baseRowWidth
         } else {
             desiredScale
         }
@@ -808,68 +810,58 @@ private fun SpectrumValuesContent(
         val rowHeight = ValueRowHeight * scale
         val frequencyStyle = MaterialTheme.typography.displayMedium
         val secondaryStyle = MaterialTheme.typography.titleSmall
+        val secondaryFontSize = (secondaryStyle.fontSize.value * spScale).sp
 
         Column(horizontalAlignment = horizontalAlignment) {
             Row(
+                modifier = Modifier
+                    .width(frequencySlotWidth)
+                    .height(rowHeight),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ValueSlotGap),
             ) {
-                Row(
-                    modifier = Modifier
-                        .width(frequencySlotWidth)
-                        .height(rowHeight),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = frequencyText,
-                        color = if (hasFrame) White else Gray,
-                        style = frequencyStyle.copy(
-                            fontSize = (frequencyStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.width(frequencyTextWidth),
-                    )
-                    Spacer(Modifier.width(4.dp * scale))
-                    Text(
-                        text = noteText,
-                        color = Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.width(noteWidth),
-                    )
-                }
+                Text(
+                    text = frequencyText,
+                    color = if (hasFrame) White else Gray,
+                    style = frequencyStyle.copy(
+                        fontSize = (frequencyStyle.fontSize.value * spScale).sp,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(frequencyTextWidth),
+                )
+                Spacer(Modifier.width(4.dp * scale))
+                Text(
+                    text = noteText,
+                    color = Gray,
+                    style = secondaryStyle.copy(fontSize = secondaryFontSize),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(noteWidth),
+                )
+            }
+            Spacer(Modifier.height(2.dp * scale))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .width(levelSlotWidth)
-                        .height(rowHeight),
+                    modifier = Modifier.width(levelSlotWidth),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
                         text = levelText,
                         color = if (hasFrame) White else Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
+                        style = secondaryStyle.copy(fontSize = secondaryFontSize),
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
+                Spacer(Modifier.width(ValueSlotGap * scale))
                 Box(
-                    modifier = Modifier
-                        .width(statusSlotWidth)
-                        .height(rowHeight),
+                    modifier = Modifier.width(statusSlotWidth),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
                         text = statusText,
                         color = if (live) AccentGreen else Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
+                        style = secondaryStyle.copy(fontSize = secondaryFontSize),
                         maxLines = 1,
                         softWrap = false,
                     )
