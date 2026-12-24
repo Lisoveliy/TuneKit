@@ -165,6 +165,31 @@ class SpectrumMapRenderCacheTest {
     }
 
     @Test
+    fun frozenSnapshotUsesExactFrameData() {
+        val levels = floatArrayOf(-30f, -50f)
+        val state = SpectrumFastState(
+            frameIndex = 7,
+            levelsDb = levels,
+            peakFrequencyHz = 440f,
+            peakLevelDb = -30f,
+            status = SpectrumStatus.Live,
+            timestampSeconds = 12.5,
+            fftSizeSamples = 1024,
+            sampleRateHz = 44_100,
+        )
+
+        val frozen = frozenSpectrumFromFrame(state, holdElapsedSeconds = 0.25f.toDouble())!!
+
+        assertEquals(440f, frozen.peakFrequencyHz)
+        assertEquals(-30f, frozen.peakLevelDb)
+        assertEquals(SpectrumStatus.Live, frozen.status)
+        assertEquals(0.25, frozen.holdElapsedSeconds, 1e-6)
+        assertTrue(levels.contentEquals(frozen.levelsDb))
+        assertEquals(false, levels === frozen.levelsDb)
+        assertEquals(null, frozenSpectrumFromFrame(SpectrumFastState(), 0.0))
+    }
+
+    @Test
     fun holderDetectsFiniteAndInfiniteHoldAnimations() {
         val holder = SpectrumAnimationHolder()
         val finite = PeakHoldSnapshot(

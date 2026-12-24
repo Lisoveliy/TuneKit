@@ -707,7 +707,7 @@ private fun SpectrumValuesBlock(
         placeholder
     }
     val live = if (frozen != null) {
-        frozen.peakLevelDb >= SPECTRUM_SILENCE_THRESHOLD_DB
+        frozen.status == SpectrumStatus.Live
     } else {
         fast.status == SpectrumStatus.Live
     }
@@ -965,30 +965,13 @@ private fun SpectrumVisualizationArea(
     LaunchedEffect(state.spectrumFrozen, fast.frameIndex) {
         if (!state.spectrumFrozen) {
             currentOnFrozenSpectrumChange(null)
-        } else if (frozenSpectrum == null && holder.hasFrame()) {
-            val current = holder.currentLevels()
-            val previous = holder.previousLevels()
-            val alpha = holder.interpolationAlpha()
-            val levels = if (current.isEmpty()) {
-                FloatArray(0)
-            } else if (previous != null && previous.size == current.size) {
-                FloatArray(current.size) { index ->
-                    val a = previous[index].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
-                    val b = current[index].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
-                    a + (b - a) * alpha
-                }
+        } else if (frozenSpectrum == null && fast.hasFrame) {
+            val holdElapsed = if (holder.currentTimestampSeconds() == fast.timestampSeconds) {
+                holder.holdElapsedSeconds()
             } else {
-                current.copyOf()
+                0.0
             }
-            currentOnFrozenSpectrumChange(
-                FrozenSpectrumSnapshot(
-                    levelsDb = levels,
-                    peakFrequencyHz = holder.displayPeakFrequency(alpha),
-                    peakLevelDb = holder.displayPeakLevel(alpha),
-                    peakHold = holder.peakHoldSnapshot(),
-                    holdElapsedSeconds = holder.holdElapsedSeconds(),
-                ),
-            )
+            frozenSpectrumFromFrame(fast, holdElapsed)?.let(currentOnFrozenSpectrumChange)
         }
     }
 
