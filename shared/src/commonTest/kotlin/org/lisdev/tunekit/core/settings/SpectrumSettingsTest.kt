@@ -19,10 +19,24 @@ class SpectrumSettingsTest {
         assertEquals(SpectrumOverlap.Percent50, settings.overlap)
         assertEquals(SpectrumAveraging.Ms100, settings.averaging)
         assertEquals(SpectrumScale.Log, settings.scale)
+        assertEquals(SpectrumDbfsScale.Linear, settings.dbfsScale)
         assertEquals(-100f, settings.floorDb)
         assertEquals(SpectrumPeakHold.Seconds1, settings.peakHold)
-        assertEquals(SpectrumMapHistory.Seconds10, settings.mapHistory)
+        assertEquals(10, settings.mapHistorySeconds)
         assertEquals(SpectrumRecordFormat.WavAndPng, settings.recordFormat)
+    }
+
+    @Test
+    fun withMapHistorySecondsClampsToSliderRange() {
+        assertEquals(2, SpectrumSettings().withMapHistorySeconds(-5).mapHistorySeconds)
+        assertEquals(60, SpectrumSettings().withMapHistorySeconds(999).mapHistorySeconds)
+        assertEquals(37, SpectrumSettings().withMapHistorySeconds(37).mapHistorySeconds)
+    }
+
+    @Test
+    fun mapHistoryOutsideSupportedRangeIsRejectedAtConstruction() {
+        assertFailsWith<IllegalArgumentException> { SpectrumSettings(mapHistorySeconds = 1) }
+        assertFailsWith<IllegalArgumentException> { SpectrumSettings(mapHistorySeconds = 61) }
     }
 
     @Test

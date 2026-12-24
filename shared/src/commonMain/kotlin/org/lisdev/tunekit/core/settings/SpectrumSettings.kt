@@ -109,19 +109,17 @@ enum class SpectrumPeakHold(val seconds: Int?) {
 }
 
 /**
- * Visible history duration of the waterfall map.
- *
- * @property seconds History length in seconds.
+ * Vertical scale layout of the dBFS level axis.
  */
-enum class SpectrumMapHistory(val seconds: Int) {
-    /** 5 s of history. */
-    Seconds5(5),
+enum class SpectrumDbfsScale {
+    /** Evenly spaced dBFS values (0, −20, −40, …). */
+    Linear,
 
-    /** 10 s of history. */
-    Seconds10(10),
-
-    /** 30 s of history. */
-    Seconds30(30),
+    /**
+     * Logarithmically spread dBFS values: the range near 0 dBFS is expanded
+     * and the range toward the floor is compressed.
+     */
+    Logarithmic,
 }
 
 /** Items saved by the spectrum analyzer recording. */
@@ -151,9 +149,10 @@ enum class SpectrumRecordFormat {
  * @property overlap Overlap of consecutive FFT windows.
  * @property averaging Exponential averaging time constant.
  * @property scale Frequency axis scale.
+ * @property dbfsScale Vertical dBFS scale layout of the graph and map.
  * @property floorDb Bottom of the dBFS axis.
  * @property peakHold Peak-hold duration.
- * @property mapHistory Visible history length of the map.
+ * @property mapHistorySeconds Visible history length of the map in seconds.
  * @property recordFormat Files produced by the recording button.
  */
 data class SpectrumSettings(
@@ -162,16 +161,30 @@ data class SpectrumSettings(
     val overlap: SpectrumOverlap = SpectrumOverlap.Percent50,
     val averaging: SpectrumAveraging = SpectrumAveraging.Ms100,
     val scale: SpectrumScale = SpectrumScale.Log,
+    val dbfsScale: SpectrumDbfsScale = SpectrumDbfsScale.Linear,
     val floorDb: Float = DEFAULT_FLOOR_DB,
     val peakHold: SpectrumPeakHold = SpectrumPeakHold.Seconds1,
-    val mapHistory: SpectrumMapHistory = SpectrumMapHistory.Seconds10,
+    val mapHistorySeconds: Int = DEFAULT_MAP_HISTORY_SECONDS,
     val recordFormat: SpectrumRecordFormat = SpectrumRecordFormat.WavAndPng,
 ) {
     init {
         require(floorDb in FLOOR_MIN_DB..FLOOR_MAX_DB) {
             "Floor $floorDb dBFS must be within $FLOOR_MIN_DB..$FLOOR_MAX_DB"
         }
+        require(mapHistorySeconds in MAP_HISTORY_MIN_SECONDS..MAP_HISTORY_MAX_SECONDS) {
+            "Map history $mapHistorySeconds s must be within " +
+                "$MAP_HISTORY_MIN_SECONDS..$MAP_HISTORY_MAX_SECONDS"
+        }
     }
+
+    /**
+     * Returns a copy with the map history clamped to the supported slider
+     * range.
+     *
+     * @param value Requested map history in seconds.
+     */
+    fun withMapHistorySeconds(value: Int): SpectrumSettings =
+        copy(mapHistorySeconds = value.coerceIn(MAP_HISTORY_MIN_SECONDS, MAP_HISTORY_MAX_SECONDS))
 
     /**
      * Returns a copy with the floor clamped to the supported range and
@@ -198,5 +211,14 @@ data class SpectrumSettings(
 
         /** Default floor of the dBFS scale. */
         const val DEFAULT_FLOOR_DB = -100f
+
+        /** Lowest supported map history in seconds. */
+        const val MAP_HISTORY_MIN_SECONDS = 2
+
+        /** Highest supported map history in seconds. */
+        const val MAP_HISTORY_MAX_SECONDS = 60
+
+        /** Default map history in seconds. */
+        const val DEFAULT_MAP_HISTORY_SECONDS = 10
     }
 }

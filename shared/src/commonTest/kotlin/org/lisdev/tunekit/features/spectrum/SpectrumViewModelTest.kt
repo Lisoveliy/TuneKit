@@ -17,6 +17,7 @@ import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.settings.SpectrumAveraging
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumFftSize
 import org.lisdev.tunekit.core.settings.SpectrumOverlap
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
@@ -191,6 +192,71 @@ class SpectrumViewModelTest {
         assertNotNull(fast.peak)
         assertEquals(1, fast.map.rows.size)
         assertTrue(fast.levelsDb.all { it == SPECTRUM_FLOOR_DB })
+    }
+
+    /** Reset and Peak toggles clear stale peak curves from a frozen graph. */
+    @Test
+    fun frozenGraphClearsPeakHoldOnResetAndPeakToggle() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        val capture = captures.single()
+        val tone = sine(47.0 * sampleRate / 1024, 1024)
+
+        capture.send(tone)
+        runCurrent()
+        assertNotNull(viewModel.fastState.value.peakHold)
+        viewModel.setSpectrumFrozen(true)
+        val frozen = assertNotNull(viewModel.uiState.value.frozenSpectrum)
+        assertNotNull(frozen.peakHold)
+        val frozenLevels = frozen.levelsDb.copyOf()
+
+        viewModel.resetPeakHold()
+        runCurrent()
+        assertNull(viewModel.fastState.value.peakHold)
+        val frozenAfterReset = assertNotNull(viewModel.uiState.value.frozenSpectrum)
+        assertNull(frozenAfterReset.peakHold)
+        assertTrue(frozenLevels.contentEquals(frozenAfterReset.levelsDb))
+
+        // The map keeps receiving rows and live peak hold accumulates while
+        // the graph stays frozen; the frozen curve stays clear.
+        val rowsBefore = viewModel.fastState.value.map.rows.size
+        capture.send(tone.copyOfRange(0, 512))
+        runCurrent()
+        assertTrue(viewModel.fastState.value.map.rows.size > rowsBefore)
+        assertNotNull(viewModel.fastState.value.peakHold)
+        assertNull(viewModel.uiState.value.frozenSpectrum?.peakHold)
+
+        viewModel.setSpectrumFrozen(false)
+        capture.send(tone.copyOfRange(0, 512))
+        runCurrent()
+        viewModel.setSpectrumFrozen(true)
+        assertNotNull(viewModel.uiState.value.frozenSpectrum?.peakHold)
+
+        viewModel.setHoldEnabled(false)
+        assertNull(viewModel.uiState.value.frozenSpectrum?.peakHold)
+        viewModel.setHoldEnabled(true)
+        assertNull(viewModel.uiState.value.frozenSpectrum?.peakHold)
+        runCurrent()
+        capture.send(tone.copyOfRange(0, 512))
+        runCurrent()
+        assertNotNull(viewModel.fastState.value.peakHold)
+        assertNull(viewModel.uiState.value.frozenSpectrum?.peakHold)
     }
 
     /** Hold toggles accumulation and Reset clears held peaks. */
@@ -607,6 +673,29 @@ class SpectrumViewModelTest {
         assertEquals(-120f, repository.settings.value.floorDb)
     }
 
+    /** Map-history updates clamp to the 2..60 s slider range and persist. */
+    @Test
+    fun mapHistoryUpdatesClampAndPersist() = runTest {
+        val repository = newRepository()
+        val viewModel = newViewModel(
+            repository = repository,
+            captureFactory = { FakeSpectrumCapture() },
+        )
+        runCurrent()
+
+        viewModel.setMapHistorySeconds(37)
+        runCurrent()
+        assertEquals(37, repository.settings.value.mapHistorySeconds)
+
+        viewModel.setMapHistorySeconds(1)
+        runCurrent()
+        assertEquals(2, repository.settings.value.mapHistorySeconds)
+
+        viewModel.setMapHistorySeconds(999)
+        runCurrent()
+        assertEquals(60, repository.settings.value.mapHistorySeconds)
+    }
+
     /** Starts a configured 1024-sample recording and feeds one frame. */
     private fun TestScope.prepareRecording(
         format: SpectrumRecordFormat,
@@ -701,6 +790,7 @@ class SpectrumViewModelTest {
         assertEquals(2f, model.durationSeconds, 0.1f)
         assertEquals(fftSize, model.fftSize)
         assertEquals(-100f, model.floorDb)
+        assertEquals(SpectrumDbfsScale.Linear, model.dbfsScale)
         assertEquals(513, model.rows.row(0).levelsQ.size)
         assertTrue(recordingSession.cancelled)
         assertTrue(backend.mapBuffers.single().closed)
@@ -799,8 +889,10 @@ class SpectrumViewModelTest {
         runCurrent()
 
         viewModel.setFloorDb(-40f)
+        viewModel.setMapHistorySeconds(45)
         runCurrent()
         assertEquals(-100f, repository.settings.value.floorDb)
+        assertEquals(10, repository.settings.value.mapHistorySeconds)
 
         repository.update {
             it.copy(
@@ -808,6 +900,8 @@ class SpectrumViewModelTest {
                 overlap = SpectrumOverlap.Percent75,
                 averaging = SpectrumAveraging.Ms1000,
                 scale = SpectrumScale.Linear,
+                dbfsScale = SpectrumDbfsScale.Logarithmic,
+                mapHistorySeconds = 45,
             )
         }
         runCurrent()
@@ -816,7 +910,9 @@ class SpectrumViewModelTest {
         assertEquals(SpectrumOverlap.Percent50, locked.overlap)
         assertEquals(SpectrumAveraging.Off, locked.averaging)
         assertEquals(SpectrumScale.Log, locked.scale)
+        assertEquals(SpectrumDbfsScale.Linear, locked.dbfsScale)
         assertEquals(-100f, locked.floorDb)
+        assertEquals(10, locked.mapHistorySeconds)
         assertEquals(1, captures.size)
         assertFalse(captures[0].stopped)
 

@@ -14,7 +14,7 @@ import org.lisdev.tunekit.core.settings.TunerSettings
 internal const val SPECTRUM_SILENCE_THRESHOLD_DB: Float = -80f
 
 /** Maximum map history duration kept in memory, seconds. */
-internal const val SPECTRUM_MAX_MAP_HISTORY_SECONDS: Float = 30f
+internal const val SPECTRUM_MAX_MAP_HISTORY_SECONDS: Float = 60f
 
 /** Signal status shown in the values block of the spectrum screen. */
 enum class SpectrumStatus {

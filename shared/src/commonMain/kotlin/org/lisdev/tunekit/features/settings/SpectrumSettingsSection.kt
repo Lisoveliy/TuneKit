@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.settings.SpectrumAveraging
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumFftSize
-import org.lisdev.tunekit.core.settings.SpectrumMapHistory
 import org.lisdev.tunekit.core.settings.SpectrumOverlap
 import org.lisdev.tunekit.core.settings.SpectrumPeakHold
 import org.lisdev.tunekit.core.settings.SpectrumRecordFormat
@@ -19,9 +19,9 @@ import org.lisdev.tunekit.core.settings.SpectrumSettings
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.settings_section_spectrum
 import tunekit.shared.generated.resources.spectrum_averaging
+import tunekit.shared.generated.resources.spectrum_dbfs_scale
 import tunekit.shared.generated.resources.spectrum_fft_size
 import tunekit.shared.generated.resources.spectrum_fft_size_description
-import tunekit.shared.generated.resources.spectrum_map_history
 import tunekit.shared.generated.resources.spectrum_overlap_description
 import tunekit.shared.generated.resources.spectrum_option_infinite
 import tunekit.shared.generated.resources.spectrum_option_linear
@@ -40,11 +40,12 @@ import tunekit.shared.generated.resources.spectrum_scale
 
 /**
  * Section of the global settings screen with the rarely changed spectrum
- * analyzer settings: FFT size, overlap, averaging, frequency scale, peak
- * hold time, map history and recording format. The floor slider, display
- * mode, peak hold toggle/reset and recording button stay on the spectrum
- * screen itself; the `Spectrum` section is the anchor the navigation jumps
- * to when the user opens the settings from the spectrum tab.
+ * analyzer settings: FFT size, overlap, averaging, frequency scale, dBFS
+ * scale, peak hold time and recording format. The floor slider, map history
+ * slider, display mode, peak hold toggle/reset and recording button stay on
+ * the spectrum screen itself; the `Spectrum` section is the anchor the
+ * navigation jumps to when the user opens the settings from the spectrum
+ * tab.
  *
  * @param settings Current spectrum settings.
  * @param onUpdate Callback applying a transformation to the settings.
@@ -80,8 +81,11 @@ internal fun SpectrumSettingsSection(
             else -> stringResource(Res.string.spectrum_option_seconds, seconds)
         }
     }
-    val historyOptions = SpectrumMapHistory.entries.map {
-        it to stringResource(Res.string.spectrum_option_seconds, it.seconds)
+    val dbfsScaleOptions = SpectrumDbfsScale.entries.map {
+        it to when (it) {
+            SpectrumDbfsScale.Linear -> stringResource(Res.string.spectrum_option_linear)
+            SpectrumDbfsScale.Logarithmic -> stringResource(Res.string.spectrum_option_log)
+        }
     }
     val recordOptions = SpectrumRecordFormat.entries.map {
         it to when (it) {
@@ -121,16 +125,16 @@ internal fun SpectrumSettingsSection(
             onSelect = { value -> onUpdate { it.copy(scale = value) } },
         )
         SettingsOptionRow(
+            label = stringResource(Res.string.spectrum_dbfs_scale),
+            options = dbfsScaleOptions,
+            selected = settings.dbfsScale,
+            onSelect = { value -> onUpdate { it.copy(dbfsScale = value) } },
+        )
+        SettingsOptionRow(
             label = stringResource(Res.string.spectrum_peak_hold),
             options = peakHoldOptions,
             selected = settings.peakHold,
             onSelect = { value -> onUpdate { it.copy(peakHold = value) } },
-        )
-        SettingsOptionRow(
-            label = stringResource(Res.string.spectrum_map_history),
-            options = historyOptions,
-            selected = settings.mapHistory,
-            onSelect = { value -> onUpdate { it.copy(mapHistory = value) } },
         )
         SettingsOptionRow(
             label = stringResource(Res.string.spectrum_record_format),

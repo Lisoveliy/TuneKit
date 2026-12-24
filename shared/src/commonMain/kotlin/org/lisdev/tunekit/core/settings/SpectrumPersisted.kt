@@ -22,9 +22,10 @@ internal data class SpectrumSettingsDto(
     val overlap: String = SpectrumOverlap.Percent50.name,
     val averaging: String = SpectrumAveraging.Ms100.name,
     val scale: String = SpectrumScale.Log.name,
+    val dbfsScale: String = SpectrumDbfsScale.Linear.name,
     val floorDb: Float = SpectrumSettings.DEFAULT_FLOOR_DB,
     val peakHold: String = SpectrumPeakHold.Seconds1.name,
-    val mapHistory: String = SpectrumMapHistory.Seconds10.name,
+    val mapHistorySeconds: Int = SpectrumSettings.DEFAULT_MAP_HISTORY_SECONDS,
     val recordFormat: String = SpectrumRecordFormat.WavAndPng.name,
 )
 
@@ -44,7 +45,9 @@ internal data class SpectrumStateDto(
  * A broken document decodes to `null` so the caller never overwrites
  * possibly intact data; a single malformed or unknown field falls back to
  * its default without invalidating the neighbouring fields, and the floor
- * is clamped/snapped to the supported slider range.
+ * and map history are clamped to their supported ranges. The legacy
+ * enum-based `mapHistory` field (`Seconds5`/`Seconds10`/`Seconds30`) is
+ * migrated to `mapHistorySeconds` on read.
  */
 internal object SpectrumPersistedCodec {
 
@@ -83,29 +86,59 @@ internal object SpectrumPersistedCodec {
             else -> return null
         }
         val defaults = SpectrumSettingsDto()
+        val legacyHistory = settingsObject.fieldOrNull("mapHistory")?.takeIf { it.isString }?.contentOrNull
+        val historySeconds = settingsObject.fieldAsInt("mapHistorySeconds", Int.MIN_VALUE).let { value ->
+            when {
+                value != Int.MIN_VALUE -> value
+                legacyHistory != null -> legacyMapHistorySeconds(legacyHistory)
+                    ?: SpectrumSettings.DEFAULT_MAP_HISTORY_SECONDS
+                else -> defaults.mapHistorySeconds
+            }
+        }
         val dto = SpectrumSettingsDto(
             viewMode = settingsObject.fieldAsString("viewMode", defaults.viewMode),
             fftSize = settingsObject.fieldAsString("fftSize", defaults.fftSize),
             overlap = settingsObject.fieldAsString("overlap", defaults.overlap),
             averaging = settingsObject.fieldAsString("averaging", defaults.averaging),
             scale = settingsObject.fieldAsString("scale", defaults.scale),
+            dbfsScale = settingsObject.fieldAsString("dbfsScale", defaults.dbfsScale),
             floorDb = settingsObject.fieldAsFloat("floorDb", defaults.floorDb),
             peakHold = settingsObject.fieldAsString("peakHold", defaults.peakHold),
-            mapHistory = settingsObject.fieldAsString("mapHistory", defaults.mapHistory),
+            mapHistorySeconds = historySeconds,
             recordFormat = settingsObject.fieldAsString("recordFormat", defaults.recordFormat),
         )
         dto.toSettings()
     }.getOrNull()
 
+    /** Reads a raw JSON field, or `null` when it is missing. */
+    private fun JsonObject.fieldOrNull(field: String): JsonPrimitive? = get(field) as? JsonPrimitive
+
     /** Reads a string field; missing, null or non-string values fall back. */
-    private fun JsonObject.fieldAsString(field: String, default: String): String = (get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: default
+    private fun JsonObject.fieldAsString(field: String, default: String): String =
+        fieldOrNull(field)?.takeIf { it.isString }?.contentOrNull ?: default
+
+    /**
+     * Reads an integer field; missing or unparseable values fall back to
+     * [default].
+     */
+    private fun JsonObject.fieldAsInt(field: String, default: Int): Int =
+        fieldOrNull(field)?.takeIf { !it.isString }?.contentOrNull?.toIntOrNull() ?: default
 
     /**
      * Reads a float field; missing or unparseable values fall back to
      * [default]. A non-finite literal is passed through so [SpectrumSettings.withFloorDb]
      * replaces it with the default instead of leaking NaN/infinity.
      */
-    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float = (get(field) as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toFloatOrNull() ?: default
+    private fun JsonObject.fieldAsFloat(field: String, default: Float): Float =
+        fieldOrNull(field)?.takeIf { !it.isString }?.contentOrNull?.toFloatOrNull() ?: default
+
+    /** Maps the removed legacy map-history enum names to seconds. */
+    private fun legacyMapHistorySeconds(name: String): Int? = when (name) {
+        "Seconds5" -> 5
+        "Seconds10" -> 10
+        "Seconds30" -> 30
+        else -> null
+    }
 }
 
 /** Converts the domain settings into the persisted DTO. */
@@ -115,15 +148,16 @@ private fun SpectrumSettings.toDto(): SpectrumSettingsDto = SpectrumSettingsDto(
     overlap = overlap.name,
     averaging = averaging.name,
     scale = scale.name,
+    dbfsScale = dbfsScale.name,
     floorDb = floorDb.takeIf { it.isFinite() } ?: SpectrumSettings.DEFAULT_FLOOR_DB,
     peakHold = peakHold.name,
-    mapHistory = mapHistory.name,
+    mapHistorySeconds = mapHistorySeconds,
     recordFormat = recordFormat.name,
 )
 
 /**
  * Converts a decoded DTO into the domain model, falling back to defaults for
- * unknown enum names and sanitizing the floor.
+ * unknown enum names and sanitizing the floor and map history.
  */
 private fun SpectrumSettingsDto.toSettings(): SpectrumSettings {
     val defaults = SpectrumSettings()
@@ -135,12 +169,14 @@ private fun SpectrumSettingsDto.toSettings(): SpectrumSettings {
             overlap = enumOrDefault(overlap, defaults.overlap),
             averaging = enumOrDefault(averaging, defaults.averaging),
             scale = enumOrDefault(scale, defaults.scale),
+            dbfsScale = enumOrDefault(dbfsScale, defaults.dbfsScale),
             peakHold = enumOrDefault(peakHold, defaults.peakHold),
-            mapHistory = enumOrDefault(mapHistory, defaults.mapHistory),
             recordFormat = enumOrDefault(recordFormat, defaults.recordFormat),
         )
         .withFloorDb(safeFloor)
+        .withMapHistorySeconds(mapHistorySeconds)
 }
 
 /** Resolves an enum value by name, falling back to [default] on unknown names. */
-private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T = enumValues<T>().firstOrNull { it.name == name } ?: default
+private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T =
+    enumValues<T>().firstOrNull { it.name == name } ?: default

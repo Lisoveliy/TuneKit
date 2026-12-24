@@ -5,6 +5,7 @@ import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
 import org.lisdev.tunekit.core.dsp.PeakHoldSnapshot
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.dsp.quantizeDbfs
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -89,6 +90,46 @@ class SpectrumMapRenderCacheTest {
 
         assertTrue(high[0] != 0xFF000000.toInt())
         assertEquals(0xFF000000.toInt(), low[0], "Level equal to the floor is black")
+    }
+
+    @Test
+    fun logarithmicDbfsScaleChangesMapColorMapping() {
+        val floorDb = -100f
+        val linear = buildSpectrumGrayLut(floorDb, SpectrumDbfsScale.Linear)
+        val logarithmic = buildSpectrumGrayLut(floorDb, SpectrumDbfsScale.Logarithmic)
+        val q = quantizeDbfs(-20f)
+        val linearGray = (linear[q] ushr 16) and 0xFF
+        val logGray = (logarithmic[q] ushr 16) and 0xFF
+        assertTrue(linearGray > 190, "Linear gray at -20 dBFS: $linearGray")
+        assertTrue(logGray < linearGray, "Log dBFS scale compresses lower levels")
+        assertEquals(0xFF, (logarithmic[255] ushr 16) and 0xFF)
+        assertEquals(0xFF000000.toInt(), logarithmic[0])
+    }
+
+    @Test
+    fun renderCacheRecomputesColorsOnDbfsScaleChange() {
+        val cache = SpectrumMapRenderCache()
+        val rows = persistentListOf(uniformRow(0.0, -20f))
+        cache.update(rows, width = 1, fftSize = 1024, scale = FrequencyAxisScale.Linear)
+        val linear = IntArray(1)
+        val logarithmic = IntArray(1)
+
+        cache.fillPixels(
+            linear, 1, 1,
+            newestDisplayTimeSeconds = 0.5,
+            historySeconds = 1f,
+            floorDb = -100f,
+            dbfsScale = SpectrumDbfsScale.Linear,
+        )
+        cache.fillPixels(
+            logarithmic, 1, 1,
+            newestDisplayTimeSeconds = 0.5,
+            historySeconds = 1f,
+            floorDb = -100f,
+            dbfsScale = SpectrumDbfsScale.Logarithmic,
+        )
+
+        assertTrue(linear[0] != logarithmic[0])
     }
 
     private fun state(

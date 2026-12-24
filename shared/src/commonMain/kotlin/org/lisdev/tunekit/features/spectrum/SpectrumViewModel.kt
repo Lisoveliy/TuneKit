@@ -159,6 +159,14 @@ class SpectrumViewModel internal constructor(
     /** Held-peak tracker; guarded by [analysisMutex]. */
     private var peakHoldTracker: SmoothPeakHoldTracker = createPeakHoldTracker(previousSettings)
 
+    /**
+     * Pending clear of [peakHoldTracker] requested by the UI. Consumed under
+     * [analysisMutex] either by the next analysis frame or by the reset
+     * coroutine, so no frame can reintroduce stale peaks after the clear.
+     */
+    @Volatile
+    private var pendingHoldReset = false
+
     /** Waterfall rows; guarded by [analysisMutex]. */
     private var mapRows: PersistentList<SpectrumMapRow> = persistentListOf()
 
@@ -241,6 +249,18 @@ class SpectrumViewModel internal constructor(
     fun setFloorDb(floorDb: Float) {
         if (recordingActive) return
         repository.update { it.withFloorDb(floorDb) }
+    }
+
+    /**
+     * Sets the visible map history in seconds, clamped to the supported
+     * slider range and persisted through the shared repository. Ignored
+     * while a recording locks the spectrum controls.
+     *
+     * @param seconds Requested map history in seconds.
+     */
+    fun setMapHistorySeconds(seconds: Int) {
+        if (recordingActive) return
+        repository.update { it.withMapHistorySeconds(seconds) }
     }
 
     /**
@@ -364,12 +384,7 @@ class SpectrumViewModel internal constructor(
     fun setHoldEnabled(enabled: Boolean) {
         if (_uiState.value.holdEnabled == enabled) return
         _uiState.update { it.copy(holdEnabled = enabled) }
-        _fastState.update { it.copy(peakHold = null) }
-        scope.launch {
-            analysisMutex.withLock {
-                peakHoldTracker.reset()
-            }
-        }
+        requestPeakHoldReset()
     }
 
     /**
@@ -402,10 +417,55 @@ class SpectrumViewModel internal constructor(
      */
     fun resetPeakHold() {
         clearCursor()
+        requestPeakHoldReset()
+    }
+
+    /**
+     * Requests clearing of all held peaks. The visible state is cleared
+     * immediately, including the peak-hold curve of a frozen graph snapshot;
+     * the tracker itself is reset under [analysisMutex] so an in-flight
+     * frame can never publish stale peaks after the reset.
+     */
+    private fun requestPeakHoldReset() {
+        pendingHoldReset = true
         _fastState.update { it.copy(peakHold = null) }
+        clearFrozenPeakHold()
         scope.launch {
             analysisMutex.withLock {
-                peakHoldTracker.reset()
+                if (pendingHoldReset) {
+                    peakHoldTracker.reset()
+                    pendingHoldReset = false
+                    _fastState.update { it.copy(peakHold = null) }
+                }
+            }
+        }
+    }
+
+    /** Consumes a pending peak-hold reset while already holding [analysisMutex]. */
+    private fun applyPendingHoldResetLocked() {
+        if (!pendingHoldReset) return
+        peakHoldTracker.reset()
+        pendingHoldReset = false
+        _fastState.update { it.copy(peakHold = null) }
+    }
+
+    /** Removes the peak-hold curve from the frozen graph snapshot, if any. */
+    private fun clearFrozenPeakHold() {
+        _uiState.update { state ->
+            val frozen = state.frozenSpectrum ?: return@update state
+            if (frozen.peakHold == null) {
+                state
+            } else {
+                state.copy(
+                    frozenSpectrum = FrozenSpectrumSnapshot(
+                        levelsDb = frozen.levelsDb,
+                        peakFrequencyHz = frozen.peakFrequencyHz,
+                        peakLevelDb = frozen.peakLevelDb,
+                        peakHold = null,
+                        holdElapsedSeconds = frozen.holdElapsedSeconds,
+                        status = frozen.status,
+                    ),
+                )
             }
         }
     }
@@ -611,6 +671,7 @@ class SpectrumViewModel internal constructor(
                             scale = active.settings.scale.toAxisScale(),
                             floorDb = active.settings.floorDb,
                             durationSeconds = durationSeconds,
+                            dbfsScale = active.settings.dbfsScale,
                         )
                         val path = try {
                             active.session.savePng(model)
@@ -786,6 +847,7 @@ class SpectrumViewModel internal constructor(
             // already been replaced; never mix it into the new state.
             return
         }
+        applyPendingHoldResetLocked()
         val ui = _uiState.value
 
         val activeRecording = recording?.takeIf { recordingActive }
@@ -861,7 +923,13 @@ class SpectrumViewModel internal constructor(
             fftSizeSamples = frame.latency.fftSamples,
             sampleRateHz = frame.latency.sampleRate,
         )
-        _fastState.value = fast
+        // A reset requested by the UI while this frame was in flight must win:
+        // publish the frame but suppress the peak-hold curve accumulated before
+        // the reset. Reading the flag inside update() keeps the check atomic
+        // with the UI's own peak-hold clear.
+        _fastState.update { _ ->
+            if (pendingHoldReset) fast.copy(peakHold = null) else fast
+        }
         val stateAfterFrame = _uiState.value
         if (stateAfterFrame.spectrumFrozen && stateAfterFrame.frozenSpectrum == null) {
             val frozen = frozenSpectrumFromFrame(fast, holdElapsedSeconds = 0.0)
@@ -901,14 +969,18 @@ class SpectrumViewModel internal constructor(
                     incoming.overlap == locked.overlap &&
                     incoming.averaging == locked.averaging &&
                     incoming.scale == locked.scale &&
-                    incoming.floorDb == locked.floorDb
+                    incoming.dbfsScale == locked.dbfsScale &&
+                    incoming.floorDb == locked.floorDb &&
+                    incoming.mapHistorySeconds == locked.mapHistorySeconds
                 if (!lockedFieldsSame) {
                     newSettings = incoming.copy(
                         fftSize = locked.fftSize,
                         overlap = locked.overlap,
                         averaging = locked.averaging,
                         scale = locked.scale,
+                        dbfsScale = locked.dbfsScale,
                         floorDb = locked.floorDb,
+                        mapHistorySeconds = locked.mapHistorySeconds,
                     )
                     repository.update {
                         it.copy(
@@ -916,7 +988,9 @@ class SpectrumViewModel internal constructor(
                             overlap = locked.overlap,
                             averaging = locked.averaging,
                             scale = locked.scale,
+                            dbfsScale = locked.dbfsScale,
                             floorDb = locked.floorDb,
+                            mapHistorySeconds = locked.mapHistorySeconds,
                         )
                     }
                 }
@@ -970,13 +1044,16 @@ class SpectrumViewModel internal constructor(
     ) {
         if (fftChanged) {
             mapRows = persistentListOf()
+            pendingHoldReset = false
             peakHoldTracker = createPeakHoldTracker(newSettings)
             _fastState.value = SpectrumFastState()
             return
         }
         if (peakHoldChanged) {
+            pendingHoldReset = false
             peakHoldTracker = createPeakHoldTracker(newSettings)
             _fastState.update { it.copy(peakHold = null) }
+            clearFrozenPeakHold()
         }
         val capacityRows = waterfallCapacityRows(
             sampleRate = AudioFormatSpec.SAMPLE_RATE,

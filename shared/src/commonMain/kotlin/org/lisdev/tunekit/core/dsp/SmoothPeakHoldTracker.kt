@@ -1,17 +1,16 @@
 package org.lisdev.tunekit.core.dsp
 
-import kotlin.math.floor
-
 /**
- * Peak-hold tracker over a smoothed, high-resolution spectrum curve.
+ * Peak-hold tracker over the real FFT bin grid.
  *
- * The source FFT levels are linearly interpolated up to an effective FFT
- * size of at least [SMOOTH_FFT_SIZE] (8192 points by default), i.e. about
- * 5.4 Hz per sample at 44.1 kHz, and peak hold is maintained for every
- * interpolated sample independently. This lets each displayed point between
- * two FFT bins have its own peak value and hold deadline starting from the
- * moment that point reaches its peak, instead of blending already-decayed
- * neighboring bins with different timers.
+ * Peak hold is maintained per control point of the analyzed spectrum: the
+ * source FFT bins are used directly, and only very large FFT windows are
+ * reduced to at most [MAX_CONTROL_FFT_SIZE] by max-pooling neighboring bins
+ * so narrow peaks are preserved. Intermediate points between control points
+ * are not tracked with independent hold timers; the renderer interpolates
+ * between the control points while sampling the decayed curve, which spreads
+ * the fall over the whole segment and avoids neighboring curve points
+ * starting to decay at different frame-quantized moments.
  *
  * @param fftSize Source FFT window length in samples.
  * @param sampleRate Sample rate in hertz.
@@ -38,10 +37,14 @@ class SmoothPeakHoldTracker(
     /** Number of source FFT bins. */
     val sourceBinCount: Int = fftSize / 2 + 1
 
-    /** Effective FFT size of the smoothed peak-hold grid. */
-    val effectiveFftSize: Int = maxOf(fftSize, SMOOTH_FFT_SIZE)
+    /**
+     * Effective FFT size of the peak-hold control grid: the source FFT size,
+     * capped at [MAX_CONTROL_FFT_SIZE] to keep the number of independent hold
+     * timers bounded.
+     */
+    val effectiveFftSize: Int = minOf(fftSize, MAX_CONTROL_FFT_SIZE)
 
-    /** Number of sample points in the smoothed peak-hold curve. */
+    /** Number of control points in the peak-hold grid. */
     val binCount: Int = effectiveFftSize / 2 + 1
 
     private val tracker = PeakHoldTracker(
@@ -52,11 +55,11 @@ class SmoothPeakHoldTracker(
         ceilingDb = ceilingDb,
     )
 
-    /** Reusable source-position scale from target sample to source bin. */
-    private val sourceBinScale = fftSize.toDouble() / effectiveFftSize
+    /** Reusable buffer for the max-pooled control grid on downsampled FFTs. */
+    private val controlLevelsDb = FloatArray(binCount)
 
-    /** Reusable upsampled frame buffer. */
-    private val smoothLevelsDb = FloatArray(binCount)
+    /** Source bins represented by one control point; `1` when not downsampled. */
+    private val poolWidth: Int = fftSize / effectiveFftSize
 
     /** Clears all held peaks. */
     fun reset() {
@@ -64,8 +67,12 @@ class SmoothPeakHoldTracker(
     }
 
     /**
-     * Interpolates the source frame onto the high-resolution curve and
-     * updates the peak hold of every interpolated point.
+     * Updates the peak hold of every control point from one source frame.
+     *
+     * When the source FFT is larger than [MAX_CONTROL_FFT_SIZE], each control
+     * point takes the maximum of the source bins it covers, so a narrow peak
+     * between pooled bins still registers and the held envelope follows the
+     * upper spectrum envelope. Non-finite levels are treated as the floor.
      *
      * @param levelsDb Source FFT levels in dBFS, at least [sourceBinCount]
      * entries.
@@ -75,32 +82,35 @@ class SmoothPeakHoldTracker(
         require(levelsDb.size >= sourceBinCount) {
             "Frame has ${levelsDb.size} bins, expected at least $sourceBinCount"
         }
-        for (index in 0 until binCount) {
-            val position = index * sourceBinScale
-            val low = floor(position).toInt().coerceIn(0, sourceBinCount - 1)
-            val high = (low + 1).coerceAtMost(sourceBinCount - 1)
-            val fraction = (position - low).toFloat().coerceIn(0f, 1f)
-            val a = levelsDb[low].let {
-                if (it.isFinite()) it else SPECTRUM_FLOOR_DB
-            }
-            val b = if (low == high) {
-                a
-            } else {
-                levelsDb[high].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
-            }
-            smoothLevelsDb[index] = a + (b - a) * fraction
+        if (poolWidth == 1) {
+            tracker.update(levelsDb, timeSeconds)
+            return
         }
-        tracker.update(smoothLevelsDb, timeSeconds)
+        for (index in 0 until binCount) {
+            val start = (index * poolWidth).coerceAtMost(sourceBinCount - 1)
+            val end = (start + poolWidth).coerceAtMost(sourceBinCount)
+            var level = SPECTRUM_FLOOR_DB
+            for (bin in start until end) {
+                val value = levelsDb[bin].let { if (it.isFinite()) it else SPECTRUM_FLOOR_DB }
+                if (value > level) level = value
+            }
+            controlLevelsDb[index] = level
+        }
+        tracker.update(controlLevelsDb, timeSeconds)
     }
 
-    /** Held peak level of one smoothed sample at a frame-clock time. */
+    /** Held peak level of one control point at a frame-clock time. */
     fun levelAt(index: Int, timeSeconds: Double): Float = tracker.levelAt(index, timeSeconds)
 
     /** Captures the held peaks relative to [timeSeconds] for display decay. */
     fun snapshot(timeSeconds: Double): PeakHoldSnapshot = tracker.snapshot(timeSeconds)
 
     companion object {
-        /** Minimum effective FFT size of the smoothed peak-hold grid. */
-        const val SMOOTH_FFT_SIZE: Int = 8192
+        /**
+         * Maximum effective FFT size of the peak-hold control grid. FFT
+         * windows larger than this are max-pooled down to this grid; smaller
+         * windows keep their own bins without upsampling.
+         */
+        const val MAX_CONTROL_FFT_SIZE: Int = 4096
     }
 }

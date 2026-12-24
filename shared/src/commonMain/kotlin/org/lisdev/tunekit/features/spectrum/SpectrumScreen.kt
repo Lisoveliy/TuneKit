@@ -494,6 +494,10 @@ private fun SpectrumModeTabs(
     val mode = settings.viewMode
     val horizontalPadding = if (compact) 2.dp else 8.dp
     val labelStyle = MaterialTheme.typography.titleSmall
+    // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
+    // 9/3 dp vertical split keeps the label itself centered in the tab and
+    // aligned with the text-only top-bar actions.
+    val tabPadding = PaddingValues(start = horizontalPadding, top = 9.dp, end = horizontalPadding, bottom = 3.dp)
     val onModeSelected: (SpectrumViewMode) -> Unit = remember(viewModel) {
         { selected -> viewModel?.setViewMode(selected) }
     }
@@ -502,21 +506,21 @@ private fun SpectrumModeTabs(
             label = spectrumLabel,
             selected = mode == SpectrumViewMode.Spectrum,
             onClick = { onModeSelected(SpectrumViewMode.Spectrum) },
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            contentPadding = tabPadding,
             labelStyle = labelStyle,
         )
         UnderlinedTab(
             label = mapLabel,
             selected = mode == SpectrumViewMode.Map,
             onClick = { onModeSelected(SpectrumViewMode.Map) },
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            contentPadding = tabPadding,
             labelStyle = labelStyle,
         )
         UnderlinedTab(
             label = bothLabel,
             selected = mode == SpectrumViewMode.Both,
             onClick = { onModeSelected(SpectrumViewMode.Both) },
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            contentPadding = tabPadding,
             labelStyle = labelStyle,
         )
     }
@@ -1005,6 +1009,9 @@ private fun SpectrumVisualizationArea(
     val onFloorChange: (Float) -> Unit = remember(viewModel) {
         { floor -> viewModel?.setFloorDb(floor) }
     }
+    val onHistoryChange: (Int) -> Unit = remember(viewModel) {
+        { seconds -> viewModel?.setMapHistorySeconds(seconds) }
+    }
     LaunchedEffect(holder) {
         snapshotFlow { fastState.value }.collect { fast ->
             if (fast.hasFrame) {
@@ -1068,8 +1075,7 @@ private fun SpectrumVisualizationArea(
                     textMeasurer = textMeasurer,
                     onTapMap = onMapTap,
                     onDragMap = onMapDrag,
-                    onFloorChange = onFloorChange,
-                    withFloorSlider = true,
+                    onHistoryChange = onHistoryChange,
                     latency = true,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1107,8 +1113,7 @@ private fun SpectrumVisualizationArea(
                                 textMeasurer = textMeasurer,
                                 onTapMap = onMapTap,
                                 onDragMap = onMapDrag,
-                                onFloorChange = onFloorChange,
-                                withFloorSlider = false,
+                                onHistoryChange = onHistoryChange,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -1129,7 +1134,7 @@ private fun SpectrumVisualizationArea(
                                 withFloorSlider = true,
                                 fastState = fastState,
                                 frozen = frozenSpectrum,
-                                bottomInset = 2.dp,
+                                bottomInset = 14.dp,
                                 showFrequencyLabels = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1145,9 +1150,8 @@ private fun SpectrumVisualizationArea(
                                 textMeasurer = textMeasurer,
                                 onTapMap = onMapTap,
                                 onDragMap = onMapDrag,
-                                onFloorChange = onFloorChange,
-                                withFloorSlider = false,
-                                topInset = 2.dp,
+                                onHistoryChange = onHistoryChange,
+                                topInset = 14.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
@@ -1278,7 +1282,8 @@ private fun SpectrumGraphPane(
 }
 
 /**
- * Waterfall map pane with an optional invisible full-height floor slider.
+ * Waterfall map pane with the invisible full-height map-history slider on
+ * its left edge (replaces the floor slider in map-only mode).
  */
 @Composable
 private fun SpectrumMapPane(
@@ -1291,8 +1296,7 @@ private fun SpectrumMapPane(
     textMeasurer: TextMeasurer,
     onTapMap: (Float, Double) -> Unit,
     onDragMap: (Float, Double?) -> Unit,
-    onFloorChange: (Float) -> Unit,
-    withFloorSlider: Boolean,
+    onHistoryChange: (Int) -> Unit,
     latency: Boolean = false,
     modifier: Modifier = Modifier,
     topInset: Dp = 12.dp,
@@ -1311,14 +1315,12 @@ private fun SpectrumMapPane(
             modifier = Modifier.fillMaxSize(),
             topInset = topInset,
         )
-        if (withFloorSlider) {
-            SpectrumFloorSlider(
-                floorDb = settings.floorDb,
-                onFloorChange = onFloorChange,
-                enabled = !state.isRecording,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
-        }
+        SpectrumHistorySlider(
+            mapHistorySeconds = settings.mapHistorySeconds,
+            onHistoryChange = onHistoryChange,
+            enabled = !state.isRecording,
+            modifier = Modifier.align(Alignment.CenterStart),
+        )
         if (latency) {
             SpectrumLatencyLabel(
                 settings = settings,

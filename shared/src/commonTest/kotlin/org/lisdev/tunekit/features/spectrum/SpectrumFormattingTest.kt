@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.spectrum
 
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -51,10 +52,41 @@ class SpectrumFormattingTest {
     }
 
     @Test
+    fun logarithmicDbfsScaleTicksAndPositions() {
+        assertEquals(
+            listOf(0f, -1f, -2f, -4f, -8f, -16f, -32f, -64f, -100f),
+            dbGridLevels(-100f, SpectrumDbfsScale.Logarithmic),
+        )
+        // Ticks too close to the floor are omitted instead of overlapping it.
+        assertEquals(
+            listOf(0f, -1f, -2f, -4f, -8f, -16f, -40f),
+            dbGridLevels(-40f, SpectrumDbfsScale.Logarithmic),
+        )
+        assertEquals(
+            listOf(0f, -1f, -2f, -4f, -8f, -16f, -32f, -41f),
+            dbGridLevels(-41f, SpectrumDbfsScale.Logarithmic),
+        )
+        // The logarithmic mapping expands the range near 0 dBFS and stays
+        // monotonic from top to the floor.
+        assertEquals(0f, dbfsPosition(0f, -100f, SpectrumDbfsScale.Logarithmic), 1e-6f)
+        assertEquals(1f, dbfsPosition(-100f, -100f, SpectrumDbfsScale.Logarithmic), 1e-6f)
+        val nearFullScale = dbfsPosition(-6f, -100f, SpectrumDbfsScale.Logarithmic)
+        val linear = dbfsPosition(-6f, -100f, SpectrumDbfsScale.Linear)
+        assertTrue(nearFullScale > linear, "Log scale must expand the top range")
+        val quarter = dbfsPosition(-25f, -100f, SpectrumDbfsScale.Logarithmic)
+        val threeQuarters = dbfsPosition(-75f, -100f, SpectrumDbfsScale.Logarithmic)
+        assertTrue(nearFullScale < quarter && quarter < threeQuarters && threeQuarters < 1f)
+    }
+
+    @Test
     fun timeGridAgesMatchHistoryDuration() {
         assertEquals(listOf(1, 2, 3, 4, 5), timeGridAges(5))
         assertEquals(listOf(2, 4, 6, 8, 10), timeGridAges(10))
         assertEquals(listOf(5, 10, 15, 20, 25, 30), timeGridAges(30))
+        assertEquals(listOf(1, 2), timeGridAges(2))
+        assertEquals(listOf(15, 30, 45, 60), timeGridAges(60))
+        assertTrue(timeGridAges(7).first() > 0)
+        assertTrue(timeGridAges(7).last() == 7)
     }
 
     @Test

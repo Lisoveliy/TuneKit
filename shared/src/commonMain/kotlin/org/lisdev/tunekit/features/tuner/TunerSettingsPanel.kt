@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,6 +107,10 @@ internal enum class ThresholdBound {
  * step: `+1` to increase, `-1` to decrease.
  * @param onOpenPicker Callback invoked when the tuning selector is tapped.
  * @param modifier Modifier for the panel root.
+ * @param onContentHeightChanged Callback reporting the full natural height of
+ * the settings content in pixels, including the part clipped by the scroll
+ * viewport; used by the tuner screen to decide whether all settings fit on
+ * a portrait screen.
  */
 @Composable
 internal fun TunerSettingsPanel(
@@ -117,45 +122,51 @@ internal fun TunerSettingsPanel(
     onThresholdStep: (ThresholdBound, Int) -> Unit,
     onOpenPicker: () -> Unit,
     modifier: Modifier = Modifier,
+    onContentHeightChanged: (Int) -> Unit = {},
 ) {
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()),
     ) {
-        ModeSelector(
-            mode = state.settings.mode,
-            onModeSelected = onModeSelected,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { onContentHeightChanged(it.height) }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            ModeSelector(
+                mode = state.settings.mode,
+                onModeSelected = onModeSelected,
+            )
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-        SoundToggle(
-            enabled = state.settings.soundOnHit,
-            onToggle = onSoundChanged,
-        )
+            SoundToggle(
+                enabled = state.settings.soundOnHit,
+                onToggle = onSoundChanged,
+            )
 
-        A4Calibration(
-            settings = state.settings,
-            onStep = onA4Step,
-        )
+            A4Calibration(
+                settings = state.settings,
+                onStep = onA4Step,
+            )
 
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-        TuningSelector(
-            state = state,
-            target = target,
-            onOpenPicker = onOpenPicker,
-        )
+            TuningSelector(
+                state = state,
+                target = target,
+                onOpenPicker = onOpenPicker,
+            )
 
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-        ThresholdBlock(
-            settings = state.settings,
-            onStep = onThresholdStep,
-        )
+            ThresholdBlock(
+                settings = state.settings,
+                onStep = onThresholdStep,
+            )
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 

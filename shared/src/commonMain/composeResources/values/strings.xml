@@ -24,8 +24,8 @@
     <string name="spectrum_overlap_description">Higher overlap updates the spectrum more often at a higher CPU load.</string>
     <string name="spectrum_averaging">Averaging</string>
     <string name="spectrum_scale">Frequency scale</string>
+    <string name="spectrum_dbfs_scale">dBFS scale</string>
     <string name="spectrum_peak_hold">Peak hold</string>
-    <string name="spectrum_map_history">Map history</string>
     <string name="spectrum_record_format">Recording format</string>
     <string name="spectrum_option_off">Off</string>
     <string name="spectrum_option_log">Log</string>
@@ -64,6 +64,7 @@
     <string name="spectrum_plot_description">Spectrum graph</string>
     <string name="spectrum_map_description">Waterfall map</string>
     <string name="spectrum_floor_description">Scale floor</string>
+    <string name="spectrum_history_description">Map history</string>
 
     <!-- About section of the settings screen -->
     <string name="app_name">TuneKit</string>

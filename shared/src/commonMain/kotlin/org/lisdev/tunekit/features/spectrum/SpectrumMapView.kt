@@ -34,6 +34,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
 import org.lisdev.tunekit.core.dsp.FrequencyAxis
 import org.lisdev.tunekit.core.dsp.FrequencyAxisScale
+import org.lisdev.tunekit.core.settings.SpectrumDbfsScale
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.ui.theme.DarkGray
 import org.lisdev.tunekit.ui.theme.Gray
@@ -51,6 +52,7 @@ private class MapBitmapStamp {
     var width: Int = -1
     var height: Int = -1
     var scale: FrequencyAxisScale? = null
+    var dbfsScale: SpectrumDbfsScale? = null
     var floorDb: Float = Float.NaN
     var historySeconds: Float = Float.NaN
     var rowCount: Int = -1
@@ -103,7 +105,7 @@ internal fun SpectrumMapView(
     val axis = remember(scale) { FrequencyAxis(scale) }
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = Gray)
     val description = stringResource(Res.string.spectrum_map_description)
-    val historySeconds = settings.mapHistory.seconds
+    val historySeconds = settings.mapHistorySeconds
     val timeAges = remember(historySeconds) { timeGridAges(historySeconds) }
     val timeLabels = timeAges.map { age -> stringResource(Res.string.spectrum_time_tick, age) }
     val timeLayouts = remember(timeLabels, labelStyle, textMeasurer) {
@@ -248,7 +250,7 @@ internal fun SpectrumMapView(
             if (plotRight <= plotLeft || plotBottom <= plotTop) return@Canvas
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
-            val history = settings.mapHistory.seconds.toFloat()
+            val history = settings.mapHistorySeconds.toFloat()
             val newestDisplayTime = holder.displayNowSeconds()
             val rows = fastState.value.map.rows
 
@@ -266,6 +268,7 @@ internal fun SpectrumMapView(
             val needsRaster = stamp.width != bitmapWidth ||
                 stamp.height != bitmapHeight ||
                 stamp.scale != scale ||
+                stamp.dbfsScale != settings.dbfsScale ||
                 stamp.floorDb != settings.floorDb ||
                 stamp.historySeconds != history ||
                 stamp.rowCount != rows.size ||
@@ -278,11 +281,13 @@ internal fun SpectrumMapView(
                     newestDisplayTimeSeconds = newestTimestamp,
                     historySeconds = history,
                     floorDb = settings.floorDb,
+                    dbfsScale = settings.dbfsScale,
                 )
                 bitmap.setPixels(pixels)
                 stamp.width = bitmapWidth
                 stamp.height = bitmapHeight
                 stamp.scale = scale
+                stamp.dbfsScale = settings.dbfsScale
                 stamp.floorDb = settings.floorDb
                 stamp.historySeconds = history
                 stamp.rowCount = rows.size
@@ -342,7 +347,7 @@ internal fun SpectrumMapView(
             if (plotRight <= plotLeft || plotBottom <= plotTop) return@Canvas
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
-            val history = settings.mapHistory.seconds.toFloat()
+            val history = settings.mapHistorySeconds.toFloat()
 
             timeAges.forEachIndexed { index, age ->
                 val fraction = (age.toFloat() / history).coerceIn(0f, 1f)
