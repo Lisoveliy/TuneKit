@@ -1,7 +1,8 @@
 package org.lisdev.tunekit.features.spectrum
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.audio.AudioFormatSpec
@@ -36,18 +39,23 @@ import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.spectrum_plot_description
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Spectrum graph: frequency on X (Log or Linear axis), level in dBFS on Y
  * (0 at the top, the scale floor at the bottom).
  *
- * The grid is DarkGray with Gray labels, the current spectrum is a white
- * polyline with the maximum bin per pixel column, the main peak marker is
- * AccentGreen, the peak hold is semi-transparent white and the active cursor
- * is a vertical translucent white line. The graph interpolates between the
- * last two analysis frames through [holder] and redraws only when [tick] or
+ * The grid is DarkGray with Gray labels, the area under the current curve is
+ * filled with a translucent gray, the spectrum is a smooth white polyline
+ * interpolated between FFT bins, the main peak marker is AccentGreen, the
+ * peak hold is semi-transparent white and the active cursor is a vertical
+ * translucent white line. The graph interpolates between the last two
+ * analysis frames through [holder] and redraws only when [tick] or
  * [renderVersion] changes or its inputs change.
+ *
+ * Tapping sets/toggles the cursor; a horizontal drag moves it continuously
+ * after placement.
  *
  * @param settings Current spectrum settings.
  * @param ui Current slow UI state.
@@ -57,7 +65,12 @@ import kotlin.math.roundToInt
  * @param textMeasurer Shared text measurer.
  * @param onTapFrequency Callback invoked with the frequency of a tap or
  * long press on the graph.
+ * @param onDragFrequency Callback invoked with the frequency while dragging
+ * the cursor across the graph.
  * @param modifier Modifier for the graph root.
+ * @param bottomInset Bottom label area height; reduced in compact panes.
+ * @param showFrequencyLabels Whether the bottom frequency tick labels are
+ * drawn; the grid lines are always drawn.
  */
 @Composable
 internal fun SpectrumGraphView(
@@ -68,7 +81,10 @@ internal fun SpectrumGraphView(
     renderVersion: State<Int>,
     textMeasurer: TextMeasurer,
     onTapFrequency: (Float) -> Unit,
+    onDragFrequency: (Float) -> Unit = onTapFrequency,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 22.dp,
+    showFrequencyLabels: Boolean = true,
 ) {
     val scale = settings.scale.toAxisScale()
     val axis = remember(scale) { FrequencyAxis(scale) }
@@ -87,9 +103,11 @@ internal fun SpectrumGraphView(
     val leftInsetPx = with(density) { 40.dp.toPx() }
     val rightInsetPx = with(density) { 10.dp.toPx() }
     val topInsetPx = with(density) { 12.dp.toPx() }
-    val bottomInsetPx = with(density) { 22.dp.toPx() }
+    val bottomInsetPx = with(density) { bottomInset.toPx() }
     val labelGapPx = with(density) { 4.dp.toPx() }
     val labelTopGapPx = with(density) { 2.dp.toPx() }
+    val currentOnTapFrequency by rememberUpdatedState(onTapFrequency)
+    val currentOnDragFrequency by rememberUpdatedState(onDragFrequency)
 
     var widthPx by remember { mutableIntStateOf(0) }
     var heightPx by remember { mutableIntStateOf(0) }
@@ -125,10 +143,33 @@ internal fun SpectrumGraphView(
                     val fraction = ((x - left) / (right - left)).coerceIn(0f, 1f)
                     return axis.frequencyAt(fraction)
                 }
-                detectTapGestures(
-                    onTap = { offset -> frequencyAt(offset.x)?.let(onTapFrequency) },
-                    onLongPress = { offset -> frequencyAt(offset.x)?.let(onTapFrequency) },
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    var moved = false
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        val delta = change.position - down.position
+                        if (!moved && delta.getDistance() > viewConfiguration.touchSlop) {
+                            moved = true
+                        }
+                        if (!dragging && moved && abs(delta.x) >= abs(delta.y)) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            frequencyAt(change.position.x)?.let(currentOnDragFrequency)
+                            change.consume()
+                        }
+                        if (!change.pressed) {
+                            if (!moved && !dragging) {
+                                frequencyAt(change.position.x)?.let(currentOnTapFrequency)
+                            }
+                            break
+                        }
+                    }
+                }
             },
     ) {
         @Suppress("UNUSED_EXPRESSION")
@@ -174,10 +215,12 @@ internal fun SpectrumGraphView(
                 end = Offset(x, plotBottom),
                 strokeWidth = 1f,
             )
-            val layout = freqLayouts[index]
-            val textX = (x - layout.size.width / 2f)
-                .coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
-            drawText(layout, topLeft = Offset(textX, plotBottom + labelTopGapPx))
+            if (showFrequencyLabels && bottomInsetPx > 0f) {
+                val layout = freqLayouts[index]
+                val textX = (x - layout.size.width / 2f)
+                    .coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
+                drawText(layout, topLeft = Offset(textX, plotBottom + labelTopGapPx))
+            }
         }
 
         clipRect(left = plotLeft, top = plotTop, right = plotRight, bottom = plotBottom) {
@@ -187,6 +230,30 @@ internal fun SpectrumGraphView(
             val alpha = holder.interpolationAlpha()
             val columns = columnMap
             if (hasFrame && current.isNotEmpty() && columns != null) {
+                // Build the smooth curve at pixel-column centers.
+                val tracePath = Path()
+                val fillPath = Path()
+                fillPath.moveTo(plotLeft, plotBottom)
+                for (column in 0 until columns.width) {
+                    val level = columns.levelAt(column, previous, current, alpha)
+                    val x = plotLeft + column + 0.5f
+                    val y = yFor(level)
+                    if (column == 0) {
+                        tracePath.moveTo(x, y)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        tracePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                }
+                val lastX = plotLeft + columns.width - 0.5f
+                fillPath.lineTo(lastX, plotBottom)
+                fillPath.close()
+                drawPath(
+                    path = fillPath,
+                    color = Gray.copy(alpha = 0.18f),
+                )
+
                 // Peak hold: semi-transparent white polyline.
                 if (ui.holdEnabled) {
                     val hold = holder.peakHoldSnapshot()
@@ -211,14 +278,7 @@ internal fun SpectrumGraphView(
                     }
                 }
 
-                // Current spectrum: white polyline, max bin per pixel column.
-                val tracePath = Path()
-                for (column in 0 until columns.width) {
-                    val level = columns.levelAt(column, previous, current, alpha)
-                    val x = plotLeft + column + 0.5f
-                    val y = yFor(level)
-                    if (column == 0) tracePath.moveTo(x, y) else tracePath.lineTo(x, y)
-                }
+                // Current spectrum: white polyline.
                 drawPath(
                     path = tracePath,
                     color = White,

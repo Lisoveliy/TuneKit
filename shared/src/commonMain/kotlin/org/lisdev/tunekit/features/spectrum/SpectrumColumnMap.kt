@@ -6,6 +6,7 @@ import org.lisdev.tunekit.core.dsp.PeakHoldSnapshot
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.settings.SpectrumScale
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Maps the settings frequency scale enum to the DSP axis scale. */
@@ -15,29 +16,33 @@ internal fun SpectrumScale.toAxisScale(): FrequencyAxisScale = when (this) {
 }
 
 /**
- * Precomputed mapping from plot pixel columns to FFT bin ranges.
+ * Precomputed mapping from plot pixel columns to the continuous FFT curve.
  *
- * For each column the frequency interval covered by that column is mapped
- * to the bins whose centers fall inside it; the spectrum graph draws the
- * maximum level of those bins (or the level of the nearest bin when the
- * column is narrower than the bin spacing at low logarithmic frequencies).
+ * The FFT levels are treated as a piecewise-linear function of frequency
+ * between neighboring bin centers. For every pixel column the exact maximum
+ * of that function over the column's frequency interval is used: the two
+ * interval endpoints are interpolated and every bin center inside the
+ * interval is checked. Narrow columns of the logarithmic axis below 1 kHz
+ * therefore follow the interpolated slope instead of repeating the nearest
+ * bin as a stair-step block, while columns wider than several bins still
+ * preserve narrow peaks.
  *
  * @property width Number of columns, matching the plot width in pixels.
- * @property startBins First bin of each column range, or `-1` when the
- * column is narrower than the bin spacing.
- * @property endBins Exclusive end bin of each column range.
- * @property fallbackBins Nearest bin used for narrow columns.
  */
 internal class SpectrumColumnMap(
     val width: Int,
-    private val startBins: IntArray,
-    private val endBins: IntArray,
-    private val fallbackBins: IntArray,
+    private val leftLowBins: IntArray,
+    private val leftFractions: FloatArray,
+    private val rightLowBins: IntArray,
+    private val rightFractions: FloatArray,
+    private val innerStartBins: IntArray,
+    private val innerEndBins: IntArray,
 ) {
 
     /**
      * Computes the displayed level of one column by interpolating between
-     * the previous and the current frame.
+     * the previous and the current frame and taking the maximum of the
+     * continuous spectrum curve over the column interval.
      *
      * @param column Column index.
      * @param previous Previous frame levels, or `null`/size mismatched to
@@ -54,13 +59,24 @@ internal class SpectrumColumnMap(
         alpha: Float,
     ): Float {
         if (current.isEmpty()) return SPECTRUM_FLOOR_DB
-        val start = startBins[column]
-        if (start < 0) {
-            return binLevel(previous, current, fallbackBins[column].coerceIn(0, current.lastIndex), alpha)
-        }
-        val end = endBins[column].coerceAtMost(current.size)
-        if (start >= end) return SPECTRUM_FLOOR_DB
-        var maxLevel = Float.NEGATIVE_INFINITY
+        var maxLevel = maxOf(
+            interpolatedBinLevel(
+                previous = previous,
+                current = current,
+                lowBin = leftLowBins[column],
+                fraction = leftFractions[column],
+                alpha = alpha,
+            ),
+            interpolatedBinLevel(
+                previous = previous,
+                current = current,
+                lowBin = rightLowBins[column],
+                fraction = rightFractions[column],
+                alpha = alpha,
+            ),
+        )
+        val start = innerStartBins[column].coerceAtLeast(0)
+        val end = innerEndBins[column].coerceAtMost(current.size)
         for (bin in start until end) {
             val level = binLevel(previous, current, bin, alpha)
             if (level > maxLevel) maxLevel = level
@@ -69,8 +85,8 @@ internal class SpectrumColumnMap(
     }
 
     /**
-     * Computes the peak-hold level of one column by taking the maximum
-     * decayed held peak of the bins inside the column range.
+     * Computes the peak-hold level of one column from the continuous
+     * interpolated decayed peak curve over the column interval.
      *
      * @param column Column index.
      * @param snapshot Peak-hold snapshot.
@@ -83,14 +99,22 @@ internal class SpectrumColumnMap(
         elapsedSeconds: Double,
     ): Float {
         if (snapshot.binCount == 0) return SPECTRUM_FLOOR_DB
-        val start = startBins[column]
-        if (start < 0) {
-            val bin = fallbackBins[column].coerceIn(0, snapshot.binCount - 1)
-            return snapshot.levelAt(bin, elapsedSeconds)
-        }
-        val end = endBins[column].coerceAtMost(snapshot.binCount)
-        if (start >= end) return SPECTRUM_FLOOR_DB
-        var maxLevel = Float.NEGATIVE_INFINITY
+        var maxLevel = maxOf(
+            interpolatedSnapshotLevel(
+                snapshot = snapshot,
+                lowBin = leftLowBins[column],
+                fraction = leftFractions[column],
+                elapsedSeconds = elapsedSeconds,
+            ),
+            interpolatedSnapshotLevel(
+                snapshot = snapshot,
+                lowBin = rightLowBins[column],
+                fraction = rightFractions[column],
+                elapsedSeconds = elapsedSeconds,
+            ),
+        )
+        val start = innerStartBins[column].coerceAtLeast(0)
+        val end = innerEndBins[column].coerceAtMost(snapshot.binCount)
         for (bin in start until end) {
             val level = snapshot.levelAt(bin, elapsedSeconds)
             if (level > maxLevel) maxLevel = level
@@ -99,28 +123,81 @@ internal class SpectrumColumnMap(
     }
 
     /**
-     * Returns the maximum quantized level of a column from a quantized
-     * waterfall row (bytes in `0..255` over the internal dB scale).
+     * Returns the maximum interpolated quantized level of a column from a
+     * quantized waterfall row (bytes in `0..255` over the internal dB
+     * scale). Endpoint columns blend neighboring bin bytes so the map is
+     * smooth below 1 kHz as well.
      *
      * @param column Column index.
      * @param levelsQ Quantized row levels, one byte per FFT bin.
      * @return Maximum quantized column level in `0..255`.
      */
     fun maxQuantizedLevel(column: Int, levelsQ: ByteArray): Int {
-        val start = startBins[column]
-        if (start < 0) {
-            if (levelsQ.isEmpty()) return 0
-            val bin = fallbackBins[column].coerceIn(0, levelsQ.lastIndex)
-            return levelsQ[bin].toInt() and 0xFF
-        }
-        val end = endBins[column].coerceAtMost(levelsQ.size)
-        if (start >= end) return 0
-        var maxLevel = 0
+        if (levelsQ.isEmpty()) return 0
+        var maxLevel: Float = maxOf(
+            interpolatedQuantizedLevel(
+                levelsQ = levelsQ,
+                lowBin = leftLowBins[column],
+                fraction = leftFractions[column],
+            ),
+            interpolatedQuantizedLevel(
+                levelsQ = levelsQ,
+                lowBin = rightLowBins[column],
+                fraction = rightFractions[column],
+            ),
+        )
+        val start = innerStartBins[column].coerceAtLeast(0)
+        val end = innerEndBins[column].coerceAtMost(levelsQ.size)
         for (bin in start until end) {
-            val value = levelsQ[bin].toInt() and 0xFF
+            val value = (levelsQ[bin].toInt() and 0xFF).toFloat()
             if (value > maxLevel) maxLevel = value
         }
-        return maxLevel
+        return maxLevel.roundToInt().coerceIn(0, 255)
+    }
+
+    /** Interpolated level between two neighboring bins of current/previous frames. */
+    private fun interpolatedBinLevel(
+        previous: FloatArray?,
+        current: FloatArray,
+        lowBin: Int,
+        fraction: Float,
+        alpha: Float,
+    ): Float {
+        val low = lowBin.coerceIn(0, current.lastIndex)
+        val high = (low + 1).coerceAtMost(current.lastIndex)
+        val a = binLevel(previous, current, low, alpha)
+        if (low == high) return a
+        val b = binLevel(previous, current, high, alpha)
+        return a + (b - a) * fraction
+    }
+
+    /** Interpolated decayed peak level between two neighboring bins. */
+    private fun interpolatedSnapshotLevel(
+        snapshot: PeakHoldSnapshot,
+        lowBin: Int,
+        fraction: Float,
+        elapsedSeconds: Double,
+    ): Float {
+        val low = lowBin.coerceIn(0, snapshot.binCount - 1)
+        val high = (low + 1).coerceAtMost(snapshot.binCount - 1)
+        val a = snapshot.levelAt(low, elapsedSeconds)
+        if (low == high) return a
+        val b = snapshot.levelAt(high, elapsedSeconds)
+        return a + (b - a) * fraction
+    }
+
+    /** Interpolated quantized level between two neighboring bins. */
+    private fun interpolatedQuantizedLevel(
+        levelsQ: ByteArray,
+        lowBin: Int,
+        fraction: Float,
+    ): Float {
+        val low = lowBin.coerceIn(0, levelsQ.lastIndex)
+        val high = (low + 1).coerceAtMost(levelsQ.lastIndex)
+        val a = (levelsQ[low].toInt() and 0xFF).toFloat()
+        if (low == high) return a
+        val b = (levelsQ[high].toInt() and 0xFF).toFloat()
+        return a + (b - a) * fraction
     }
 
     /** Interpolated level of a single bin between two frames. */
@@ -130,12 +207,13 @@ internal class SpectrumColumnMap(
         bin: Int,
         alpha: Float,
     ): Float {
-        val currentLevel = current[bin].let {
+        val index = bin.coerceIn(0, current.lastIndex)
+        val currentLevel = current[index].let {
             if (it.isFinite()) it.coerceIn(SPECTRUM_FLOOR_DB, 0f) else SPECTRUM_FLOOR_DB
         }
         val previousArray = previous
         if (previousArray == null || previousArray.size != current.size) return currentLevel
-        val previousLevel = previousArray[bin].let {
+        val previousLevel = previousArray[index].let {
             if (it.isFinite()) it.coerceIn(SPECTRUM_FLOOR_DB, 0f) else SPECTRUM_FLOOR_DB
         }
         return previousLevel + (currentLevel - previousLevel) * alpha
@@ -143,7 +221,7 @@ internal class SpectrumColumnMap(
 }
 
 /**
- * Builds the column-to-bin mapping for the spectrum graph.
+ * Builds the column-to-smooth-spectrum mapping for the spectrum graph.
  *
  * @param width Plot width in pixels.
  * @param fftSize FFT window length in samples.
@@ -161,25 +239,37 @@ internal fun buildSpectrumColumnMap(
     require(fftSize >= 2 && sampleRate > 0) { "Invalid FFT geometry: $fftSize/$sampleRate" }
     val binCount = fftSize / 2 + 1
     val axis = FrequencyAxis(scale)
-    val startBins = IntArray(width)
-    val endBins = IntArray(width)
-    val fallbackBins = IntArray(width)
+    val leftLowBins = IntArray(width)
+    val leftFractions = FloatArray(width)
+    val rightLowBins = IntArray(width)
+    val rightFractions = FloatArray(width)
+    val innerStartBins = IntArray(width)
+    val innerEndBins = IntArray(width)
     val binsPerHz = fftSize.toDouble() / sampleRate
+    val maxBinPosition = (binCount - 1).toDouble()
     for (column in 0 until width) {
         val f0 = axis.frequencyAt(column.toFloat() / width)
         val f1 = axis.frequencyAt((column + 1).toFloat() / width)
-        val center = axis.frequencyAt((column + 0.5f) / width)
-        val start = ceil(f0 * binsPerHz - 1e-6).toInt().coerceIn(0, binCount)
-        val end = ceil(f1 * binsPerHz - 1e-6).toInt().coerceIn(0, binCount)
-        if (end <= start) {
-            startBins[column] = -1
-            endBins[column] = -1
-            fallbackBins[column] = (center * binsPerHz).roundToInt().coerceIn(0, binCount - 1)
-        } else {
-            startBins[column] = start
-            endBins[column] = end
-            fallbackBins[column] = -1
-        }
+        val leftPosition = (f0 * binsPerHz).coerceIn(0.0, maxBinPosition)
+        val rightPosition = (f1 * binsPerHz).coerceIn(0.0, maxBinPosition)
+        val leftLow = floor(leftPosition).toInt().coerceIn(0, binCount - 1)
+        val rightLow = floor(rightPosition).toInt().coerceIn(0, binCount - 1)
+        leftLowBins[column] = leftLow
+        leftFractions[column] = (leftPosition - leftLow).toFloat().coerceIn(0f, 1f)
+        rightLowBins[column] = rightLow
+        rightFractions[column] = (rightPosition - rightLow).toFloat().coerceIn(0f, 1f)
+        // Bin centers strictly inside the interval; endpoints already cover
+        // bin centers that coincide with the column edges.
+        innerStartBins[column] = (floor(leftPosition).toInt() + 1).coerceIn(0, binCount)
+        innerEndBins[column] = ceil(rightPosition).toInt().coerceIn(0, binCount)
     }
-    return SpectrumColumnMap(width, startBins, endBins, fallbackBins)
+    return SpectrumColumnMap(
+        width = width,
+        leftLowBins = leftLowBins,
+        leftFractions = leftFractions,
+        rightLowBins = rightLowBins,
+        rightFractions = rightFractions,
+        innerStartBins = innerStartBins,
+        innerEndBins = innerEndBins,
+    )
 }

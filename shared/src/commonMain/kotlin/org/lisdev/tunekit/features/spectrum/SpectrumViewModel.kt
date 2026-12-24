@@ -357,8 +357,12 @@ class SpectrumViewModel internal constructor(
         }
     }
 
-    /** Clears all held peaks; accumulation continues from the next frame. */
+    /**
+     * Clears all held peaks and the active cursor; accumulation continues
+     * from the next frame.
+     */
     fun resetPeakHold() {
+        clearCursor()
         _fastState.update { it.copy(peakHold = null) }
         scope.launch {
             analysisMutex.withLock {
@@ -387,6 +391,25 @@ class SpectrumViewModel internal constructor(
     }
 
     /**
+     * Moves the spectrum cursor while the user drags horizontally across the
+     * graph. Unlike [onSpectrumTap] this never toggles the cursor off; if no
+     * cursor exists yet it is placed at the dragged frequency. In Both mode
+     * an existing map point keeps its selected row time.
+     *
+     * @param frequencyHz Frequency under the pointer in hertz.
+     */
+    fun onSpectrumDrag(frequencyHz: Float) {
+        if (repository.settings.value.viewMode == SpectrumViewMode.Map) return
+        val current = _uiState.value.cursor
+        updateCursor(
+            SpectrumCursor(
+                frequencyHz = clampCursorFrequency(frequencyHz),
+                mapTimeSeconds = current?.mapTimeSeconds,
+            ),
+        )
+    }
+
+    /**
      * Handles a tap on the waterfall map: places a crosshair at the tapped
      * frequency and nearest row time, or clears it when the same point is
      * tapped again. Ignored in spectrum-only mode and when the map is still
@@ -410,6 +433,24 @@ class SpectrumViewModel internal constructor(
             } else {
                 SpectrumCursor(frequencyHz = frequency, mapTimeSeconds = rowTime)
             },
+        )
+    }
+
+    /**
+     * Moves the map cursor while the user drags across the waterfall. The
+     * selected time snaps to the nearest stored row.
+     *
+     * @param frequencyHz Frequency under the pointer in hertz.
+     * @param timeSeconds Time under the pointer in seconds.
+     */
+    fun onMapDrag(frequencyHz: Float, timeSeconds: Double) {
+        if (repository.settings.value.viewMode == SpectrumViewMode.Spectrum) return
+        val rowTime = nearestMapRowTime(_fastState.value.map.rows, timeSeconds) ?: return
+        updateCursor(
+            SpectrumCursor(
+                frequencyHz = clampCursorFrequency(frequencyHz),
+                mapTimeSeconds = rowTime,
+            ),
         )
     }
 

@@ -337,6 +337,51 @@ class SpectrumViewModelTest {
         assertNull(viewModel.uiState.value.cursor)
     }
 
+    /** Dragging moves the cursor without toggling it; Reset also clears it. */
+    @Test
+    fun cursorDragsAndResetClearsCursor() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        captures.single().send(FloatArray(1024))
+        runCurrent()
+
+        viewModel.onSpectrumTap(440f)
+        viewModel.onSpectrumDrag(880f)
+        val dragged = assertNotNull(viewModel.uiState.value.cursor)
+        assertEquals(880f, dragged.frequencyHz, 0.01f)
+        viewModel.onSpectrumDrag(1320f)
+        assertEquals(1320f, viewModel.uiState.value.cursor?.frequencyHz ?: 0f, 0.01f)
+
+        viewModel.resetPeakHold()
+        assertNull(viewModel.uiState.value.cursor)
+        assertNull(viewModel.fastState.value.cursorReadout)
+
+        viewModel.setViewMode(SpectrumViewMode.Map)
+        runCurrent()
+        val rowTime = assertNotNull(viewModel.fastState.value.map.newestTimeSeconds)
+        viewModel.onMapTap(500f, rowTime)
+        viewModel.onMapDrag(700f, rowTime)
+        val mapCursor = assertNotNull(viewModel.uiState.value.cursor)
+        assertEquals(700f, mapCursor.frequencyHz, 0.01f)
+        assertEquals(rowTime, mapCursor.mapTimeSeconds)
+    }
+
     /** Changing the FFT size resets peaks, map and cursor and restarts capture. */
     @Test
     fun fftChangeResetsAnalysisAndRestartsCapture() = runTest {

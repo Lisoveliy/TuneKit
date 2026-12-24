@@ -136,6 +136,34 @@ class SpectrumMapRenderCacheTest {
         assertEquals(0.0, holder.displayNowSeconds())
     }
 
+    /** Held peaks are interpolated across frequency and decay smoothly. */
+    @Test
+    fun peakHoldCurveIsInterpolatedAcrossBinsAndDecaysSmoothly() {
+        val map = buildSpectrumColumnMap(
+            width = 400,
+            fftSize = 1024,
+            sampleRate = 44_100,
+            scale = FrequencyAxisScale.Logarithmic,
+        )
+        val peaks = FloatArray(513) { SPECTRUM_FLOOR_DB }
+        peaks[1] = -100f
+        peaks[2] = -20f
+        peaks[3] = SPECTRUM_FLOOR_DB
+        val snapshot = PeakHoldSnapshot(
+            peakDb = peaks,
+            holdRemainingSeconds = DoubleArray(513) { 0.0 },
+            decayDbPerSecond = 20f,
+            floorDb = SPECTRUM_FLOOR_DB,
+        )
+        val levels = (0 until 400).map { map.peakHoldLevelAt(it, snapshot, 0.0) }
+        val intermediate = levels.filter { it > -98f && it < -22f }
+        assertTrue(intermediate.size > 2, "Expected interpolated held-peak columns")
+
+        val sampleColumn = (0 until 400).first { levels[it] > -80f && levels[it] < -40f }
+        val decayed = map.peakHoldLevelAt(sampleColumn, snapshot, 1.0)
+        assertEquals(levels[sampleColumn] - 20f, decayed, 0.5f)
+    }
+
     @Test
     fun holderDetectsFiniteAndInfiniteHoldAnimations() {
         val holder = SpectrumAnimationHolder()

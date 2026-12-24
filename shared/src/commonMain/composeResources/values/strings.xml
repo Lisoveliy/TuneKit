@@ -37,7 +37,7 @@
     <!-- Spectrum analyzer screen -->
     <string name="spectrum_mode_spectrum">Spectrum</string>
     <string name="spectrum_mode_map">Map</string>
-    <string name="spectrum_mode_both">Both</string>
+    <string name="spectrum_mode_both">S+M</string>
     <string name="spectrum_hold">Hold</string>
     <string name="spectrum_reset">Reset</string>
     <string name="spectrum_record">Record</string>
@@ -48,7 +48,7 @@
     <string name="spectrum_ok">OK</string>
     <string name="spectrum_status_live">Live</string>
     <string name="spectrum_status_silence">Silence</string>
-    <string name="spectrum_latency">Latency ~%1$d ms</string>
+    <string name="spectrum_latency">Latency ~%1$d ms · FFT %2$d / HOP %3$d%% / AVG %4$s</string>
     <string name="spectrum_floor_value">%1$s dBFS</string>
     <string name="spectrum_dbfs_value">%1$s dBFS</string>
     <string name="spectrum_cursor_spectrum">Cursor: %1$s · %2$s</string>

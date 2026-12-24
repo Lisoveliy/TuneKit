@@ -89,6 +89,47 @@ class SpectrumFormattingTest {
         assertTrue(map.width == 100)
     }
 
+    /** Narrow log-axis columns below 1 kHz follow an interpolated slope, not blocks. */
+    @Test
+    fun columnMapInterpolatesBetweenNeighboringBins() {
+        val map = buildSpectrumColumnMap(
+            width = 400,
+            fftSize = 1024,
+            sampleRate = 44_100,
+            scale = FrequencyAxisScale.Logarithmic,
+        )
+        val levels = FloatArray(513) { -100f }
+        levels[1] = -100f
+        levels[2] = -20f
+        levels[3] = -100f
+        val intermediate = (0 until 400)
+            .map { map.levelAt(it, null, levels, 1f) }
+            .filter { it > -95f && it < -25f }
+        assertTrue(intermediate.size > 2, "Expected a smooth ramp across bins, got $intermediate")
+        assertTrue(intermediate.any { it > -80f && it < -40f })
+    }
+
+    /** Quantized waterfall columns use the same smooth bin interpolation. */
+    @Test
+    fun columnMapQuantizedLevelsAreInterpolated() {
+        val map = buildSpectrumColumnMap(
+            width = 400,
+            fftSize = 1024,
+            sampleRate = 44_100,
+            scale = FrequencyAxisScale.Logarithmic,
+        )
+        val low = org.lisdev.tunekit.core.dsp.quantizeDbfs(-100f).toByte()
+        val high = org.lisdev.tunekit.core.dsp.quantizeDbfs(-20f).toByte()
+        val levelsQ = ByteArray(513) { low }
+        levelsQ[1] = low
+        levelsQ[2] = high
+        levelsQ[3] = low
+        val intermediate = (0 until 400)
+            .map { map.maxQuantizedLevel(it, levelsQ) }
+            .filter { it > (low.toInt() and 0xFF) + 4 && it < (high.toInt() and 0xFF) - 4 }
+        assertTrue(intermediate.size > 2, "Expected smooth quantized map columns")
+    }
+
     @Test
     fun columnMapInterpolatesBetweenFrames() {
         val map = buildSpectrumColumnMap(

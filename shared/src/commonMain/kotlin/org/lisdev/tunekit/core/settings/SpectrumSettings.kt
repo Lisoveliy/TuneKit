@@ -63,6 +63,9 @@ enum class SpectrumAveraging(val tauMs: Int) {
     /** No temporal smoothing. */
     Off(0),
 
+    /** Very fast smoothing: 50 ms. */
+    Ms50(50),
+
     /** Fast smoothing: 100 ms. */
     Ms100(100),
 

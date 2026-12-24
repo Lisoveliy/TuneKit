@@ -1,7 +1,8 @@
 package org.lisdev.tunekit.features.spectrum
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -61,7 +63,10 @@ private const val MAP_DOWNSAMPLE = 2
  * @param textMeasurer Shared text measurer.
  * @param onTapMap Callback invoked with the frequency and time of a tap or
  * long press on the map.
+ * @param onDragMap Callback invoked with the frequency and time while the
+ * map cursor is dragged.
  * @param modifier Modifier for the map root.
+ * @param topInset Top label inset; reduced in compact panes.
  */
 @Composable
 internal fun SpectrumMapView(
@@ -73,7 +78,9 @@ internal fun SpectrumMapView(
     renderVersion: State<Int>,
     textMeasurer: TextMeasurer,
     onTapMap: (Float, Double) -> Unit,
+    onDragMap: (Float, Double) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    topInset: Dp = 12.dp,
 ) {
     val scale = settings.scale.toAxisScale()
     val axis = remember(scale) { FrequencyAxis(scale) }
@@ -92,7 +99,7 @@ internal fun SpectrumMapView(
     val density = LocalDensity.current
     val leftInsetPx = with(density) { 40.dp.toPx() }
     val rightInsetPx = with(density) { 10.dp.toPx() }
-    val topInsetPx = with(density) { 12.dp.toPx() }
+    val topInsetPx = with(density) { topInset.toPx() }
     val bottomInsetPx = with(density) { 22.dp.toPx() }
     val labelGapPx = with(density) { 4.dp.toPx() }
     val labelTopGapPx = with(density) { 2.dp.toPx() }
@@ -111,6 +118,7 @@ internal fun SpectrumMapView(
     }
     val renderCache = remember { SpectrumMapRenderCache() }
     val currentOnTapMap by rememberUpdatedState(onTapMap)
+    val currentOnDragMap by rememberUpdatedState(onDragMap)
     val currentHistorySeconds by rememberUpdatedState(historySeconds)
 
     Canvas(
@@ -122,25 +130,56 @@ internal fun SpectrumMapView(
             }
             .semantics { contentDescription = description }
             .pointerInput(widthPx, heightPx, scale) {
-                fun tapAt(offset: Offset) {
-                    if (widthPx <= 0 || heightPx <= 0) return
+                fun mapPointAt(offset: Offset, clampToPlot: Boolean): Pair<Float, Double>? {
+                    if (widthPx <= 0 || heightPx <= 0) return null
                     val left = leftInsetPx
                     val right = widthPx - rightInsetPx
                     val top = topInsetPx
                     val bottom = heightPx - bottomInsetPx
-                    if (right <= left || bottom <= top) return
-                    if (offset.x < left || offset.x > right || offset.y < top || offset.y > bottom) return
+                    if (right <= left || bottom <= top) return null
+                    if (!clampToPlot &&
+                        (offset.x < left || offset.x > right || offset.y < top || offset.y > bottom)
+                    ) {
+                        return null
+                    }
                     val frequencyFraction = ((offset.x - left) / (right - left)).coerceIn(0f, 1f)
                     val ageFraction = ((bottom - offset.y) / (bottom - top)).coerceIn(0f, 1f)
                     val frequency = axis.frequencyAt(frequencyFraction)
                     val ageSeconds = ageFraction * currentHistorySeconds
                     val timeSeconds = holder.displayNowSeconds() - ageSeconds
-                    currentOnTapMap(frequency, timeSeconds)
+                    return frequency to timeSeconds
                 }
-                detectTapGestures(
-                    onTap = { offset -> tapAt(offset) },
-                    onLongPress = { offset -> tapAt(offset) },
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    var moved = false
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        val delta = change.position - down.position
+                        if (!moved && delta.getDistance() > viewConfiguration.touchSlop) {
+                            moved = true
+                        }
+                        if (!dragging && moved) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            mapPointAt(change.position, clampToPlot = true)?.let { (frequency, time) ->
+                                currentOnDragMap(frequency, time)
+                            }
+                            change.consume()
+                        }
+                        if (!change.pressed) {
+                            if (!moved && !dragging) {
+                                mapPointAt(change.position, clampToPlot = false)?.let { (frequency, time) ->
+                                    currentOnTapMap(frequency, time)
+                                }
+                            }
+                            break
+                        }
+                    }
+                }
             },
     ) {
         @Suppress("UNUSED_EXPRESSION")
@@ -195,7 +234,9 @@ internal fun SpectrumMapView(
             )
             val layout = timeLayouts[index]
             val textX = (plotLeft - labelGapPx - layout.size.width).coerceAtLeast(0f)
-            drawText(layout, topLeft = Offset(textX, y - layout.size.height / 2f))
+            val textY = (y - layout.size.height / 2f)
+                .coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f))
+            drawText(layout, topLeft = Offset(textX, textY))
         }
 
         // Vertical frequency grid and labels.
