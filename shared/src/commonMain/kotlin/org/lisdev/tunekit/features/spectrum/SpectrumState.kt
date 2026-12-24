@@ -10,20 +10,8 @@ import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
 import org.lisdev.tunekit.core.dsp.SpectrumPeak
 import org.lisdev.tunekit.core.settings.TunerSettings
 
-/** Peak level in dBFS below which the analyzer reports silence. */
-internal const val SPECTRUM_SILENCE_THRESHOLD_DB: Float = -80f
-
 /** Maximum map history duration kept in memory, seconds. */
 internal const val SPECTRUM_MAX_MAP_HISTORY_SECONDS: Float = 60f
-
-/** Signal status shown in the values block of the spectrum screen. */
-enum class SpectrumStatus {
-    /** Main peak is at or above the silence threshold. */
-    Live,
-
-    /** Main peak is below the silence threshold. */
-    Silence,
-}
 
 /**
  * Active cursor selection of the spectrum screen.
@@ -145,7 +133,6 @@ data class SpectrumMapState(
  * @property peak Interpolated main peak of the current frame.
  * @property peakFrequencyHz Main peak frequency in hertz.
  * @property peakLevelDb Main peak level in dBFS.
- * @property status Live/Silence status derived from the peak level.
  * @property peakHold Snapshot of held peaks for smooth decay rendering, or
  * `null` when peak hold is disabled or reset.
  * @property timestampSeconds Frame timestamp in seconds on the VM clock.
@@ -163,7 +150,6 @@ data class SpectrumFastState(
     val peak: SpectrumPeak? = null,
     val peakFrequencyHz: Float = 0f,
     val peakLevelDb: Float = SPECTRUM_FLOOR_DB,
-    val status: SpectrumStatus = SpectrumStatus.Silence,
     val peakHold: PeakHoldSnapshot? = null,
     val timestampSeconds: Double = 0.0,
     val intervalSeconds: Float = 0f,

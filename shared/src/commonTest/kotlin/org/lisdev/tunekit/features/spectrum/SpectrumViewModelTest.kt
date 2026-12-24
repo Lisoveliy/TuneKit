@@ -155,7 +155,6 @@ class SpectrumViewModelTest {
         assertEquals(0L, fast.frameIndex)
         assertEquals(frequency.toFloat(), fast.peakFrequencyHz, 0.3f)
         assertEquals(-6.0206f, fast.peakLevelDb, 0.15f)
-        assertEquals(SpectrumStatus.Live, fast.status)
         assertEquals(1, fast.map.rows.size)
         assertEquals(fftSize, fast.fftSizeSamples)
         assertEquals(fftSize, fast.latency?.fftSamples)
@@ -165,9 +164,9 @@ class SpectrumViewModelTest {
         assertSame(chunk, capture.recycled.single())
     }
 
-    /** Silence produces the internal floor and the Silence status. */
+    /** Silence produces the internal floor levels without a separate status. */
     @Test
-    fun silenceProducesFloorAndSilenceStatus() = runTest {
+    fun silenceProducesFloorLevels() = runTest {
         val repository = newRepository()
         val captures = mutableListOf<FakeSpectrumCapture>()
         val session = AppAudioSession(initialForeground = true)
@@ -187,7 +186,6 @@ class SpectrumViewModelTest {
         runCurrent()
 
         val fast = viewModel.fastState.value
-        assertEquals(SpectrumStatus.Silence, fast.status)
         assertEquals(SPECTRUM_FLOOR_DB, fast.peakLevelDb)
         assertNotNull(fast.peak)
         assertEquals(1, fast.map.rows.size)

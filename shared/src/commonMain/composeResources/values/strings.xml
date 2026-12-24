@@ -52,8 +52,6 @@
     <string name="spectrum_recording_error_title">Recording error</string>
     <string name="spectrum_recording_error_message">Some recording files could not be saved.</string>
     <string name="spectrum_ok">OK</string>
-    <string name="spectrum_status_live">Live</string>
-    <string name="spectrum_status_silence">Silence</string>
     <string name="spectrum_latency">Latency ~%1$d ms · FFT %2$d / HOP %3$s / AVG %4$s</string>
     <string name="spectrum_floor_value">%1$s dBFS</string>
     <string name="spectrum_dbfs_value">%1$s dBFS</string>

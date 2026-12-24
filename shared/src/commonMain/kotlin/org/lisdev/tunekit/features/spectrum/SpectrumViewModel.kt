@@ -463,7 +463,6 @@ class SpectrumViewModel internal constructor(
                         peakLevelDb = frozen.peakLevelDb,
                         peakHold = null,
                         holdElapsedSeconds = frozen.holdElapsedSeconds,
-                        status = frozen.status,
                     ),
                 )
             }
@@ -891,11 +890,6 @@ class SpectrumViewModel internal constructor(
 
         val peak = frame.peak
         val peakLevel = peak?.levelDb ?: SPECTRUM_FLOOR_DB
-        val status = if (peakLevel < SPECTRUM_SILENCE_THRESHOLD_DB) {
-            SpectrumStatus.Silence
-        } else {
-            SpectrumStatus.Live
-        }
         val cursorReadout = ui.cursor?.let { cursor ->
             computeCursorReadout(
                 cursor = cursor,
@@ -913,7 +907,6 @@ class SpectrumViewModel internal constructor(
             peak = peak,
             peakFrequencyHz = peak?.frequencyHz ?: 0f,
             peakLevelDb = peakLevel,
-            status = status,
             peakHold = holdSnapshot,
             timestampSeconds = frame.timestampSeconds,
             intervalSeconds = frame.intervalSeconds,
@@ -945,7 +938,7 @@ class SpectrumViewModel internal constructor(
         }
         DebugTelemetry.log("spectrum") {
             "fft=${frame.latency.fftSamples} overlap=${settingsNow.overlap.percent} " +
-                "peakHz=${peak?.frequencyHz ?: 0f} peakDb=$peakLevel status=$status " +
+                "peakHz=${peak?.frequencyHz ?: 0f} peakDb=$peakLevel " +
                 "sampleDelay=${frame.latency.sampleDelaySamples} hop=${frame.latency.hopSamples} " +
                 "avg=${frame.latency.averagingTauMs} fftMs=${frame.latency.fftMs} " +
                 "hopMs=${frame.latency.hopMs} avgMs=${frame.latency.averagingMs} " +

@@ -90,8 +90,6 @@ import tunekit.shared.generated.resources.spectrum_recording_error_message
 import tunekit.shared.generated.resources.spectrum_recording_error_title
 import tunekit.shared.generated.resources.spectrum_recording_saved_title
 import tunekit.shared.generated.resources.spectrum_reset
-import tunekit.shared.generated.resources.spectrum_status_live
-import tunekit.shared.generated.resources.spectrum_status_silence
 import tunekit.shared.generated.resources.spectrum_stop
 import tunekit.shared.generated.resources.unit_hz
 import kotlin.math.ln
@@ -170,7 +168,6 @@ private val PreviewSpectrumFastState = SpectrumFastState(
     peak = SpectrumPeak(bin = 41, frequencyHz = 440f, levelDb = -12.3f),
     peakFrequencyHz = 440f,
     peakLevelDb = -12.3f,
-    status = SpectrumStatus.Live,
     latency = LatencyBreakdown(
         sampleDelaySamples = 0,
         fftSamples = 4096,
@@ -670,11 +667,11 @@ private fun TopBarAction(
 
 /**
  * Main peak values of the top bar: the large frequency (`displayMedium`,
- * 32sp) with the nearest note, the level and Live/Silence status
- * (`titleSmall`, 14sp, matching the tuner secondary labels), all on one row.
- * Text widths are measured and the row scales down only when the actual
- * values do not fit the available width, so the regular readout keeps the
- * tuner sizes instead of shrinking because of worst-case fixed slots.
+ * 32sp) with the nearest note and the level (`titleSmall`, 14sp, matching
+ * the tuner secondary labels), all on one row. Text widths are measured and
+ * the row scales down only when the actual values do not fit the available
+ * width, so the regular readout keeps the tuner sizes instead of shrinking
+ * because of worst-case fixed slots.
  */
 @Composable
 private fun SpectrumValuesBlock(
@@ -690,7 +687,6 @@ private fun SpectrumValuesBlock(
             hasFrame = true,
             displayFrequency = frozen.peakFrequencyHz,
             displayLevel = frozen.peakLevelDb,
-            live = frozen.status == SpectrumStatus.Live,
             modifier = modifier,
             horizontalAlignment = horizontalAlignment,
         )
@@ -701,7 +697,6 @@ private fun SpectrumValuesBlock(
             hasFrame = fast.hasFrame,
             displayFrequency = fast.peakFrequencyHz,
             displayLevel = fast.peakLevelDb,
-            live = fast.status == SpectrumStatus.Live,
             modifier = modifier,
             horizontalAlignment = horizontalAlignment,
         )
@@ -736,7 +731,6 @@ private fun SpectrumValuesContent(
     hasFrame: Boolean,
     displayFrequency: Float,
     displayLevel: Float,
-    live: Boolean,
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
@@ -757,9 +751,6 @@ private fun SpectrumValuesContent(
     } else {
         placeholder
     }
-    val statusText = stringResource(
-        if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
-    )
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val boxAlignment = when (horizontalAlignment) {
@@ -793,22 +784,13 @@ private fun SpectrumValuesContent(
             softWrap = false,
         )
     }
-    val statusLayout = remember(textMeasurer, statusText, secondaryStyle, density) {
-        textMeasurer.measure(
-            text = statusText,
-            style = secondaryStyle,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
     val noteGapPx = with(density) { FrequencyNoteGap.toPx() }
     val slotGapPx = with(density) { ValueSlotGap.toPx() }
     val naturalWidthPx = frequencyLayout.size.width.toFloat() +
         noteLayout.size.width +
         levelLayout.size.width +
-        statusLayout.size.width +
         noteGapPx +
-        slotGapPx * 2f
+        slotGapPx
 
     var availableWidthPx by remember { mutableIntStateOf(0) }
     Box(
@@ -831,7 +813,6 @@ private fun SpectrumValuesContent(
         val frequencyWidth = with(density) { (frequencyLayout.size.width * fit).toDp() }
         val noteWidth = with(density) { (noteLayout.size.width * fit).toDp() }
         val levelWidth = with(density) { (levelLayout.size.width * fit).toDp() }
-        val statusWidth = with(density) { (statusLayout.size.width * fit).toDp() }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -863,14 +844,6 @@ private fun SpectrumValuesContent(
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.width(levelWidth),
-            )
-            Text(
-                text = statusText,
-                color = if (live) AccentGreen else Gray,
-                style = secondaryStyle.copy(fontSize = secondaryFontSize),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.width(statusWidth),
             )
         }
     }
