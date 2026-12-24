@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,18 +22,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
@@ -188,8 +190,9 @@ fun SettingsScreen(
  * `Spectrum` sections come first, then the language selector, the reset
  * action and finally the About section with the application name, version,
  * copyright, license notice and website. When [initialSection] is not
- * [SettingsSection.General] the content scrolls to the matching section
- * anchor once the first layout has been measured.
+ * [SettingsSection.General] the content scrolls so the matching section
+ * title sits at the top of the viewport once the first layout has been
+ * measured.
  *
  * @param state Current general settings state.
  * @param tunerSettings Current tuner settings.
@@ -216,21 +219,18 @@ internal fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
-    val tunerRequester = remember { BringIntoViewRequester() }
-    val spectrumRequester = remember { BringIntoViewRequester() }
+    val sectionOffsets = remember { mutableStateMapOf<SettingsSection, Float>() }
+    val topPaddingPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val targetOffset = sectionOffsets[initialSection]
 
-    LaunchedEffect(initialSection) {
+    LaunchedEffect(initialSection, targetOffset) {
         when (initialSection) {
             SettingsSection.General -> scrollState.scrollTo(0)
 
-            SettingsSection.Tuner -> {
-                withFrameNanos { }
-                tunerRequester.bringIntoView()
-            }
-
-            SettingsSection.Spectrum -> {
-                withFrameNanos { }
-                spectrumRequester.bringIntoView()
+            SettingsSection.Tuner, SettingsSection.Spectrum -> {
+                if (targetOffset != null) {
+                    scrollState.scrollTo((targetOffset - topPaddingPx).roundToInt().coerceAtLeast(0))
+                }
             }
         }
     }
@@ -244,7 +244,9 @@ internal fun SettingsContent(
         TunerSettingsSection(
             settings = tunerSettings,
             onAlgorithmSelected = onTunerAlgorithmSelected,
-            modifier = Modifier.bringIntoViewRequester(tunerRequester),
+            modifier = Modifier.onGloballyPositioned { coordinates ->
+                sectionOffsets[SettingsSection.Tuner] = coordinates.positionInParent().y
+            },
         )
 
         Spacer(Modifier.height(24.dp))
@@ -252,7 +254,9 @@ internal fun SettingsContent(
         SpectrumSettingsSection(
             settings = spectrumSettings,
             onUpdate = onSpectrumUpdate,
-            modifier = Modifier.bringIntoViewRequester(spectrumRequester),
+            modifier = Modifier.onGloballyPositioned { coordinates ->
+                sectionOffsets[SettingsSection.Spectrum] = coordinates.positionInParent().y
+            },
         )
 
         Spacer(Modifier.height(24.dp))
