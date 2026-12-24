@@ -1,10 +1,8 @@
 package org.lisdev.tunekit.features.tuner
 
-import org.lisdev.tunekit.core.dsp.FftPitchDetector
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.dsp.PitchDetector
-import org.lisdev.tunekit.core.dsp.Yin
-import org.lisdev.tunekit.core.dsp.YinPitchDetector
+import org.lisdev.tunekit.core.dsp.createPitchDetector
 import org.lisdev.tunekit.testing.loadPcmFixture
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -219,11 +217,8 @@ class RealRecordingTunerTest {
         return frames
     }
 
-    /** Creates the detector under test for the given algorithm. */
-    private fun createTestDetector(algorithm: PitchAlgorithm): PitchDetector = when (algorithm) {
-        PitchAlgorithm.Yin -> YinPitchDetector(windowSize = Yin.DEFAULT_WINDOW_SIZE)
-        PitchAlgorithm.Fft -> FftPitchDetector()
-    }
+    /** Creates the detector under test through the production factory. */
+    private fun createTestDetector(algorithm: PitchAlgorithm): PitchDetector = createPitchDetector(algorithm)
 
     /** Signed cents deviation between [measured] and [reference] in hertz. */
     private fun cents(measured: Float, reference: Float): Float =
