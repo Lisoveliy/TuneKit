@@ -375,25 +375,13 @@ private fun SpectrumRecordingResultDialog(
 /** Minimum available width for the single-row landscape top bar. */
 private val LANDSCAPE_TOP_BAR_MIN_WIDTH = 640.dp
 
-/** Width reserved for the fixed-width main peak frequency text (displayMedium, `20000.0 Hz`). */
-private val ValueFrequencyTextWidth = 200.dp
+/** Font size of the top bar mode tabs and action buttons (titleSmall + 1sp). */
+private val TopBarButtonFontSize = 15.sp
 
-/** Width reserved for the fixed-width nearest note label (titleSmall, `C#10`). */
-private val ValueNoteWidth = 34.dp
+/** Gap between the frequency text and the nearest note label. */
+private val FrequencyNoteGap = 4.dp
 
-/** Width of the whole fixed-width frequency slot including the note. */
-private val ValueFrequencySlotWidth = 238.dp
-
-/** Width reserved for the peak level value (titleSmall, `−120.0 dBFS`). */
-private val ValueLevelSlotWidth = 94.dp
-
-/** Width reserved for the Live/Silence status (titleSmall, `Silence`). */
-private val ValueStatusSlotWidth = 60.dp
-
-/** Height of the fixed-width values row; values are centered vertically. */
-private val ValueRowHeight = 42.dp
-
-/** Gap between the fixed-width value slots. */
+/** Gap between value items of the top bar. */
 private val ValueSlotGap = 6.dp
 
 /** Display ticker period of the visualization (about 60 fps). */
@@ -408,10 +396,10 @@ private const val LATENCY_REFRESH_MS = 250L
 /**
  * Adaptive top bar of the spectrum screen.
  *
- * Landscape uses one row: mode tabs on the left, the fixed-width peak
- * values in the center and the controls on the right. Portrait uses two
- * compact rows: mode tabs and all controls together on one line, then the
- * peak values. In map-only mode Peak, Hold and Reset are hidden.
+ * Landscape uses one row: mode tabs on the left, the peak values in the
+ * center and the controls on the right. Portrait uses two compact rows:
+ * mode tabs and all controls together on one line, then the peak values. In
+ * map-only mode Peak, Hold and Reset are hidden.
  */
 @Composable
 private fun SpectrumTopBar(
@@ -426,21 +414,21 @@ private fun SpectrumTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SpectrumModeTabs(settings = settings, viewModel = viewModel)
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 SpectrumValuesBlock(
                     state = state,
                     fastState = fastState,
                     frozen = frozen,
-                    modifier = Modifier,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 )
             }
@@ -499,8 +487,8 @@ private fun SpectrumModeTabs(
     val mapLabel = stringResource(Res.string.spectrum_mode_map)
     val bothLabel = stringResource(Res.string.spectrum_mode_both)
     val mode = settings.viewMode
-    val horizontalPadding = if (compact) 2.dp else 8.dp
-    val labelStyle = MaterialTheme.typography.titleSmall
+    val horizontalPadding = if (compact) 2.dp else 4.dp
+    val labelStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     // The underline sits 6 dp below the label (4 dp gap + 2 dp line); a
     // 9/3 dp vertical split keeps the label itself centered in the tab and
     // aligned with the text-only top-bar actions.
@@ -561,7 +549,7 @@ private fun SpectrumControls(
     }
     val actionPadding = if (compact) 1.dp else 4.dp
     val dotGap = if (compact) 2.dp else 4.dp
-    val actionStyle = MaterialTheme.typography.titleSmall
+    val actionStyle = MaterialTheme.typography.titleSmall.copy(fontSize = TopBarButtonFontSize)
     val onPeakClick: () -> Unit = remember(viewModel, state.holdEnabled) {
         { viewModel?.setHoldEnabled(!state.holdEnabled) }
     }
@@ -652,7 +640,9 @@ private fun TopBarAction(
     dotColor: Color? = null,
     horizontalPadding: Dp = 6.dp,
     dotGap: Dp = 4.dp,
-    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall,
+    textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = TopBarButtonFontSize,
+    ),
 ) {
     Row(
         modifier = Modifier
@@ -679,12 +669,12 @@ private fun TopBarAction(
 }
 
 /**
- * Main peak values of the top bar: fixed-width slots for frequency + note,
- * level and Live/Silence status. Slot widths, row height and font sizes
- * follow the system font scale (capped by the available width) so larger
- * accessibility fonts do not overflow the slots, while the widths still
- * stay static regardless of the number of digits. All values are centered
- * vertically inside the row.
+ * Main peak values of the top bar: the large frequency (`displayMedium`,
+ * 32sp) with the nearest note, the level and Live/Silence status
+ * (`titleSmall`, 14sp, matching the tuner secondary labels), all on one row.
+ * Text widths are measured and the row scales down only when the actual
+ * values do not fit the available width, so the regular readout keeps the
+ * tuner sizes instead of shrinking because of worst-case fixed slots.
  */
 @Composable
 private fun SpectrumValuesBlock(
@@ -771,110 +761,117 @@ private fun SpectrumValuesContent(
         if (live) Res.string.spectrum_status_live else Res.string.spectrum_status_silence,
     )
     val density = LocalDensity.current
-    val fontScale = density.fontScale.coerceAtLeast(0.01f)
-    val desiredScale = fontScale.coerceAtLeast(1f)
+    val textMeasurer = rememberTextMeasurer()
     val boxAlignment = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Alignment.TopCenter
         Alignment.End -> Alignment.TopEnd
         else -> Alignment.TopStart
     }
+    val frequencyStyle = MaterialTheme.typography.displayMedium
+    val secondaryStyle = MaterialTheme.typography.titleSmall
+    val frequencyLayout = remember(textMeasurer, frequencyText, frequencyStyle, density) {
+        textMeasurer.measure(
+            text = frequencyText,
+            style = frequencyStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val noteLayout = remember(textMeasurer, noteText, secondaryStyle, density) {
+        textMeasurer.measure(
+            text = noteText,
+            style = secondaryStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val levelLayout = remember(textMeasurer, levelText, secondaryStyle, density) {
+        textMeasurer.measure(
+            text = levelText,
+            style = secondaryStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val statusLayout = remember(textMeasurer, statusText, secondaryStyle, density) {
+        textMeasurer.measure(
+            text = statusText,
+            style = secondaryStyle,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+    val noteGapPx = with(density) { FrequencyNoteGap.toPx() }
+    val slotGapPx = with(density) { ValueSlotGap.toPx() }
+    val naturalWidthPx = frequencyLayout.size.width.toFloat() +
+        noteLayout.size.width +
+        levelLayout.size.width +
+        statusLayout.size.width +
+        noteGapPx +
+        slotGapPx * 2f
 
     var availableWidthPx by remember { mutableIntStateOf(0) }
     Box(
         modifier = modifier.onSizeChanged { availableWidthPx = it.width },
         contentAlignment = boxAlignment,
     ) {
-        val baseSlotsWidth = ValueFrequencySlotWidth.value +
-            ValueLevelSlotWidth.value +
-            ValueStatusSlotWidth.value
-        val baseGapsWidth = ValueSlotGap.value * 2f
-        val availableWidth = if (availableWidthPx > 0) {
-            with(density) { availableWidthPx.toDp().value }
+        val availablePx = if (availableWidthPx > 0) {
+            availableWidthPx.toFloat()
         } else {
             Float.POSITIVE_INFINITY
         }
-        val maxScale = if (availableWidth.isFinite() && availableWidth > baseGapsWidth) {
-            (availableWidth - baseGapsWidth) / baseSlotsWidth
+        val fit = if (availablePx.isFinite() && naturalWidthPx > availablePx) {
+            // Small headroom for pixel rounding of the scaled text layouts.
+            (availablePx / naturalWidthPx * 0.995f).coerceAtLeast(0.1f)
         } else {
-            desiredScale
+            1f
         }
-        val scale = desiredScale.coerceAtMost(maxScale).coerceAtLeast(0.1f)
-        val spScale = scale / fontScale
-        val frequencyTextWidth = ValueFrequencyTextWidth * scale
-        val noteWidth = ValueNoteWidth * scale
-        val frequencySlotWidth = ValueFrequencySlotWidth * scale
-        val levelSlotWidth = ValueLevelSlotWidth * scale
-        val statusSlotWidth = ValueStatusSlotWidth * scale
-        val rowHeight = ValueRowHeight * scale
-        val frequencyStyle = MaterialTheme.typography.displayMedium
-        val secondaryStyle = MaterialTheme.typography.titleSmall
+        val frequencyFontSize = (frequencyStyle.fontSize.value * fit).sp
+        val secondaryFontSize = (secondaryStyle.fontSize.value * fit).sp
+        val frequencyWidth = with(density) { (frequencyLayout.size.width * fit).toDp() }
+        val noteWidth = with(density) { (noteLayout.size.width * fit).toDp() }
+        val levelWidth = with(density) { (levelLayout.size.width * fit).toDp() }
+        val statusWidth = with(density) { (statusLayout.size.width * fit).toDp() }
 
-        Column(horizontalAlignment = horizontalAlignment) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ValueSlotGap),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .width(frequencySlotWidth)
-                        .height(rowHeight),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = frequencyText,
-                        color = if (hasFrame) White else Gray,
-                        style = frequencyStyle.copy(
-                            fontSize = (frequencyStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.width(frequencyTextWidth),
-                    )
-                    Spacer(Modifier.width(4.dp * scale))
-                    Text(
-                        text = noteText,
-                        color = Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.width(noteWidth),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(levelSlotWidth)
-                        .height(rowHeight),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = levelText,
-                        color = if (hasFrame) White else Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(statusSlotWidth)
-                        .height(rowHeight),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = statusText,
-                        color = if (live) AccentGreen else Gray,
-                        style = secondaryStyle.copy(
-                            fontSize = (secondaryStyle.fontSize.value * spScale).sp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ValueSlotGap * fit),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = frequencyText,
+                    color = if (hasFrame) White else Gray,
+                    style = frequencyStyle.copy(fontSize = frequencyFontSize),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(frequencyWidth),
+                )
+                Spacer(Modifier.width(FrequencyNoteGap * fit))
+                Text(
+                    text = noteText,
+                    color = Gray,
+                    style = secondaryStyle.copy(fontSize = secondaryFontSize),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(noteWidth),
+                )
             }
+            Text(
+                text = levelText,
+                color = if (hasFrame) White else Gray,
+                style = secondaryStyle.copy(fontSize = secondaryFontSize),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.width(levelWidth),
+            )
+            Text(
+                text = statusText,
+                color = if (live) AccentGreen else Gray,
+                style = secondaryStyle.copy(fontSize = secondaryFontSize),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.width(statusWidth),
+            )
         }
     }
 }
