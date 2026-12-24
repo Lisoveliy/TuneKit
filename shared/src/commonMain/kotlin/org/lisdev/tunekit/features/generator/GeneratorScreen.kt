@@ -630,7 +630,7 @@ private fun GeneratorSettingsPanel(
                     onClick = { onWaveformSelected(waveform) },
                     modifier = Modifier.weight(1f),
                     icon = waveformIcon(waveform),
-                    iconSize = 11.dp,
+                    iconSize = 14.dp,
                 )
             }
         }
