@@ -143,7 +143,8 @@ private fun previewNoiseHistory(offsetDb: Float): PersistentList<NoiseGraphPoint
     for (index in 0..120) {
         val time = start + index * 0.5
         val level = -62f + 18f * kotlin.math.sin(index * 0.22).toFloat() + offsetDb
-        history = history.adding(NoiseGraphPoint(time, level))
+        val peak = level + 7f + (index % 5) * 2f
+        history = history.adding(NoiseGraphPoint(time, level, peakDbfs = peak))
     }
     return history
 }

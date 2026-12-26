@@ -136,6 +136,12 @@ class NoiseMeterViewModel internal constructor(
     /** History of the right channel in dBFS; guarded by [analysisMutex]. */
     private var rightHistory: PersistentList<NoiseGraphPoint> = persistentListOf()
 
+    /** Max sample peak (dBFS) of the left channel since the last publish; guarded by [analysisMutex]. */
+    private var pendingPeakLeftDbfs: Float? = null
+
+    /** Max sample peak (dBFS) of the right channel since the last publish; guarded by [analysisMutex]. */
+    private var pendingPeakRightDbfs: Float? = null
+
     init {
         scope.launch { repository.load() }
         scope.launch {
@@ -215,6 +221,8 @@ class NoiseMeterViewModel internal constructor(
             analysisMutex.withLock {
                 leftHistory = persistentListOf()
                 rightHistory = persistentListOf()
+                pendingPeakLeftDbfs = null
+                pendingPeakRightDbfs = null
                 val activeEngine = engine
                 activeEngine?.resetStatistics()
                 val snapshot = activeEngine?.snapshot()
@@ -402,6 +410,14 @@ class NoiseMeterViewModel internal constructor(
         val frames = chunk.frameCount
         if (frames <= 0) return
         val result = activeEngine.process(chunk.left, chunk.right, frames)
+        result.left.framePeakDbfs?.let { peak ->
+            val current = pendingPeakLeftDbfs
+            if (current == null || peak > current) pendingPeakLeftDbfs = peak
+        }
+        result.right?.framePeakDbfs?.let { peak ->
+            val current = pendingPeakRightDbfs
+            if (current == null || peak > current) pendingPeakRightDbfs = peak
+        }
         measurementFrames += frames.toLong()
         framesSincePublish += frames.toLong()
         if (framesSincePublish >= PUBLISH_INTERVAL_FRAMES) {
@@ -415,11 +431,15 @@ class NoiseMeterViewModel internal constructor(
         val timestamp = measurementFrames.toDouble() / AudioFormatSpec.SAMPLE_RATE
         val leftLevels = result.left.toUi()
         val rightLevels = result.right?.toUi()
+        val leftPeak = pendingPeakLeftDbfs
+        val rightPeak = pendingPeakRightDbfs
+        pendingPeakLeftDbfs = null
+        pendingPeakRightDbfs = null
         result.left.currentDbfs?.let { level ->
-            leftHistory = appendHistory(leftHistory, NoiseGraphPoint(timestamp, level))
+            leftHistory = appendHistory(leftHistory, NoiseGraphPoint(timestamp, level, peakDbfs = leftPeak))
         }
         result.right?.currentDbfs?.let { level ->
-            rightHistory = appendHistory(rightHistory, NoiseGraphPoint(timestamp, level))
+            rightHistory = appendHistory(rightHistory, NoiseGraphPoint(timestamp, level, peakDbfs = rightPeak))
         }
         val currentSettings = repository.settings.value
         _fastState.value = NoiseMeterFastState(
@@ -480,6 +500,8 @@ class NoiseMeterViewModel internal constructor(
                     activeEngine?.setTimeWeighting(incoming.timeWeighting)
                     leftHistory = persistentListOf()
                     rightHistory = persistentListOf()
+                    pendingPeakLeftDbfs = null
+                    pendingPeakRightDbfs = null
                     val snapshot = activeEngine?.snapshot()
                     _fastState.update { state ->
                         state.copy(
@@ -519,6 +541,8 @@ class NoiseMeterViewModel internal constructor(
         frameCounter = 0L
         leftHistory = persistentListOf()
         rightHistory = persistentListOf()
+        pendingPeakLeftDbfs = null
+        pendingPeakRightDbfs = null
         _fastState.value = NoiseMeterFastState(
             graphWindowSeconds = repository.settings.value.graphWindowSeconds,
         )

@@ -248,6 +248,24 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun framePeakCapturesShortSpikeSmoothedByTimeWeighting() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            timeWeighting = TimeWeighting.Fast,
+            calibrationOffsetDb = 120f,
+        )
+        val spikeChunk = FloatArray(512)
+        spikeChunk[10] = 0.5f
+        val frame = meter.process(spikeChunk)
+        val levels = frame.left
+
+        val framePeak = assertNotNull(levels.framePeakDbfs)
+        val current = assertNotNull(levels.currentDbfs)
+        assertTrue(framePeak > -6f, "Spike peak was $framePeak dBFS")
+        assertTrue(framePeak - current > 20f, "Peak $framePeak vs smoothed $current")
+    }
+
+    @Test
     fun stereoMeterProcessesChannelsIndependently() {
         val meter = SoundLevelMeter(
             weighting = FrequencyWeighting.Z,

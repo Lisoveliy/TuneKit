@@ -42,6 +42,10 @@ enum class TimeWeighting(val attackTauSeconds: Double, val decayTauSeconds: Doub
  * reset (or time weighting change), or `null` before the first valid sample.
  * @property peakSpl Sample peak level in dB SPL (`20·log10(max|x_w|) + K + 3.01`),
  * or `null` while no non-zero sample has been seen.
+ * @property framePeakDbfs Sample peak of the last [SoundLevelMeter.process]
+ * call in dBFS (sine-referenced with the +3.01 dB crest factor), or `null`
+ * when the call contained only zeros. Used by the graph to show short peaks
+ * that time weighting smooths away.
  * @property clipped Whether the raw input reached the clipping threshold
  * since the last reset.
  */
@@ -53,6 +57,7 @@ data class ChannelLevels(
     val minSpl: Float?,
     val peakSpl: Float?,
     val clipped: Boolean,
+    val framePeakDbfs: Float? = null,
 )
 
 /**
@@ -202,6 +207,9 @@ class SoundLevelMeter(
         }
         val leftState = channels[0]
         val rightState = if (channelCount == 2) channels[1] else null
+        for (channel in channels) {
+            channel.framePeakAbs = 0.0
+        }
         for (index in 0 until frameCount) {
             processSample(leftState, left[index])
             if (rightState != null) {
@@ -252,6 +260,7 @@ class SoundLevelMeter(
         channel.energySamples += 1L
         val magnitude = abs(weighted)
         if (magnitude > channel.peakAbs) channel.peakAbs = magnitude
+        if (magnitude > channel.framePeakAbs) channel.framePeakAbs = magnitude
     }
 
     /**
@@ -273,6 +282,7 @@ class SoundLevelMeter(
         var maxPower: Double = Double.NEGATIVE_INFINITY
         var minPower: Double = Double.POSITIVE_INFINITY
         var peakAbs: Double = 0.0
+        var framePeakAbs: Double = 0.0
         var clipped: Boolean = false
         val clipHoldFrames: Int = sampleRate
         var clipHoldRemaining: Int = 0
@@ -298,6 +308,7 @@ class SoundLevelMeter(
             maxPower = Double.NEGATIVE_INFINITY
             minPower = Double.POSITIVE_INFINITY
             peakAbs = 0.0
+            framePeakAbs = 0.0
             clipped = false
             clipHoldRemaining = 0
         }
@@ -313,6 +324,11 @@ class SoundLevelMeter(
             } else {
                 null
             }
+            val framePeakDbfs = if (framePeakAbs > 0.0) {
+                (20.0 * log10(framePeakAbs) + CREST_FACTOR_DB).toFloat()
+            } else {
+                null
+            }
             return ChannelLevels(
                 currentDbfs = currentDbfs,
                 currentSpl = currentDbfs?.plus(offsetDb),
@@ -321,6 +337,7 @@ class SoundLevelMeter(
                 minSpl = minDb?.plus(offsetDb),
                 peakSpl = peakDbfs?.plus(offsetDb),
                 clipped = clipped,
+                framePeakDbfs = framePeakDbfs,
             )
         }
     }

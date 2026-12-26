@@ -47,12 +47,18 @@ private val GraphLevelTicks: List<Float> = listOf(20f, 40f, 60f, 80f, 100f, 120f
 /** Maximum extrapolation of the scrolling time axis between published frames, seconds. */
 private const val MAX_AXIS_EXTRAPOLATION_SECONDS = 0.06
 
+/** Yellow-green color of the frame peak envelope curve. */
+private val GraphPeakColor = Color(0xFFE8DE5A)
+
 /**
  * Scrolling history graph of the sound level in dB SPL.
  *
  * The vertical axis is fixed to 20–120 dB SPL with horizontal grid lines
  * every 20 dB; the horizontal axis shows the last [windowSeconds] seconds
- * with fresh data on the right. Points are stored in dBFS and shifted by
+ * with fresh data on the right. The main white curve and its translucent fill
+ * show the time-weighted level; an additional yellow line shows the frame
+ * sample peak, so short spikes and clips smoothed away by Fast/Slow/Impulse
+ * remain visible. Points are stored in dBFS and shifted by
  * [calibrationOffsetDb] before plotting, so a calibration change relabels the
  * same history consistently. While capture is running and not paused the
  * horizontal axis extrapolates smoothly between ~20 Hz frames at 60 fps.
@@ -149,12 +155,19 @@ internal fun NoiseLevelGraph(
                 if (history.isEmpty()) return@Canvas
                 val windowStart = axisNow - windowSeconds
                 val points = ArrayList<Offset>(history.size)
+                val peakPoints = ArrayList<Offset>(history.size)
+                val levelSpan = SPL_METER_MAX_DB - SPL_METER_MIN_DB
                 for (point in history) {
                     if (point.timestampSeconds < windowStart - 1.0 || point.timestampSeconds > axisNow + 1.0) continue
                     val x = ((point.timestampSeconds - windowStart) / windowSeconds * size.width).toFloat()
                     val spl = clampSplGraphLevel(point.levelDbfs + calibrationOffsetDb)
-                    val y = size.height * (1f - (spl - SPL_METER_MIN_DB) / (SPL_METER_MAX_DB - SPL_METER_MIN_DB))
+                    val y = size.height * (1f - (spl - SPL_METER_MIN_DB) / levelSpan)
                     points += Offset(x, y)
+                    point.peakDbfs?.let { peakDbfs ->
+                        val peakSpl = clampSplGraphLevel(peakDbfs + calibrationOffsetDb)
+                        val peakY = size.height * (1f - (peakSpl - SPL_METER_MIN_DB) / levelSpan)
+                        peakPoints += Offset(x, peakY)
+                    }
                 }
                 if (points.isEmpty()) return@Canvas
                 val line = Path().apply {
@@ -175,6 +188,17 @@ internal fun NoiseLevelGraph(
                     lineTo(first.x, size.height)
                     close()
                 }
+                val peakLine = if (peakPoints.size >= 2) {
+                    Path().apply {
+                        val first = peakPoints.first()
+                        moveTo(first.x, first.y)
+                        for (index in 1 until peakPoints.size) {
+                            lineTo(peakPoints[index].x, peakPoints[index].y)
+                        }
+                    }
+                } else {
+                    null
+                }
                 clipRect {
                     drawPath(fill, color = White.copy(alpha = 0.12f))
                     drawPath(
@@ -186,6 +210,26 @@ internal fun NoiseLevelGraph(
                             join = StrokeJoin.Round,
                         ),
                     )
+                    if (peakLine != null) {
+                        drawPath(
+                            path = peakLine,
+                            color = GraphPeakColor,
+                            style = Stroke(
+                                width = 1.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                    } else if (peakPoints.size == 1) {
+                        drawCircle(color = GraphPeakColor, radius = 2.dp.toPx(), center = peakPoints.first())
+                    }
+                    if (peakPoints.isNotEmpty()) {
+                        drawCircle(
+                            color = GraphPeakColor,
+                            radius = 1.5.dp.toPx(),
+                            center = peakPoints.last(),
+                        )
+                    }
                     val last = points.last()
                     drawCircle(color = White, radius = 2.dp.toPx(), center = last)
                 }

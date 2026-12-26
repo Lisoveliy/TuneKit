@@ -57,9 +57,13 @@ data class NoiseChannelLevels(
  * @property timestampSeconds Measurement time on the current timeline,
  * seconds.
  * @property levelDbfs Current time-weighted level in dBFS at that time.
+ * @property peakDbfs Sample peak level within the frame in dBFS
+ * (sine-referenced with the +3.01 dB crest factor), or `null` when the frame
+ * had no samples; catches short spikes and clips smoothed away by time
+ * weighting.
  */
 @Immutable
-data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float)
+data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float, val peakDbfs: Float? = null)
 
 /**
  * Slowly changing UI state of the noise meter screen.

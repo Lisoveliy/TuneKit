@@ -229,6 +229,35 @@ class NoiseMeterViewModelTest {
     }
 
     @Test
+    fun graphHistoryStoresFramePeakForShortSpike() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        val capture = captures.single()
+
+        val spikeLeft = FloatArray(512)
+        spikeLeft[100] = 0.9f
+        capture.send(StereoAudioChunk(left = spikeLeft, right = null, frameCount = 512))
+        repeat(4) { capture.send(silenceChunk()) }
+        runCurrent()
+
+        val history = viewModel.fastState.value.leftHistory
+        assertTrue(history.isNotEmpty())
+        val point = history.last()
+        val peak = assertNotNull(point.peakDbfs)
+        assertTrue(peak > point.levelDbfs + 15f, "Peak $peak vs smoothed ${point.levelDbfs}")
+    }
+
+    @Test
     fun stereoProcessesIndependentChannelsAndChannelToggleKeepsHistory() = runTest {
         val repository = newRepository()
         val session = AppAudioSession(initialForeground = true)
