@@ -22,7 +22,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -47,8 +46,8 @@ private val GraphLevelTicks: List<Float> = listOf(20f, 40f, 60f, 80f, 100f, 120f
 /** Maximum extrapolation of the scrolling time axis between published frames, seconds. */
 private const val MAX_AXIS_EXTRAPOLATION_SECONDS = 0.06
 
-/** Yellow-green color of the frame peak envelope curve. */
-private val GraphPeakColor = Color(0xFFE8DE5A)
+/** Gray color of the frame peak envelope curve, matching spectrum peak hold. */
+private val GraphPeakColor = White.copy(alpha = 0.4f)
 
 /**
  * Scrolling history graph of the sound level in dB SPL.
@@ -56,9 +55,10 @@ private val GraphPeakColor = Color(0xFFE8DE5A)
  * The vertical axis is fixed to 20–120 dB SPL with horizontal grid lines
  * every 20 dB; the horizontal axis shows the last [windowSeconds] seconds
  * with fresh data on the right. The main white curve and its translucent fill
- * show the time-weighted level; an additional yellow line shows the frame
- * sample peak, so short spikes and clips smoothed away by Fast/Slow/Impulse
- * remain visible. Points are stored in dBFS and shifted by
+ * show the time-weighted level; an additional gray line (same translucent
+ * white as the spectrum peak hold) shows the frame sample peak, so short
+ * spikes and clips smoothed away by Fast/Slow/Impulse remain visible. Points
+ * are stored in dBFS and shifted by
  * [calibrationOffsetDb] before plotting, so a calibration change relabels the
  * same history consistently. While capture is running and not paused the
  * horizontal axis extrapolates smoothly between ~20 Hz frames at 60 fps.
