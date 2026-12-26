@@ -25,6 +25,7 @@ import tunekit.shared.generated.resources.noise_calibration_status_calibrated
 import tunekit.shared.generated.resources.noise_calibration_status_uncalibrated
 import tunekit.shared.generated.resources.noise_graph_window
 import tunekit.shared.generated.resources.noise_option_seconds
+import tunekit.shared.generated.resources.noise_processed_source
 import tunekit.shared.generated.resources.noise_reset_calibration
 import tunekit.shared.generated.resources.settings_section_noise
 
@@ -38,6 +39,8 @@ import tunekit.shared.generated.resources.settings_section_noise
  * overlay.
  *
  * @param settings Current sound level meter settings.
+ * @param processedSource Whether the last capture used the processed `MIC`
+ * source, shown below the calibration status.
  * @param onUpdate Callback applying a transformation to the settings.
  * @param onCalibrate Invoked when the user asks to start calibration; the
  * caller shows the mandatory guide dialog first.
@@ -48,6 +51,7 @@ import tunekit.shared.generated.resources.settings_section_noise
 @Composable
 internal fun NoiseMeterSettingsSection(
     settings: NoiseMeterSettings,
+    processedSource: Boolean,
     onUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
     onCalibrate: () -> Unit,
     onResetCalibration: () -> Unit,
@@ -87,6 +91,14 @@ internal fun NoiseMeterSettingsSection(
             color = Gray,
             style = MaterialTheme.typography.bodySmall,
         )
+        if (processedSource) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(Res.string.noise_processed_source),
+                color = Gray,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
             TuneKitButton(

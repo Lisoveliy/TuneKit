@@ -77,9 +77,6 @@ data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float)
  * @property meterDisplayMode Display mode of the pair of horizontal dB
  * meters: left/right channels in dB SPL or dB SPL/dBFS of the selected
  * channel.
- * @property processedSource Whether the active capture fell back to a
- * processed audio source (not `UNPROCESSED`), whose AGC or noise suppression
- * may skew the measured level.
  */
 @Immutable
 data class NoiseMeterUiState(
@@ -89,7 +86,6 @@ data class NoiseMeterUiState(
     val isStereo: Boolean = false,
     val selectedChannel: MeterChannel = MeterChannel.Left,
     val meterDisplayMode: MeterDisplayMode = MeterDisplayMode.LeftRight,
-    val processedSource: Boolean = false,
 )
 
 /**

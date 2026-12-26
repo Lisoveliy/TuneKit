@@ -169,6 +169,22 @@ internal fun rememberNoiseMeterSettingsState(): NoiseMeterSettings {
 }
 
 /**
+ * Returns whether the last noise meter capture used the processed `MIC`
+ * source; inside Compose previews it returns `false` without touching the
+ * ViewModel.
+ *
+ * @return Processed-source status for the calibration block.
+ */
+@Composable
+internal fun rememberNoiseMeterProcessedSourceState(): Boolean {
+    if (LocalInspectionMode.current) {
+        return false
+    }
+    val viewModel: SettingsViewModel = viewModel()
+    return viewModel.noiseMeterProcessedSource.collectAsState().value
+}
+
+/**
  * Screen of the application settings: the general section (language, note
  * names, A4 reference, reset action, About) plus the sections of rarely
  * changed tool settings: `Tuner`, `Spectrum` and `Noise`. The
@@ -187,6 +203,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
     val tunerSettings = rememberTunerSettingsState()
     val spectrumSettings = rememberSpectrumSettingsState()
     val noiseMeterSettings = rememberNoiseMeterSettingsState()
+    val noiseMeterProcessedSource = rememberNoiseMeterProcessedSourceState()
     val calibrationViewModel = rememberCalibrationViewModelOrNull()
     var resetDialogVisible by rememberSaveable { mutableStateOf(false) }
     var calibrationGuideVisible by rememberSaveable { mutableStateOf(false) }
@@ -197,6 +214,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
         tunerSettings = tunerSettings,
         spectrumSettings = spectrumSettings,
         noiseMeterSettings = noiseMeterSettings,
+        noiseMeterProcessedSource = noiseMeterProcessedSource,
         initialSection = initialSection,
         onLanguageSelected = { language -> viewModel?.setLanguage(language) },
         onNoteNamingSelected = { noteNaming -> viewModel?.setNoteNaming(noteNaming) },
@@ -261,6 +279,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * @param tunerSettings Current tuner settings.
  * @param spectrumSettings Current spectrum analyzer settings.
  * @param noiseMeterSettings Current sound level meter settings.
+ * @param noiseMeterProcessedSource Whether the last noise meter capture
+ * used the processed `MIC` source, shown next to the calibration info.
  * @param initialSection Section to scroll to when the screen opens.
  * @param onLanguageSelected Callback invoked when a language is tapped.
  * @param onNoteNamingSelected Callback invoked when a note naming
@@ -286,6 +306,7 @@ internal fun SettingsContent(
     tunerSettings: TunerSettings,
     spectrumSettings: SpectrumSettings,
     noiseMeterSettings: NoiseMeterSettings,
+    noiseMeterProcessedSource: Boolean,
     initialSection: SettingsSection,
     onLanguageSelected: (AppLanguage) -> Unit,
     onNoteNamingSelected: (NoteNaming) -> Unit,
@@ -350,6 +371,7 @@ internal fun SettingsContent(
 
         NoiseMeterSettingsSection(
             settings = noiseMeterSettings,
+            processedSource = noiseMeterProcessedSource,
             onUpdate = onNoiseMeterUpdate,
             onCalibrate = onCalibrateRequest,
             onResetCalibration = onResetNoiseCalibration,
@@ -583,6 +605,7 @@ private fun SettingsContentPreview() {
             tunerSettings = TunerSettings(),
             spectrumSettings = SpectrumSettings(),
             noiseMeterSettings = NoiseMeterSettings(),
+            noiseMeterProcessedSource = false,
             initialSection = SettingsSection.General,
             onLanguageSelected = {},
             onNoteNamingSelected = {},

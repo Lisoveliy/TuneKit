@@ -13,15 +13,15 @@ import kotlinx.coroutines.flow.Flow
  * @property right Samples of the right channel normalized to `-1f..1f`, or
  * `null` when the capture fell back to mono.
  * @property frameCount Number of valid frames in the chunk.
- * @property unprocessedSource Whether the chunk came from the raw
- * `UNPROCESSED` audio source; `false` means AGC or noise suppression may
- * affect the measured level.
+ * @property processedSource Whether the chunk came from the generic `MIC`
+ * audio source whose AGC or noise suppression may affect the measured level;
+ * `UNPROCESSED` and `VOICE_RECOGNITION` are reported as clean sources.
  */
 class StereoAudioChunk(
     val left: FloatArray,
     val right: FloatArray?,
     val frameCount: Int,
-    val unprocessedSource: Boolean = true,
+    val processedSource: Boolean = false,
 ) {
     /** Whether the chunk carries two independent channels. */
     val isStereo: Boolean

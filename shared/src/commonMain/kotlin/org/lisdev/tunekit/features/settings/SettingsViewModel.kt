@@ -23,6 +23,7 @@ import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.features.generator.GeneratorSettingsGraph
 import org.lisdev.tunekit.features.generator.GeneratorSettingsRepository
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterCaptureStatus
 import org.lisdev.tunekit.features.noisemeter.NoiseMeterSettingsGraph
 import org.lisdev.tunekit.features.noisemeter.NoiseMeterSettingsRepository
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
@@ -117,6 +118,13 @@ class SettingsViewModel internal constructor(
 
     /** Shared sound level meter settings shown in the `Noise` section. */
     val noiseMeterSettings: StateFlow<NoiseMeterSettings> = noiseMeterRepository.settings
+
+    /**
+     * Whether the last sound level meter or calibration capture used the
+     * processed `MIC` audio source; shown as a warning next to the
+     * calibration info in the `Noise` section.
+     */
+    val noiseMeterProcessedSource: StateFlow<Boolean> = NoiseMeterCaptureStatus.processedSource
 
     init {
         loadAppSettings()

@@ -70,14 +70,13 @@ import tunekit.shared.generated.resources.noise_channel_left
 import tunekit.shared.generated.resources.noise_channel_mono
 import tunekit.shared.generated.resources.noise_channel_right
 import tunekit.shared.generated.resources.noise_channel_select_description
-import tunekit.shared.generated.resources.noise_clip
 import tunekit.shared.generated.resources.noise_hold
 import tunekit.shared.generated.resources.noise_meter_description
 import tunekit.shared.generated.resources.noise_meter_mode_channels
 import tunekit.shared.generated.resources.noise_meter_mode_units
 import tunekit.shared.generated.resources.noise_meter_scale_dbfs
 import tunekit.shared.generated.resources.noise_meter_scale_spl
-import tunekit.shared.generated.resources.noise_processed_source
+import tunekit.shared.generated.resources.noise_out_of_range
 import tunekit.shared.generated.resources.noise_reset
 import tunekit.shared.generated.resources.noise_stat_leq_a
 import tunekit.shared.generated.resources.noise_stat_leq_c
@@ -85,8 +84,6 @@ import tunekit.shared.generated.resources.noise_stat_leq_z
 import tunekit.shared.generated.resources.noise_stat_max
 import tunekit.shared.generated.resources.noise_stat_min
 import tunekit.shared.generated.resources.noise_stat_peak
-import tunekit.shared.generated.resources.noise_status_calibrated
-import tunekit.shared.generated.resources.noise_status_uncalibrated
 import tunekit.shared.generated.resources.noise_time_fast
 import tunekit.shared.generated.resources.noise_time_impulse
 import tunekit.shared.generated.resources.noise_time_slow
@@ -97,7 +94,6 @@ import tunekit.shared.generated.resources.noise_value_description
 import tunekit.shared.generated.resources.noise_weighting_a
 import tunekit.shared.generated.resources.noise_weighting_c
 import tunekit.shared.generated.resources.noise_weighting_z
-import tunekit.shared.generated.resources.symbol_separator
 
 /** Sample settings rendered inside Compose previews. */
 private val PreviewNoiseSettings = NoiseMeterSettings(
@@ -264,7 +260,6 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                     NoiseValueBlock(
                         settings = settings,
                         levels = levels,
-                        processedSource = uiState.processedSource,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -312,7 +307,6 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                 NoiseValueBlock(
                     settings = settings,
                     levels = levels,
-                    processedSource = uiState.processedSource,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -358,31 +352,15 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
 }
 
 /**
- * Current level block: large value with weighting unit, status line
- * (`A · Fast · Calibrated`) and the clipping indicator.
+ * Current level block: large value with weighting unit and, to the right of
+ * the main reading, the out-of-range label shown while PCM clipping is
+ * latched since the last reset.
  */
 @Composable
-private fun NoiseValueBlock(
-    settings: NoiseMeterSettings,
-    levels: NoiseChannelLevels,
-    processedSource: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLevels, modifier: Modifier = Modifier) {
     val valueText = formatNoiseLevel(levels.currentSpl)
     val unitLabel = stringResource(weightingUnitRes(settings.weighting))
-    val weightingLabel = stringResource(weightingAbbrRes(settings.weighting))
-    val timeLabel = stringResource(timeWeightingRes(settings.timeWeighting))
-    val calibrationLabel = stringResource(
-        if (settings.calibrated) Res.string.noise_status_calibrated else Res.string.noise_status_uncalibrated,
-    )
-    val separator = stringResource(Res.string.symbol_separator)
-    val baseStatusLine = "$weightingLabel $separator $timeLabel $separator $calibrationLabel"
-    val statusLine = if (processedSource) {
-        "$baseStatusLine $separator ${stringResource(Res.string.noise_processed_source)}"
-    } else {
-        baseStatusLine
-    }
-    val clipLabel = stringResource(Res.string.noise_clip)
+    val outOfRangeLabel = stringResource(Res.string.noise_out_of_range)
     val valueDescription = stringResource(Res.string.noise_value_description, valueText, unitLabel)
     Column(
         modifier = modifier,
@@ -404,22 +382,14 @@ private fun NoiseValueBlock(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-        }
-        Spacer(Modifier.height(2.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = statusLine,
-                color = Gray,
-                style = MaterialTheme.typography.bodySmall,
-            )
             if (levels.clipped) {
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = " $separator $clipLabel",
+                    text = outOfRangeLabel,
                     color = AccentGreen,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 10.dp),
                 )
             }
         }

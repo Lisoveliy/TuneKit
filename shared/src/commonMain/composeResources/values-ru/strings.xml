@@ -205,8 +205,8 @@
     <string name="noise_unit_dbz">дБZ</string>
     <string name="noise_status_calibrated">Калибровано</string>
     <string name="noise_status_uncalibrated">Не калибровано</string>
-    <string name="noise_clip">CLIP</string>
-    <string name="noise_processed_source">Обработанный источник</string>
+    <string name="noise_out_of_range">Вне диапазона</string>
+    <string name="noise_processed_source">Обработанный источник: АРУ или шумоподавление могут искажать уровень</string>
     <string name="noise_stat_leq_a">LAeq</string>
     <string name="noise_stat_leq_c">LCeq</string>
     <string name="noise_stat_leq_z">LZeq</string>

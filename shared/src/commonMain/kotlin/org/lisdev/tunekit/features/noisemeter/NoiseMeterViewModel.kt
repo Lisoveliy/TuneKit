@@ -298,7 +298,6 @@ class NoiseMeterViewModel internal constructor(
                 isCapturing = false,
                 hold = false,
                 isStereo = false,
-                processedSource = false,
             )
         }
         _fastState.value = NoiseMeterFastState(graphWindowSeconds = repository.settings.value.graphWindowSeconds)
@@ -374,17 +373,18 @@ class NoiseMeterViewModel internal constructor(
     /** Processes one captured chunk into the engine and publishes a frame when due. */
     private fun processChunkLocked(chunk: StereoAudioChunk) {
         val stereo = chunk.right != null
-        val processedSource = !chunk.unprocessedSource
-        if (_uiState.value.isStereo != stereo || _uiState.value.processedSource != processedSource) {
+        if (_uiState.value.isStereo != stereo) {
             _uiState.update {
                 it.copy(
                     isStereo = stereo,
                     selectedChannel = if (stereo) it.selectedChannel else MeterChannel.Left,
-                    processedSource = processedSource,
                 )
             }
+            DebugTelemetry.log("noisemeter") { "stereo=$stereo" }
+        }
+        if (NoiseMeterCaptureStatus.update(chunk.processedSource)) {
             DebugTelemetry.log("noisemeter") {
-                "stereo=$stereo processed_source=$processedSource"
+                "processed_source=${chunk.processedSource}"
             }
         }
         val targetChannels = if (stereo) 2 else 1

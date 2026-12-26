@@ -496,6 +496,11 @@ class NoiseMeterCalibrationViewModel internal constructor(
     private fun processChunkLocked(chunk: StereoAudioChunk) {
         val frames = chunk.frameCount
         if (frames <= 0) return
+        if (NoiseMeterCaptureStatus.update(chunk.processedSource)) {
+            DebugTelemetry.log("noisemeter") {
+                "processed_source=${chunk.processedSource} source=calibration"
+            }
+        }
         val targetChannels = if (chunk.right != null) 2 else 1
         var activeEngine = engine
         if (activeEngine == null || activeEngine.channelCount != targetChannels) {

@@ -27,13 +27,19 @@ import kotlin.jvm.Volatile
  * Android implementation of [StereoAudioCapture] backed by [AudioRecord].
  *
  * Initialization first tries to open the microphone with
- * `CHANNEL_IN_STEREO` across the source fallback order (`UNPROCESSED` when
- * advertised → `VOICE_RECOGNITION` → `MIC`) and, when every stereo attempt
- * fails, falls back to `CHANNEL_IN_MONO` with the same order. Stereo chunks
- * carry separate left and right buffers; mono fallback chunks carry only the
- * left buffer. Chunk buffers are pooled and recycled through [recycle]
- * keeping steady-state capture allocation-free. The capture lifetime follows
- * the same three-state machine (idle → running → stopping) as [AudioCapture].
+ * `CHANNEL_IN_STEREO` using the source order `UNPROCESSED` (when advertised)
+ * → `MIC` → `VOICE_RECOGNITION`; on several Samsung devices the
+ * `VOICE_RECOGNITION` source initializes a stereo stream but does not route
+ * the built-in microphones to its channels, while the generic `MIC` source
+ * provides working stereo. When every stereo attempt fails, the capture
+ * falls back to `CHANNEL_IN_MONO` with the usual measurement order
+ * (`UNPROCESSED` → `VOICE_RECOGNITION` → `MIC`). Stereo chunks carry separate
+ * left and right buffers; mono fallback chunks carry only the left buffer.
+ * Only chunks from the generic `MIC` source are flagged as
+ * [StereoAudioChunk.processedSource]. Chunk buffers are pooled and recycled
+ * through [recycle] keeping steady-state capture allocation-free. The capture
+ * lifetime follows the same three-state machine (idle → running → stopping)
+ * as [AudioCapture].
  */
 actual class StereoAudioCapture {
 
@@ -91,7 +97,7 @@ actual class StereoAudioCapture {
                             readLoop(
                                 created,
                                 initialized.channels,
-                                initialized.unprocessed,
+                                initialized.processed,
                                 chunkChannel,
                                 stats,
                                 startedAtNanos,
@@ -146,7 +152,7 @@ actual class StereoAudioCapture {
     private suspend fun readLoop(
         created: AudioRecord,
         channels: Int,
-        unprocessed: Boolean,
+        processed: Boolean,
         channel: Channel<StereoAudioChunk>,
         stats: CaptureStats,
         startedAtNanos: Long,
@@ -163,7 +169,7 @@ actual class StereoAudioCapture {
                 }
                 stats.readChunks.incrementAndGet()
                 stats.frames.addAndGet(frames.toLong())
-                val chunk = obtainChunk(channels, unprocessed)
+                val chunk = obtainChunk(channels, processed)
                 if (channels == 2) {
                     val left = chunk.left
                     val right = chunk.right!!
@@ -223,12 +229,12 @@ actual class StereoAudioCapture {
     }
 
     /** Takes a pooled chunk matching the active channel count or allocates one. */
-    private fun obtainChunk(channels: Int, unprocessed: Boolean): StereoAudioChunk = synchronized(freeChunks) {
+    private fun obtainChunk(channels: Int, processed: Boolean): StereoAudioChunk = synchronized(freeChunks) {
         val iterator = freeChunks.iterator()
         while (iterator.hasNext()) {
             val candidate = iterator.next()
             val matches = (candidate.right != null) == (channels == 2) &&
-                candidate.unprocessedSource == unprocessed
+                candidate.processedSource == processed
             if (matches) {
                 iterator.remove()
                 return candidate
@@ -239,14 +245,14 @@ actual class StereoAudioCapture {
                 left = FloatArray(CHUNK_FRAMES),
                 right = FloatArray(CHUNK_FRAMES),
                 frameCount = CHUNK_FRAMES,
-                unprocessedSource = unprocessed,
+                processedSource = processed,
             )
         } else {
             StereoAudioChunk(
                 left = FloatArray(CHUNK_FRAMES),
                 right = null,
                 frameCount = CHUNK_FRAMES,
-                unprocessedSource = unprocessed,
+                processedSource = processed,
             )
         }
     }
@@ -273,21 +279,33 @@ actual class StereoAudioCapture {
         if (!isMicrophonePermissionGranted()) {
             throw MicrophonePermissionDeniedException()
         }
-        val candidates = buildList {
-            if (isUnprocessedSourceSupported()) {
+        val unprocessedSupported = isUnprocessedSourceSupported()
+        if (!unprocessedSupported) {
+            DebugTelemetry.log("audio") {
+                "source_skipped source=UNPROCESSED reason=unsupported"
+            }
+        }
+        val stereoCandidates = buildList {
+            if (unprocessedSupported) {
                 add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
-            } else {
-                DebugTelemetry.log("audio") {
-                    "source_skipped source=UNPROCESSED reason=unsupported"
-                }
+            }
+            // Generic MIC provides working built-in stereo on devices where
+            // VOICE_RECOGNITION initializes a stereo stream without routing
+            // the microphones to its channels.
+            add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
+            add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
+        }
+        val stereo = tryCreateRecord(stereoCandidates, channels = 2)
+        if (stereo != null) return stereo
+        DebugTelemetry.log("audio") { "stereo_fallback reason=no_stereo_source" }
+        val monoCandidates = buildList {
+            if (unprocessedSupported) {
+                add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
             }
             add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
             add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
         }
-        val stereo = tryCreateRecord(candidates, channels = 2)
-        if (stereo != null) return stereo
-        DebugTelemetry.log("audio") { "stereo_fallback reason=no_stereo_source" }
-        return tryCreateRecord(candidates, channels = 1)
+        return tryCreateRecord(monoCandidates, channels = 1)
     }
 
     /** Tries every source candidate with the requested channel count. */
@@ -330,7 +348,7 @@ actual class StereoAudioCapture {
                     record = created,
                     sourceName = candidate.name,
                     channels = channels,
-                    unprocessed = candidate.name == "UNPROCESSED",
+                    processed = candidate.name == "MIC",
                 )
             }
             DebugTelemetry.log("audio") {
@@ -359,7 +377,7 @@ actual class StereoAudioCapture {
         val record: AudioRecord,
         val sourceName: String,
         val channels: Int,
-        val unprocessed: Boolean,
+        val processed: Boolean,
     )
 
     private companion object {

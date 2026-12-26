@@ -205,8 +205,8 @@
     <string name="noise_unit_dbz">dBZ</string>
     <string name="noise_status_calibrated">Calibrated</string>
     <string name="noise_status_uncalibrated">Not calibrated</string>
-    <string name="noise_clip">CLIP</string>
-    <string name="noise_processed_source">Processed source</string>
+    <string name="noise_out_of_range">Out of range</string>
+    <string name="noise_processed_source">Processed source: AGC or noise suppression may affect the level</string>
     <string name="noise_stat_leq_a">LAeq</string>
     <string name="noise_stat_leq_c">LCeq</string>
     <string name="noise_stat_leq_z">LZeq</string>

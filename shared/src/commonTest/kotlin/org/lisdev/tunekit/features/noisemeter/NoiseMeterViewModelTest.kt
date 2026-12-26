@@ -190,6 +190,45 @@ class NoiseMeterViewModelTest {
     }
 
     @Test
+    fun processedSourceStatusTracksChunkSource() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        val capture = captures.single()
+
+        capture.send(
+            StereoAudioChunk(
+                left = sine(512, 0.5f),
+                right = null,
+                frameCount = 512,
+                processedSource = true,
+            ),
+        )
+        runCurrent()
+        assertTrue(NoiseMeterCaptureStatus.processedSource.value)
+
+        capture.send(
+            StereoAudioChunk(
+                left = sine(512, 0.5f),
+                right = null,
+                frameCount = 512,
+                processedSource = false,
+            ),
+        )
+        runCurrent()
+        assertFalse(NoiseMeterCaptureStatus.processedSource.value)
+    }
+
+    @Test
     fun stereoProcessesIndependentChannelsAndChannelToggleKeepsHistory() = runTest {
         val repository = newRepository()
         val session = AppAudioSession(initialForeground = true)
