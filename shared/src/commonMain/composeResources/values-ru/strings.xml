@@ -202,7 +202,7 @@
     <string name="noise_unit_dbc">дБС</string>
     <string name="noise_unit_dbz">дБZ</string>
     <string name="noise_out_of_range">Вне диапазона</string>
-    <string name="noise_processed_source">Обработанный источник: АРУ или шумоподавление могут искажать уровень</string>
+    <string name="noise_processed_source">Обработанный источник (MIC): АРУ или шумоподавление могут искажать уровень</string>
     <string name="noise_stat_leq_a">LAeq</string>
     <string name="noise_stat_leq_c">LCeq</string>
     <string name="noise_stat_leq_z">LZeq</string>
