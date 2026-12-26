@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.audio.HitSignal
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
@@ -269,6 +271,42 @@ class TunerViewModelTest {
         viewModel.setPitchAlgorithm(PitchAlgorithm.Fft)
         runCurrent()
         assertEquals(2, attempts)
+    }
+
+    @Test
+    fun changingAudioSourceOrChannelRestartsMeasurement() = runTest {
+        val repository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope)
+        var attempts = 0
+        val viewModel = TunerViewModel(
+            repository = repository,
+            appSettings = AppSettingsRepository(FakeAppSettingsStore(), persistScope = backgroundScope),
+            sourceFactory = {
+                attempts += 1
+                MockTunerSource(listOf(PitchFrame(440f)))
+            },
+            signal = RecordingSignal(),
+            permissionGranted = { true },
+            measurementDispatcher = StandardTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+        runCurrent()
+        viewModel.setScreenActive(true)
+        viewModel.setMicrophonePermission(MicrophonePermissionStatus.Granted)
+        runCurrent()
+        assertEquals(1, attempts)
+
+        repository.updateSettings { it.copy(audioSource = AudioSourcePreference.Mic) }
+        runCurrent()
+        assertEquals(2, attempts)
+
+        repository.updateSettings { it.copy(audioChannel = AudioChannelPreference.Right) }
+        runCurrent()
+        assertEquals(3, attempts)
+
+        // Unrelated settings updates must not restart the capture.
+        repository.updateSettings { it.copy(soundOnHit = true) }
+        runCurrent()
+        assertEquals(3, attempts)
     }
 
     @Test

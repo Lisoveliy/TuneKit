@@ -120,6 +120,12 @@ class NoiseMeterViewModel internal constructor(
     /** Settings snapshot used to detect changes from the shared repository. */
     private var previousSettings: NoiseMeterSettings = repository.settings.value
 
+    /**
+     * Channel selected for stereo streams; mono streams always show
+     * [MeterChannel.Left] without overwriting this stereo preference.
+     */
+    private var stereoChannel: MeterChannel = MeterChannel.Sum
+
     /** Active meter engine; guarded by [analysisMutex]. */
     private var engine: SoundLevelMeter? = null
 
@@ -259,6 +265,7 @@ class NoiseMeterViewModel internal constructor(
     fun selectMeterChannel(channel: MeterChannel) {
         val state = _uiState.value
         if (!state.isStereo || state.selectedChannel == channel) return
+        stereoChannel = channel
         _uiState.update { it.copy(selectedChannel = channel) }
         DebugTelemetry.log("noisemeter") { "channel=$channel" }
     }
@@ -429,7 +436,7 @@ class NoiseMeterViewModel internal constructor(
     private fun processChunkLocked(chunk: StereoAudioChunk) {
         val stereo = chunk.right != null
         val currentState = _uiState.value
-        val targetChannel = if (stereo) currentState.selectedChannel else MeterChannel.Left
+        val targetChannel = if (stereo) stereoChannel else MeterChannel.Left
         if (currentState.isStereo != stereo || currentState.selectedChannel != targetChannel) {
             _uiState.update {
                 it.copy(

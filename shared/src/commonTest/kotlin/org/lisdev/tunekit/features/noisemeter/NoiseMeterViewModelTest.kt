@@ -580,6 +580,64 @@ class NoiseMeterViewModelTest {
     }
 
     @Test
+    fun stereoSessionRestoresDefaultSumAfterMonoSession() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        activate(viewModel, session)
+        sendSeconds(captures[0], 0.5f) { monoChunk() }
+        assertFalse(viewModel.uiState.value.isStereo)
+        assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+        viewModel.setScreenActive(true)
+        runCurrent()
+        sendChunks(captures[1], 5) { stereoChunk() }
+        assertTrue(viewModel.uiState.value.isStereo)
+        assertEquals(MeterChannel.Sum, viewModel.uiState.value.selectedChannel)
+    }
+
+    @Test
+    fun stereoChannelPreferenceSurvivesMonoSession() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        activate(viewModel, session)
+        sendChunks(captures[0], 5) { stereoChunk() }
+        viewModel.selectMeterChannel(MeterChannel.Right)
+        assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+        viewModel.setScreenActive(true)
+        runCurrent()
+        sendChunks(captures[1], 5) { monoChunk() }
+        assertFalse(viewModel.uiState.value.isStereo)
+        assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+        viewModel.setScreenActive(true)
+        runCurrent()
+        sendChunks(captures[2], 5) { stereoChunk() }
+        assertTrue(viewModel.uiState.value.isStereo)
+        assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
+    }
+
+    @Test
     fun leavingScreenClearsSessionAndReactivationStartsFresh() = runTest {
         val repository = newRepository()
         val session = AppAudioSession(initialForeground = true)

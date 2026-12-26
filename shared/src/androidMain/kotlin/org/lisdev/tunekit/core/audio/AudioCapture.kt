@@ -188,6 +188,7 @@ actual class AudioCapture actual constructor(
         pcmDump: DebugAudioRecorder,
     ) {
         val shortBuffer = ShortArray(CHUNK_FRAMES * captureChannels)
+        val pcmStereoBuffer = if (captureChannels == 2) ShortArray(CHUNK_FRAMES) else null
         var lastStatsAtNanos = System.nanoTime()
         while (currentCoroutineContext().isActive && state.get() == CaptureState.RUNNING) {
             val read = created.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
@@ -201,6 +202,14 @@ actual class AudioCapture actual constructor(
                 stats.frames.addAndGet(frames.toLong())
                 if (captureChannels == 1) {
                     pcmDump.write(shortBuffer, frames)
+                } else if (pcmStereoBuffer != null && pcmDump.isActive()) {
+                    writeStereoPcmDump(
+                        interleaved = shortBuffer,
+                        frames = frames,
+                        output = pcmStereoBuffer,
+                        mode = channelModeForExtraction(),
+                        pcmDump = pcmDump,
+                    )
                 }
                 val chunk = obtainChunk()
                 if (captureChannels == 2) {
@@ -257,6 +266,40 @@ actual class AudioCapture actual constructor(
     private fun channelModeForExtraction(): AudioChannelPreference = when (channel) {
         AudioChannelPreference.Sum, AudioChannelPreference.Right -> channel
         else -> AudioChannelPreference.Left
+    }
+
+    /**
+     * Writes the selected stereo channel (or its `(L + R) / 2` mix) to the
+     * debug PCM dump as mono 16-bit samples, matching the emitted stream.
+     */
+    private fun writeStereoPcmDump(
+        interleaved: ShortArray,
+        frames: Int,
+        output: ShortArray,
+        mode: AudioChannelPreference,
+        pcmDump: DebugAudioRecorder,
+    ) {
+        when (mode) {
+            AudioChannelPreference.Sum -> {
+                for (index in 0 until frames) {
+                    val mixed = (interleaved[index * 2] + interleaved[index * 2 + 1]) / 2
+                    output[index] = mixed.toShort()
+                }
+            }
+
+            AudioChannelPreference.Right -> {
+                for (index in 0 until frames) {
+                    output[index] = interleaved[index * 2 + 1]
+                }
+            }
+
+            else -> {
+                for (index in 0 until frames) {
+                    output[index] = interleaved[index * 2]
+                }
+            }
+        }
+        pcmDump.write(output, frames)
     }
 
     /**

@@ -22,7 +22,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.lisdev.tunekit.core.app.ScreenActivationAware
 import org.lisdev.tunekit.core.audio.AppAudioSession
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
 import org.lisdev.tunekit.core.audio.AudioSignal
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.audio.HitSignal
 import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
@@ -134,7 +136,15 @@ class TunerViewModel internal constructor(
     private val measurementWakeups = Channel<Unit>(Channel.CONFLATED)
 
     /** Pitch algorithm the running pipeline was started with. */
-    private var appliedAlgorithm: PitchAlgorithm? = null
+    private var appliedAlgorithm: PitchAlgorithm = repository.state.value.settings.pitchAlgorithm
+
+    /** Audio source the running pipeline was started with. */
+    private var appliedAudioSource: AudioSourcePreference =
+        repository.state.value.settings.audioSource
+
+    /** Audio channel the running pipeline was started with. */
+    private var appliedAudioChannel: AudioChannelPreference =
+        repository.state.value.settings.audioChannel
 
     init {
         scope.launch { repository.load() }
@@ -153,15 +163,25 @@ class TunerViewModel internal constructor(
                 updateCaptureActive()
             }
         }
-        appliedAlgorithm = repository.state.value.settings.pitchAlgorithm
         startMeasurement()
         scope.launch {
             repository.state
-                .map { it.settings.pitchAlgorithm }
+                .map {
+                    Triple(
+                        it.settings.pitchAlgorithm,
+                        it.settings.audioSource,
+                        it.settings.audioChannel,
+                    )
+                }
                 .distinctUntilChanged()
-                .collect { algorithm ->
-                    if (appliedAlgorithm != algorithm) {
+                .collect { (algorithm, audioSource, audioChannel) ->
+                    if (appliedAlgorithm != algorithm ||
+                        appliedAudioSource != audioSource ||
+                        appliedAudioChannel != audioChannel
+                    ) {
                         appliedAlgorithm = algorithm
+                        appliedAudioSource = audioSource
+                        appliedAudioChannel = audioChannel
                         restartMeasurement()
                     }
                 }
@@ -379,7 +399,8 @@ class TunerViewModel internal constructor(
     /**
      * Cancels the current measurement pipeline, stops its active source and
      * starts a fresh supervisor loop, so the next source is created with the
-     * current settings (e.g. after a pitch algorithm change).
+     * current settings (e.g. after a pitch algorithm, audio source, channel
+     * or loaded-settings change).
      */
     private fun restartMeasurement() {
         captureJob?.cancel()

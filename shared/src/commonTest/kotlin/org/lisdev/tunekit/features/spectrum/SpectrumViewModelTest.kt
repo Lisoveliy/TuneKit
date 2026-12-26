@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.audio.AppAudioSession
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.dsp.SPECTRUM_FLOOR_DB
@@ -564,6 +566,47 @@ class SpectrumViewModelTest {
         assertTrue(captures[0].stopped)
         assertEquals(2, captures.size)
         assertTrue(captures[1].started)
+    }
+
+    /** Changing audio source or channel restarts capture without resetting analysis state. */
+    @Test
+    fun captureSourceChangeRestartsCaptureAndKeepsAnalysis() = runTest {
+        val repository = newRepository()
+        val captures = mutableListOf<FakeSpectrumCapture>()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeSpectrumCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update {
+            it.copy(
+                fftSize = SpectrumFftSize.Fft1024,
+                overlap = SpectrumOverlap.Percent50,
+                averaging = SpectrumAveraging.Off,
+            )
+        }
+        runCurrent()
+        activate(viewModel, session)
+        val fftSize = 1024
+        captures[0].send(sine(47.0 * sampleRate / fftSize, fftSize))
+        runCurrent()
+        assertEquals(1, viewModel.fastState.value.map.rows.size)
+
+        repository.update { it.copy(audioSource = AudioSourcePreference.Mic) }
+        runCurrent()
+        assertTrue(captures[0].stopped)
+        assertEquals(2, captures.size)
+        assertTrue(captures[1].started)
+        assertEquals(1, viewModel.fastState.value.map.rows.size)
+
+        repository.update { it.copy(audioChannel = AudioChannelPreference.Right) }
+        runCurrent()
+        assertTrue(captures[1].stopped)
+        assertEquals(3, captures.size)
+        assertTrue(captures[2].started)
+        assertEquals(1, viewModel.fastState.value.map.rows.size)
     }
 
     /** A4 reference follows live shared settings changes and ignores invalid values. */

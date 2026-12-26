@@ -344,23 +344,17 @@ internal fun SettingsContent(
     val topPaddingPx = with(LocalDensity.current) { 8.dp.toPx() }
 
     LaunchedEffect(initialSection) {
-        when (initialSection) {
-            SettingsSection.General -> scrollState.scrollTo(0)
-
-            SettingsSection.Tuner, SettingsSection.Spectrum, SettingsSection.Noise -> {
-                val targetOffset = snapshotFlow { sectionOffsets[initialSection] }
-                    .filterNotNull()
-                    .first()
-                val target = (targetOffset - topPaddingPx).roundToInt().coerceAtLeast(0)
-                // Start from the very top and animate down to the section so
-                // the user sees that the settings screen has other items above.
-                scrollState.scrollTo(0)
-                scrollState.animateScrollTo(
-                    value = target,
-                    animationSpec = tween(durationMillis = ANCHOR_SCROLL_DURATION_MS, easing = FastOutSlowInEasing),
-                )
-            }
-        }
+        val targetOffset = snapshotFlow { sectionOffsets[initialSection] }
+            .filterNotNull()
+            .first()
+        val target = (targetOffset - topPaddingPx).roundToInt().coerceAtLeast(0)
+        // Start from the very top and animate down to the section so the user
+        // sees that the settings screen has other items above.
+        scrollState.scrollTo(0)
+        scrollState.animateScrollTo(
+            value = target,
+            animationSpec = tween(durationMillis = ANCHOR_SCROLL_DURATION_MS, easing = FastOutSlowInEasing),
+        )
     }
 
     Column(
@@ -401,7 +395,12 @@ internal fun SettingsContent(
 
         Spacer(Modifier.height(24.dp))
 
-        SettingsSectionTitle(text = stringResource(Res.string.settings_section_general))
+        SettingsSectionTitle(
+            text = stringResource(Res.string.settings_section_general),
+            modifier = Modifier.onGloballyPositioned { coordinates ->
+                sectionOffsets[SettingsSection.General] = coordinates.positionInParent().y
+            },
+        )
         Spacer(Modifier.height(8.dp))
 
         LanguageSelector(

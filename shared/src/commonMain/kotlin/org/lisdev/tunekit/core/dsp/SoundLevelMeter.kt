@@ -49,6 +49,7 @@ enum class TimeWeighting(val attackTauSeconds: Double, val decayTauSeconds: Doub
  * @property clipped Whether the raw input is clipped: set when a sample
  * reaches the PCM clipping rails (±32767/−32768) and cleared automatically
  * after one second without clipped samples or by [SoundLevelMeter.resetStatistics].
+ * For the mixed sum channel it is set when either stereo input channel clips.
  */
 data class ChannelLevels(
     val currentDbfs: Float?,
@@ -236,7 +237,11 @@ class SoundLevelMeter(
             if (rightState != null) {
                 val rightSample = right!![index]
                 processSample(rightState, rightSample)
-                processSample(sumState!!, (leftSample + rightSample) * 0.5f)
+                processSample(
+                    sumState!!,
+                    (leftSample + rightSample) * 0.5f,
+                    clippedSample = isClippedSample(leftSample) || isClippedSample(rightSample),
+                )
             }
         }
         processedFrames += frameCount.toLong()
@@ -251,9 +256,16 @@ class SoundLevelMeter(
         sum = sumChannel?.levels(calibrationOffsetDb),
     )
 
-    /** Processes one raw sample of a single channel. */
-    private fun processSample(channel: ChannelState, raw: Float) {
-        if (raw <= -1f || raw >= CLIP_THRESHOLD) {
+    /** Whether one raw sample reaches the PCM clipping rails. */
+    private fun isClippedSample(raw: Float): Boolean = raw <= -1f || raw >= CLIP_THRESHOLD
+
+    /**
+     * Processes one raw sample of a single channel. [clippedSample] overrides
+     * the clipping detection for the mixed sum channel, which is marked
+     * clipped when either stereo input reaches the rails.
+     */
+    private fun processSample(channel: ChannelState, raw: Float, clippedSample: Boolean = isClippedSample(raw)) {
+        if (clippedSample) {
             channel.clipped = true
             channel.clipHoldRemaining = channel.clipHoldFrames
         } else if (channel.clipHoldRemaining > 0) {

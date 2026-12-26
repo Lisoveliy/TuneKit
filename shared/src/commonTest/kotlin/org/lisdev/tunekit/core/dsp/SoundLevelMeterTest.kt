@@ -305,6 +305,28 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun sumChannelIsMarkedClippedWhenEitherInputChannelClips() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            timeWeighting = TimeWeighting.Fast,
+            channelCount = 2,
+            calibrationOffsetDb = 120f,
+        )
+        val frames = 512
+        val left = FloatArray(frames) { if (it % 2 == 0) 1.0f else -1.0f }
+        val right = FloatArray(frames) { if (it % 2 == 0) 0.1f else -0.1f }
+        val result = meter.process(left, right, frames)
+        assertTrue(result.left.clipped)
+        assertFalse(result.right!!.clipped)
+        assertTrue(result.sum!!.clipped)
+
+        meter.process(FloatArray(44_000), FloatArray(44_000))
+        assertTrue(meter.snapshot().sum!!.clipped)
+        meter.process(FloatArray(200), FloatArray(200))
+        assertFalse(meter.snapshot().sum!!.clipped)
+    }
+
+    @Test
     fun monoMeterIgnoresRightArrayAndHasNoRightLevels() {
         val meter = SoundLevelMeter(weighting = FrequencyWeighting.Z)
         val frame = meter.process(sine(amplitude = 0.5f, frames = 512), FloatArray(512), 512)
