@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -77,11 +78,12 @@ internal fun NoiseLevelGraph(
     val maxTimeLabel = stringResource(Res.string.noise_time_tick, windowSeconds)
     val midTimeLabel = stringResource(Res.string.noise_time_tick, windowSeconds / 2)
     val latestTimestamp = history.lastOrNull()?.timestampSeconds ?: 0.0
+    val inspectionMode = LocalInspectionMode.current
     var frameTick by remember { mutableDoubleStateOf(0.0) }
 
-    LaunchedEffect(latestTimestamp, capturing, paused) {
+    LaunchedEffect(latestTimestamp, capturing, paused, inspectionMode) {
         frameTick = 0.0
-        if (capturing && !paused) {
+        if (capturing && !paused && !inspectionMode) {
             var startNanos = 0L
             while (true) {
                 withFrameNanos { frameNanos ->
