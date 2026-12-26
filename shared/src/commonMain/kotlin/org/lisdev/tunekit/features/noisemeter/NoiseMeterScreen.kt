@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -116,6 +117,9 @@ private val MeterBarGradientColors = listOf(
     Color(0xFFE8DE5A),
 )
 
+/** Gap between the main reading and the out-of-range label, dp. */
+private val OutOfRangeLabelGap = 8.dp
+
 /** Sample settings rendered inside Compose previews. */
 private val PreviewNoiseSettings = NoiseMeterSettings(
     weighting = FrequencyWeighting.A,
@@ -173,7 +177,6 @@ private val PreviewNoiseFastState = NoiseMeterFastState(
     ),
     leftHistory = previewNoiseHistory(0f),
     rightHistory = previewNoiseHistory(-3.5f),
-    graphWindowSeconds = 60,
 )
 
 /**
@@ -223,14 +226,15 @@ internal fun rememberNoiseMeterViewModelOrNull(): NoiseMeterViewModel? {
  * Screen of the sound level meter tool.
  *
  * Portrait layout from top to bottom: the scrolling level history graph, the
- * large current level with its status line, the horizontal dB meter
- * (channel/unit labels switch L/R and dB SPL/dBFS on tap), the statistics
- * block (`Leq`, Max, Min, Peak), the A/C/Z and Fast/Slow/Impulse selectors
- * and the Hold/Reset buttons. Landscape splits into two columns: the graph on
- * the left and the values, meter, statistics and controls on the right.
- * Capture starts automatically while the screen is active and the
- * microphone permission is granted; Hold pauses measurement and Reset clears
- * the accumulated statistics.
+ * large current level (with the out-of-range label to its right), the
+ * horizontal dB meter pair with mode tabs (`L/R` and `dB SPL/dBFS`) and a
+ * stereo channel tab row above the bars, the statistics block (`Leq`, Max,
+ * Min, Peak), the A/C/Z and Fast/Slow/Impulse selectors and the Hold/Reset
+ * buttons. Landscape splits into two columns: the graph on the left and the
+ * scrolling values, meter, statistics and controls on the right. Capture
+ * starts automatically while the screen is active and the microphone
+ * permission is granted; Hold pauses measurement and Reset clears the
+ * accumulated statistics.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -374,9 +378,12 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
 }
 
 /**
- * Current level block: large value with weighting unit and, to the right of
- * the main reading, the out-of-range label shown while PCM clipping is
- * latched since the last reset.
+ * Current level block: large value with the weighting unit centered in the
+ * available width; while PCM clipping is active, the out-of-range label is
+ * placed to the right of the main reading. The reading stays centered
+ * whenever the label fits in the remaining space and shifts only as far as
+ * needed to keep the full label visible; on very narrow widths the label is
+ * ellipsized so the block never overflows.
  */
 @Composable
 private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLevels, modifier: Modifier = Modifier) {
@@ -384,35 +391,56 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
     val unitLabel = stringResource(weightingUnitRes(settings.weighting))
     val outOfRangeLabel = stringResource(Res.string.noise_out_of_range)
     val valueDescription = stringResource(Res.string.noise_value_description, valueText, unitLabel)
-    Column(
+    Layout(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.semantics { contentDescription = valueDescription },
-        ) {
-            Text(
-                text = valueText,
-                color = White,
-                style = MaterialTheme.typography.displayLarge,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = unitLabel,
-                color = White,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+        content = {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.semantics { contentDescription = valueDescription },
+            ) {
+                Text(
+                    text = valueText,
+                    color = White,
+                    style = MaterialTheme.typography.displayLarge,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = unitLabel,
+                    color = White,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             if (levels.clipped) {
-                Spacer(Modifier.width(8.dp))
                 Text(
                     text = outOfRangeLabel,
                     color = AccentGreen,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 10.dp),
                 )
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = OutOfRangeLabelGap.roundToPx()
+        val main = measurables[0].measure(Constraints(maxWidth = width))
+        val centeredX = ((width - main.width) / 2).coerceAtLeast(0)
+        val label = measurables.getOrNull(1)?.measure(
+            Constraints(maxWidth = (width - main.width - gap).coerceAtLeast(0)),
+        )
+        val mainX = if (label == null) {
+            centeredX
+        } else {
+            val shiftX = (width - main.width - gap - label.width).coerceAtLeast(0)
+            minOf(centeredX, shiftX)
+        }
+        val height = maxOf(main.height, label?.height ?: 0)
+        layout(width, height) {
+            main.place(mainX, height - main.height)
+            if (label != null) {
+                label.place(mainX + main.width + gap, height - label.height)
             }
         }
     }

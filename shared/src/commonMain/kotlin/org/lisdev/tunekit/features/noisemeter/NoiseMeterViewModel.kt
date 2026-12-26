@@ -47,9 +47,11 @@ import kotlin.concurrent.Volatile
  * observed for changes: a frequency weighting change resets the engine,
  * statistics and history; a time weighting change resets extrema and history
  * while keeping Leq and peak; a calibration offset change shifts all displayed
- * levels without touching the stored dBFS history; a graph window change only
- * updates the visible window. Frames are published at ~20 Hz and split into
- * the slowly changing [uiState] and the per-frame [fastState].
+ * levels without touching the stored dBFS history (only while a capture
+ * session is active — a stopped session drops its engine and never republishes
+ * stale levels); the graph window is read by the screen from the shared
+ * settings. Frames are published at ~20 Hz and split into the slowly changing
+ * [uiState] and the per-frame [fastState].
  *
  * @param repository Shared sound level meter settings repository.
  * @param captureFactory Factory of a fresh capture instance per attempt.
@@ -94,11 +96,9 @@ class NoiseMeterViewModel internal constructor(
     /** Slowly changing UI state: permission, capture, hold, stereo, meter mode. */
     val uiState: StateFlow<NoiseMeterUiState> = _uiState.asStateFlow()
 
-    private val _fastState = MutableStateFlow(
-        NoiseMeterFastState(graphWindowSeconds = repository.settings.value.graphWindowSeconds),
-    )
+    private val _fastState = MutableStateFlow(NoiseMeterFastState())
 
-    /** Per-frame state: levels, histories and graph window. */
+    /** Per-frame state: levels and histories. */
     val fastState: StateFlow<NoiseMeterFastState> = _fastState.asStateFlow()
 
     /** Capture source of the current attempt; `null` when not capturing. */
@@ -308,7 +308,15 @@ class NoiseMeterViewModel internal constructor(
                 isStereo = false,
             )
         }
-        _fastState.value = NoiseMeterFastState(graphWindowSeconds = repository.settings.value.graphWindowSeconds)
+        _fastState.value = NoiseMeterFastState()
+        // Drop the engine and accumulated history of the stopped session once
+        // any in-flight chunk finishes, so later settings updates cannot
+        // publish stale levels and the next session starts from a clean engine.
+        scope.launch {
+            analysisMutex.withLock {
+                resetMeasurementStateLocked()
+            }
+        }
     }
 
     /** Starts a fresh capture loop on the analysis dispatcher. */
@@ -381,14 +389,16 @@ class NoiseMeterViewModel internal constructor(
     /** Processes one captured chunk into the engine and publishes a frame when due. */
     private fun processChunkLocked(chunk: StereoAudioChunk) {
         val stereo = chunk.right != null
-        if (_uiState.value.isStereo != stereo) {
+        val currentState = _uiState.value
+        val targetChannel = if (stereo) currentState.selectedChannel else MeterChannel.Left
+        if (currentState.isStereo != stereo || currentState.selectedChannel != targetChannel) {
             _uiState.update {
                 it.copy(
                     isStereo = stereo,
-                    selectedChannel = if (stereo) it.selectedChannel else MeterChannel.Left,
+                    selectedChannel = targetChannel,
                 )
             }
-            DebugTelemetry.log("noisemeter") { "stereo=$stereo" }
+            DebugTelemetry.log("noisemeter") { "stereo=$stereo channel=$targetChannel" }
         }
         if (NoiseMeterCaptureStatus.update(chunk.processedSource)) {
             DebugTelemetry.log("noisemeter") {
@@ -449,7 +459,6 @@ class NoiseMeterViewModel internal constructor(
             right = rightLevels,
             leftHistory = leftHistory,
             rightHistory = rightHistory,
-            graphWindowSeconds = currentSettings.graphWindowSeconds,
         )
         val selected = if (_uiState.value.selectedChannel == MeterChannel.Right && rightLevels != null) {
             rightLevels
@@ -489,44 +498,43 @@ class NoiseMeterViewModel internal constructor(
         val weightingChanged = old.weighting != incoming.weighting
         val timeChanged = old.timeWeighting != incoming.timeWeighting
         val offsetChanged = old.calibrationOffsetDb != incoming.calibrationOffsetDb
-        val windowChanged = old.graphWindowSeconds != incoming.graphWindowSeconds
 
         analysisMutex.withLock {
             if (weightingChanged) {
                 resetMeasurementStateLocked()
-            } else {
-                val activeEngine = engine
-                if (timeChanged) {
-                    activeEngine?.setTimeWeighting(incoming.timeWeighting)
-                    leftHistory = persistentListOf()
-                    rightHistory = persistentListOf()
-                    pendingPeakLeftDbfs = null
-                    pendingPeakRightDbfs = null
-                    val snapshot = activeEngine?.snapshot()
+                return@withLock
+            }
+            // No live engine while capture is stopped: the engine of the
+            // previous session must not leak stale levels back into fastState
+            // (e.g. after calibration in Settings); the next session creates a
+            // fresh engine from the current repository settings anyway.
+            if (!captureActive) return@withLock
+            val activeEngine = engine
+            if (timeChanged) {
+                activeEngine?.setTimeWeighting(incoming.timeWeighting)
+                leftHistory = persistentListOf()
+                rightHistory = persistentListOf()
+                pendingPeakLeftDbfs = null
+                pendingPeakRightDbfs = null
+                val snapshot = activeEngine?.snapshot()
+                _fastState.update { state ->
+                    state.copy(
+                        left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
+                        right = snapshot?.right?.toUi(),
+                        leftHistory = persistentListOf(),
+                        rightHistory = persistentListOf(),
+                    )
+                }
+            }
+            if (offsetChanged) {
+                activeEngine?.setCalibrationOffsetDb(incoming.calibrationOffsetDb)
+                val snapshot = activeEngine?.snapshot()
+                if (snapshot != null) {
                     _fastState.update { state ->
                         state.copy(
-                            left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
-                            right = snapshot?.right?.toUi(),
-                            leftHistory = persistentListOf(),
-                            rightHistory = persistentListOf(),
+                            left = snapshot.left.toUi(),
+                            right = snapshot.right?.toUi(),
                         )
-                    }
-                }
-                if (offsetChanged) {
-                    activeEngine?.setCalibrationOffsetDb(incoming.calibrationOffsetDb)
-                    val snapshot = activeEngine?.snapshot()
-                    if (snapshot != null) {
-                        _fastState.update { state ->
-                            state.copy(
-                                left = snapshot.left.toUi(),
-                                right = snapshot.right?.toUi(),
-                            )
-                        }
-                    }
-                }
-                if (windowChanged) {
-                    _fastState.update { state ->
-                        state.copy(graphWindowSeconds = incoming.graphWindowSeconds)
                     }
                 }
             }
@@ -543,9 +551,7 @@ class NoiseMeterViewModel internal constructor(
         rightHistory = persistentListOf()
         pendingPeakLeftDbfs = null
         pendingPeakRightDbfs = null
-        _fastState.value = NoiseMeterFastState(
-            graphWindowSeconds = repository.settings.value.graphWindowSeconds,
-        )
+        _fastState.value = NoiseMeterFastState()
     }
 
     private companion object {

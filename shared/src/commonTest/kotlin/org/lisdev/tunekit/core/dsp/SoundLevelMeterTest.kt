@@ -204,7 +204,7 @@ class SoundLevelMeterTest {
     }
 
     @Test
-    fun clippingIsLatchedUntilReset() {
+    fun clippingPersistsWithinHoldWindowAndClearsOnReset() {
         val meter = SoundLevelMeter(
             weighting = FrequencyWeighting.Z,
             calibrationOffsetDb = 120f,

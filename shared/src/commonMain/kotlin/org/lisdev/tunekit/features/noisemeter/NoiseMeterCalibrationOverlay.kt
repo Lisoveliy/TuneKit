@@ -581,14 +581,6 @@ private fun ManualCalibrationContent(
         enabled = parsedOffset != null,
         modifier = Modifier.fillMaxWidth(),
     )
-    if (state.phase == CalibrationPhase.Measuring) {
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(Res.string.noise_calibration_unstable),
-            color = Gray,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
 }
 
 /** Shared text field colors of the dark calibration overlay. */

@@ -450,6 +450,73 @@ class NoiseMeterViewModelTest {
     }
 
     @Test
+    fun calibrationOffsetChangeWhileInactiveDoesNotRepublishStaleLevels() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        sendSeconds(captures[0], 1.0f) { monoChunk() }
+        assertTrue(viewModel.fastState.value.left.currentSpl != null)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+        assertFalse(viewModel.fastState.value.hasFrame)
+        assertNull(viewModel.fastState.value.left.currentSpl)
+
+        // Applying calibration or resetting it happens in Settings while the
+        // noise screen (and its capture) is inactive.
+        repository.update { it.copy(calibrationOffsetDb = 126f) }
+        runCurrent()
+        val afterOffsetChange = viewModel.fastState.value
+        assertFalse(afterOffsetChange.hasFrame)
+        assertNull(afterOffsetChange.left.currentSpl)
+        assertNull(afterOffsetChange.left.leqSpl)
+        assertTrue(afterOffsetChange.leftHistory.isEmpty())
+
+        viewModel.setScreenActive(true)
+        runCurrent()
+        sendSeconds(captures[1], 1.0f) { monoChunk() }
+        val live = viewModel.fastState.value.left
+        val expectedDbfs = log10(0.5) * 20.0
+        assertEquals((expectedDbfs + 126.0).toFloat(), live.currentSpl!!, 0.3f)
+    }
+
+    @Test
+    fun monoSessionResetsSelectedChannelAfterStereoSession() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        sendSeconds(captures[0], 0.5f) { stereoChunk() }
+        viewModel.selectMeterChannel(MeterChannel.Right)
+        assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
+
+        viewModel.setScreenActive(false)
+        runCurrent()
+        viewModel.setScreenActive(true)
+        runCurrent()
+        sendChunks(captures[1], 5) { monoChunk() }
+        assertFalse(viewModel.uiState.value.isStereo)
+        assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
+    }
+
+    @Test
     fun leavingScreenClearsSessionAndReactivationStartsFresh() = runTest {
         val repository = newRepository()
         val session = AppAudioSession(initialForeground = true)

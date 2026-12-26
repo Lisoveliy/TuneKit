@@ -46,8 +46,9 @@ enum class TimeWeighting(val attackTauSeconds: Double, val decayTauSeconds: Doub
  * call in dBFS (sine-referenced with the +3.01 dB crest factor), or `null`
  * when the call contained only zeros. Used by the graph to show short peaks
  * that time weighting smooths away.
- * @property clipped Whether the raw input reached the clipping threshold
- * since the last reset.
+ * @property clipped Whether the raw input is clipped: set when a sample
+ * reaches the PCM clipping rails (±32767/−32768) and cleared automatically
+ * after one second without clipped samples or by [SoundLevelMeter.resetStatistics].
  */
 data class ChannelLevels(
     val currentDbfs: Float?,

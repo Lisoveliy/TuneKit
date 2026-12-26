@@ -203,8 +203,6 @@
     <string name="noise_unit_dba">dBA</string>
     <string name="noise_unit_dbc">dBC</string>
     <string name="noise_unit_dbz">dBZ</string>
-    <string name="noise_status_calibrated">Calibrated</string>
-    <string name="noise_status_uncalibrated">Not calibrated</string>
     <string name="noise_out_of_range">Out of range</string>
     <string name="noise_processed_source">Processed source: AGC or noise suppression may affect the level</string>
     <string name="noise_stat_leq_a">LAeq</string>
@@ -223,8 +221,6 @@
     <string name="noise_channel_left">L</string>
     <string name="noise_channel_right">R</string>
     <string name="noise_channel_mono">M</string>
-    <string name="noise_channel_select_description">Select channel %1$s</string>
-    <string name="noise_akg_description">Measurement value</string>
     <string name="noise_value_description">Current sound level %1$s %2$s</string>
 
     <!-- Sound level meter calibration -->

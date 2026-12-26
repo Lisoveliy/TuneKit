@@ -6,11 +6,11 @@ import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Tests of [WeightingFilter] against the IEC 61672-1 third-octave table.
+ * Tests of [WeightingFilter] against the IEC 61672-1 analog weighting curves
+ * normalized to 0 dB at 1 kHz.
  */
 class WeightingFilterTest {
 
@@ -19,17 +19,37 @@ class WeightingFilterTest {
         assertWeightingTable(
             weighting = FrequencyWeighting.A,
             expected = mapOf(
-                31.5 to -39.4,
-                63.0 to -26.2,
-                125.0 to -16.1,
-                250.0 to -8.6,
-                500.0 to -3.2,
-                1_000.0 to 0.0,
-                2_000.0 to 1.2,
-                4_000.0 to 1.0,
-                8_000.0 to -1.1,
-                12_500.0 to -4.3,
-                16_000.0 to -6.6,
+                20.0 to -50.39,
+                25.0 to -44.82,
+                31.5 to -39.53,
+                40.0 to -34.54,
+                50.0 to -30.28,
+                63.0 to -26.22,
+                80.0 to -22.40,
+                100.0 to -19.15,
+                125.0 to -16.19,
+                160.0 to -13.24,
+                200.0 to -10.85,
+                250.0 to -8.67,
+                315.0 to -6.64,
+                400.0 to -4.77,
+                500.0 to -3.25,
+                630.0 to -1.91,
+                800.0 to -0.79,
+                1_000.0 to 0.00,
+                1_250.0 to 0.58,
+                1_600.0 to 0.99,
+                2_000.0 to 1.20,
+                2_500.0 to 1.27,
+                3_150.0 to 1.20,
+                4_000.0 to 0.96,
+                5_000.0 to 0.55,
+                6_300.0 to -0.12,
+                8_000.0 to -1.15,
+                10_000.0 to -2.49,
+                12_500.0 to -4.25,
+                16_000.0 to -6.71,
+                20_000.0 to -9.35,
             ),
         )
     }
@@ -39,17 +59,37 @@ class WeightingFilterTest {
         assertWeightingTable(
             weighting = FrequencyWeighting.C,
             expected = mapOf(
-                31.5 to -3.0,
-                63.0 to -0.8,
-                125.0 to -0.2,
-                250.0 to 0.0,
-                500.0 to 0.0,
-                1_000.0 to 0.0,
-                2_000.0 to -0.2,
-                4_000.0 to -0.8,
-                8_000.0 to -3.0,
-                12_500.0 to -6.2,
-                16_000.0 to -8.5,
+                20.0 to -6.22,
+                25.0 to -4.44,
+                31.5 to -3.03,
+                40.0 to -1.98,
+                50.0 to -1.30,
+                63.0 to -0.82,
+                80.0 to -0.50,
+                100.0 to -0.30,
+                125.0 to -0.17,
+                160.0 to -0.08,
+                200.0 to -0.03,
+                250.0 to 0.00,
+                315.0 to 0.02,
+                400.0 to 0.03,
+                500.0 to 0.03,
+                630.0 to 0.03,
+                800.0 to 0.02,
+                1_000.0 to 0.00,
+                1_250.0 to -0.03,
+                1_600.0 to -0.09,
+                2_000.0 to -0.17,
+                2_500.0 to -0.30,
+                3_150.0 to -0.50,
+                4_000.0 to -0.83,
+                5_000.0 to -1.29,
+                6_300.0 to -1.99,
+                8_000.0 to -3.05,
+                10_000.0 to -4.41,
+                12_500.0 to -6.18,
+                16_000.0 to -8.63,
+                20_000.0 to -11.28,
             ),
         )
     }
@@ -68,26 +108,17 @@ class WeightingFilterTest {
     fun oneKilohertzIsZeroDecibelsForAllWeightings() {
         for (weighting in FrequencyWeighting.entries) {
             val gain = steadyStateGainDb(weighting, 1_000.0)
-            assertTrue(abs(gain) <= 0.05, "$weighting gain at 1 kHz was $gain dB")
+            assertTrue(abs(gain) <= 0.01, "$weighting gain at 1 kHz was $gain dB")
         }
-    }
-
-    @Test
-    fun resetClearsFilterState() {
-        val filter = WeightingFilter(FrequencyWeighting.Z)
-        val sample = 0.5
-        repeat(100) { filter.process(sample) }
-        filter.reset()
-        val first = filter.process(0.0)
-        assertEquals(0.0, first, 1e-12)
     }
 
     private fun assertWeightingTable(weighting: FrequencyWeighting, expected: Map<Double, Double>) {
         for ((frequency, target) in expected) {
+            val tolerance = if (frequency <= 16_000.0) 0.05 else 0.75
             val gain = steadyStateGainDb(weighting, frequency)
             assertTrue(
-                abs(gain - target) <= 1.0,
-                "$weighting at $frequency Hz: measured $gain dB, expected $target dB",
+                abs(gain - target) <= tolerance,
+                "$weighting at $frequency Hz: measured $gain dB, expected $target dB (±$tolerance)",
             )
         }
     }

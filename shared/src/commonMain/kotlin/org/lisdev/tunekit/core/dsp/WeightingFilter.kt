@@ -19,13 +19,14 @@ enum class FrequencyWeighting {
  *
  * The filter is a cascade of second-order sections implemented in transposed
  * direct form II with double-precision state. Its coefficients are designed
- * for the fixed 44.1 kHz sample rate of [org.lisdev.tunekit.core.audio.AudioFormatSpec]
- * and fitted to the IEC 61672-1 third-octave magnitude table with 0 dB at
- * 1 kHz:
+ * in the digital domain for the fixed 44.1 kHz sample rate of
+ * [org.lisdev.tunekit.core.audio.AudioFormatSpec] and fitted to the
+ * IEC 61672-1 analog weighting curves with exactly 0 dB at 1 kHz:
  *
  * - [FrequencyWeighting.A] is a three-section cascade (four zeros at DC and
- *   two additional zeros fitted for the 44.1 kHz digital domain);
- * - [FrequencyWeighting.C] is a two-section cascade;
+ *   two fitted zeros; deviation from the IEC curve ≤ 0.01 dB in the
+ *   20 Hz – 16 kHz band and about 0.5 dB at 20 kHz near Nyquist);
+ * - [FrequencyWeighting.C] is a two-section cascade with the same accuracy;
  * - [FrequencyWeighting.Z] is a second-order Butterworth high-pass at 10 Hz
  *   that removes the DC offset and infrasonic rumble while staying flat in
  *   the 20 Hz – 20 kHz band.
@@ -40,26 +41,55 @@ class WeightingFilter(val weighting: FrequencyWeighting) {
     /** Cascaded second-order sections configured for [weighting]. */
     private val sections: Array<Biquad> = when (weighting) {
         FrequencyWeighting.A -> arrayOf(
-            Biquad(0.597036557143, -1.194073114286, 0.597036557143, -1.994862444665, 0.994869043283),
-            Biquad(1.0, -2.0, 1.0, -1.891620702640, 0.893203476539),
-            Biquad(1.0, 0.996838130935, 0.248421564822, 0.161759561994, 0.006541538974),
+            Biquad(
+                b0 = 0.638395312021,
+                b1 = -1.276790624042,
+                b2 = 0.638395312021,
+                a1 = -1.994139652569,
+                a2 = 0.994148245931,
+            ),
+            Biquad(
+                b0 = 1.0,
+                b1 = -2.0,
+                b2 = 1.0,
+                a1 = -1.885010798383,
+                a2 = 0.886529729579,
+            ),
+            Biquad(
+                b0 = 1.0,
+                b1 = 0.020256248901,
+                b2 = -0.108514134818,
+                a1 = -0.602668128800,
+                a2 = 0.095023027728,
+            ),
         )
 
         FrequencyWeighting.C -> arrayOf(
-            Biquad(0.542158957254, -1.084317914509, 0.542158957254, -1.994143420291, 0.994151995173),
-            Biquad(1.0, 0.360613675419, 0.032510555725, -0.265041631224, 0.017561766570),
+            Biquad(
+                b0 = 0.542168284450,
+                b1 = -1.084336568900,
+                b2 = 0.542168284450,
+                a1 = -1.994138833704,
+                a2 = 0.994147428123,
+            ),
+            Biquad(
+                b0 = 1.0,
+                b1 = 0.033509128759,
+                b2 = -0.103837294640,
+                a1 = -0.589464221443,
+                a2 = 0.091423858885,
+            ),
         )
 
         FrequencyWeighting.Z -> arrayOf(
-            Biquad(0.998993050865, -1.997986101730, 0.998993050865, -1.997985087784, 0.997987115677),
+            Biquad(
+                b0 = 0.998993050865,
+                b1 = -1.997986101730,
+                b2 = 0.998993050865,
+                a1 = -1.997985087784,
+                a2 = 0.997987115677,
+            ),
         )
-    }
-
-    /** Clears the filter state so the next sample starts from silence. */
-    fun reset() {
-        for (section in sections) {
-            section.reset()
-        }
     }
 
     /**
@@ -95,11 +125,6 @@ class WeightingFilter(val weighting: FrequencyWeighting) {
     ) {
         private var s1: Double = 0.0
         private var s2: Double = 0.0
-
-        fun reset() {
-            s1 = 0.0
-            s2 = 0.0
-        }
 
         fun process(x: Double): Double {
             val y = b0 * x + s1

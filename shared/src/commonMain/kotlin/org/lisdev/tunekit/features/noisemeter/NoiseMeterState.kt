@@ -38,7 +38,9 @@ enum class MeterDisplayMode {
  * weighting change, or `null` before the first valid sample.
  * @property peakSpl Sample peak level in dB SPL, or `null` while no non-zero
  * sample has been seen.
- * @property clipped Whether the raw input clipped since the last reset.
+ * @property clipped Whether the raw input is clipped or clipped within the
+ * last second; the state clears automatically after one second without
+ * clipped samples and is also cleared by Reset.
  */
 @Immutable
 data class NoiseChannelLevels(
@@ -76,8 +78,8 @@ data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float, v
  * @property isStereo Whether the active capture stream has two channels.
  * @property selectedChannel Channel shown by the value, statistics, graph
  * and the `dB SPL`/`dBFS` meter mode; in mono it always stays
- * [MeterChannel.Left]. In the `L/R` meter mode tapping the `L`/`R` labels
- * selects the active channel.
+ * [MeterChannel.Left]. In the `L/R` meter mode a row of underlined `L`/`R`
+ * tabs above the meters selects the active channel.
  * @property meterDisplayMode Display mode of the pair of horizontal dB
  * meters: left/right channels in dB SPL or dB SPL/dBFS of the selected
  * channel.
@@ -101,7 +103,6 @@ data class NoiseMeterUiState(
  * @property right Levels of the right channel, or `null` in mono.
  * @property leftHistory History of the left channel in dBFS, oldest first.
  * @property rightHistory History of the right channel in dBFS, oldest first.
- * @property graphWindowSeconds Visible history window selected in settings.
  */
 @Immutable
 data class NoiseMeterFastState(
@@ -111,7 +112,6 @@ data class NoiseMeterFastState(
     val right: NoiseChannelLevels? = null,
     val leftHistory: PersistentList<NoiseGraphPoint> = persistentListOf(),
     val rightHistory: PersistentList<NoiseGraphPoint> = persistentListOf(),
-    val graphWindowSeconds: Int = 60,
 ) {
     /** Whether at least one frame has been published. */
     val hasFrame: Boolean
