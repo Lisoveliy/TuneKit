@@ -100,7 +100,9 @@ class SpectrumViewModel internal constructor(
      */
     constructor() : this(
         repository = SpectrumSettingsGraph.repository,
-        captureFactory = { AudioSpectrumCapture() },
+        captureFactory = {
+            AudioSpectrumCapture(SpectrumSettingsGraph.repository.settings.value.audioSource)
+        },
         a4Source = AppSettingsGraph.observeA4Reference(),
         externalScope = null,
         audioSession = appAudioSession,

@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
 import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.music.NoteNaming
@@ -139,6 +140,21 @@ class SettingsViewModelTest {
         assertEquals(A4Reference.DEFAULT_HZ, saved.a4Reference)
         assertEquals(AppLanguage.English, saved.language)
         assertEquals(NoteNaming.Solfeggio, saved.noteNaming)
+    }
+
+    @Test
+    fun tunerAudioSourceAndChannelArePersisted() = runTest {
+        val fixture = createViewModel()
+        runCurrent()
+
+        fixture.viewModel.updateTunerAudioSource(AudioSourcePreference.Mic)
+        fixture.viewModel.updateTunerAudioChannel(AudioChannelPreference.Right)
+        advanceTimeBy(APP_SETTINGS_DEBOUNCE_MS)
+        runCurrent()
+
+        val saved = fixture.viewModel.tunerSettings.value
+        assertEquals(AudioSourcePreference.Mic, saved.audioSource)
+        assertEquals(AudioChannelPreference.Right, saved.audioChannel)
     }
 
     @Test

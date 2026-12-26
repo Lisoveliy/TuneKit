@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.lisdev.tunekit.core.app.AppInfo
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.A4Reference
@@ -157,6 +159,26 @@ class SettingsViewModel internal constructor(
      */
     fun updateTunerAlgorithm(algorithm: PitchAlgorithm) {
         tunerRepository.updateSettings { it.copy(pitchAlgorithm = algorithm) }
+    }
+
+    /**
+     * Selects the tuner microphone audio source and persists it through the
+     * shared tuner repository.
+     *
+     * @param source Selected audio source preference.
+     */
+    fun updateTunerAudioSource(source: AudioSourcePreference) {
+        tunerRepository.updateSettings { it.copy(audioSource = source) }
+    }
+
+    /**
+     * Selects the tuner input channel mode and persists it through the shared
+     * tuner repository.
+     *
+     * @param channel Selected channel mode.
+     */
+    fun updateTunerAudioChannel(channel: AudioChannelPreference) {
+        tunerRepository.updateSettings { it.copy(audioChannel = channel) }
     }
 
     /** Restores the factory defaults of the tuner. */

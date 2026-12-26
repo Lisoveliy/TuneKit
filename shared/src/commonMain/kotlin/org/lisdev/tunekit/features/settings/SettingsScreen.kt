@@ -42,6 +42,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.AppLanguage
@@ -225,6 +227,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
             }
         },
         onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
+        onTunerAudioSourceSelected = { source -> viewModel?.updateTunerAudioSource(source) },
+        onTunerAudioChannelSelected = { channel -> viewModel?.updateTunerAudioChannel(channel) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
         onNoiseMeterUpdate = { transform -> viewModel?.updateNoiseMeterSettings(transform) },
         onCalibrateRequest = { calibrationGuideVisible = true },
@@ -289,6 +293,10 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * increase, `-1` to decrease.
  * @param onTunerAlgorithmSelected Callback invoked when the tuner pitch
  * detection algorithm is selected.
+ * @param onTunerAudioSourceSelected Callback invoked when the tuner audio
+ * source is selected.
+ * @param onTunerAudioChannelSelected Callback invoked when the tuner input
+ * channel mode is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
  * spectrum settings.
  * @param onNoiseMeterUpdate Callback applying a transformation to the sound
@@ -312,6 +320,8 @@ internal fun SettingsContent(
     onNoteNamingSelected: (NoteNaming) -> Unit,
     onA4Step: (Int) -> Unit,
     onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
+    onTunerAudioSourceSelected: (AudioSourcePreference) -> Unit,
+    onTunerAudioChannelSelected: (AudioChannelPreference) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
     onNoiseMeterUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
     onCalibrateRequest: () -> Unit,
@@ -351,6 +361,8 @@ internal fun SettingsContent(
     ) {
         TunerSettingsSection(
             settings = tunerSettings,
+            onAudioSourceSelected = onTunerAudioSourceSelected,
+            onAudioChannelSelected = onTunerAudioChannelSelected,
             onAlgorithmSelected = onTunerAlgorithmSelected,
             modifier = Modifier.onGloballyPositioned { coordinates ->
                 sectionOffsets[SettingsSection.Tuner] = coordinates.positionInParent().y
@@ -611,6 +623,8 @@ private fun SettingsContentPreview() {
             onNoteNamingSelected = {},
             onA4Step = {},
             onTunerAlgorithmSelected = {},
+            onTunerAudioSourceSelected = {},
+            onTunerAudioChannelSelected = {},
             onSpectrumUpdate = {},
             onNoiseMeterUpdate = {},
             onCalibrateRequest = {},

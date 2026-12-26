@@ -75,6 +75,7 @@ import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.noise_channel_left
 import tunekit.shared.generated.resources.noise_channel_mono
 import tunekit.shared.generated.resources.noise_channel_right
+import tunekit.shared.generated.resources.noise_channel_sum
 import tunekit.shared.generated.resources.noise_hold
 import tunekit.shared.generated.resources.noise_meter_description
 import tunekit.shared.generated.resources.noise_meter_mode_channels
@@ -134,7 +135,7 @@ private val PreviewNoiseUiState = NoiseMeterUiState(
     microphonePermission = MicrophonePermissionStatus.Granted,
     isCapturing = true,
     isStereo = true,
-    selectedChannel = MeterChannel.Left,
+    selectedChannel = MeterChannel.Sum,
     meterDisplayMode = MeterDisplayMode.LeftRight,
 )
 
@@ -175,8 +176,18 @@ private val PreviewNoiseFastState = NoiseMeterFastState(
         peakSpl = 94.2f,
         clipped = false,
     ),
+    sum = NoiseChannelLevels(
+        currentDbfs = -41.5f,
+        currentSpl = 82.5f,
+        leqSpl = 77.4f,
+        maxSpl = 91.8f,
+        minSpl = 42.0f,
+        peakSpl = 96.0f,
+        clipped = false,
+    ),
     leftHistory = previewNoiseHistory(0f),
     rightHistory = previewNoiseHistory(-3.5f),
+    sumHistory = previewNoiseHistory(-1.5f),
 )
 
 /**
@@ -298,6 +309,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                     NoiseDbMeters(
                         leftLevels = fastState.left,
                         rightLevels = fastState.right,
+                        sumLevels = fastState.sum,
                         uiState = uiState,
                         onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
                         onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
@@ -353,6 +365,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                     NoiseDbMeters(
                         leftLevels = fastState.left,
                         rightLevels = fastState.right,
+                        sumLevels = fastState.sum,
                         uiState = uiState,
                         onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
                         onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
@@ -468,9 +481,11 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
  *
  * - `L/R` shows the left and right channels in dB SPL (20–120 dB SPL
  *   scale); in stereo a second underlined tab row below the mode selector
- *   selects the active channel shown by the value, statistics and graph (the
- *   unselected channel bar is dimmed), and in mono a single `M` bar with a
- *   centered `M` label is shown;
+ *   selects the active channel shown by the value, statistics and graph:
+ *   `Sum` (mixed L+R, first and default), `L` or `R`; the channel bar of a
+ *   non-selected channel is dimmed (both bars stay full when `Sum` is
+ *   selected), and in mono a single `M` bar with a centered `M` label is
+ *   shown;
  * - `dB SPL/dBFS` shows the selected channel in dB SPL (20–120 dB SPL
  *   scale) on the upper indicator and in dBFS (−120…0 dBFS scale) on the
  *   lower indicator.
@@ -487,16 +502,17 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
 private fun NoiseDbMeters(
     leftLevels: NoiseChannelLevels,
     rightLevels: NoiseChannelLevels?,
+    sumLevels: NoiseChannelLevels?,
     uiState: NoiseMeterUiState,
     onDisplayModeSelected: (MeterDisplayMode) -> Unit,
     onSelectChannel: (MeterChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val meterDescription = stringResource(Res.string.noise_meter_description)
-    val selectedLevels = if (uiState.selectedChannel == MeterChannel.Right && rightLevels != null) {
-        rightLevels
-    } else {
-        leftLevels
+    val selectedLevels = when (uiState.selectedChannel) {
+        MeterChannel.Sum -> sumLevels ?: leftLevels
+        MeterChannel.Right -> rightLevels ?: leftLevels
+        MeterChannel.Left -> leftLevels
     }
     Column(
         modifier = modifier.semantics { contentDescription = meterDescription },
@@ -509,7 +525,7 @@ private fun NoiseDbMeters(
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
                         shape = MeterTopBarShape,
-                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Left) 1f else 0.45f,
+                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Right) 0.45f else 1f,
                         ticksAtTop = false,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -519,7 +535,7 @@ private fun NoiseDbMeters(
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
                         shape = MeterBottomBarShape,
-                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Right) 1f else 0.45f,
+                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Left) 0.45f else 1f,
                         ticksAtTop = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -587,6 +603,14 @@ private fun NoiseDbMeters(
                         .fillMaxWidth()
                         .selectableGroup(),
                 ) {
+                    UnderlinedTab(
+                        label = stringResource(Res.string.noise_channel_sum),
+                        selected = uiState.selectedChannel == MeterChannel.Sum,
+                        onClick = { onSelectChannel(MeterChannel.Sum) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        labelStyle = MaterialTheme.typography.labelMedium,
+                    )
                     UnderlinedTab(
                         label = stringResource(Res.string.noise_channel_left),
                         selected = uiState.selectedChannel == MeterChannel.Left,

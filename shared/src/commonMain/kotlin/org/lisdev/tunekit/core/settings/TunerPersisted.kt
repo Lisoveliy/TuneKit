@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.SEMITONES_PER_OCTAVE
 import org.lisdev.tunekit.core.music.TUNING_NOTE_FREQUENCY_RANGE_HZ
@@ -34,6 +36,8 @@ internal data class TunerSettingsDto(
     val thresholdMaxCents: Float = TunerSettings.DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
     val pitchAlgorithm: String = PitchAlgorithm.Yin.name,
+    val audioSource: String = AudioSourcePreference.Auto.name,
+    val audioChannel: String = AudioChannelPreference.Sum.name,
 )
 
 /**
@@ -166,6 +170,8 @@ internal object TunerPersistedCodec {
             thresholdMaxCents = fieldAsFloat("thresholdMaxCents", defaults.thresholdMaxCents),
             selectedTuningId = fieldAsString("selectedTuningId", defaults.selectedTuningId),
             pitchAlgorithm = fieldAsString("pitchAlgorithm", defaults.pitchAlgorithm),
+            audioSource = fieldAsString("audioSource", defaults.audioSource),
+            audioChannel = fieldAsString("audioChannel", defaults.audioChannel),
         )
     }
 
@@ -195,6 +201,8 @@ private fun TunerSettings.toDto(): TunerSettingsDto = TunerSettingsDto(
     thresholdMaxCents.takeIf { it.isFinite() } ?: TunerSettings.DEFAULT_THRESHOLD_MAX,
     selectedTuningId = selectedTuningId,
     pitchAlgorithm = pitchAlgorithm.name,
+    audioSource = audioSource.name,
+    audioChannel = audioChannel.name,
 )
 
 /**
@@ -229,6 +237,11 @@ private fun TunerSettingsDto.toSettings(validTuningIds: Collection<String>): Tun
         selectedTuningId = selectedTuningId,
         pitchAlgorithm = runCatching { PitchAlgorithm.valueOf(pitchAlgorithm) }
             .getOrDefault(PitchAlgorithm.Yin),
+        audioSource = AudioSourcePreference.fromName(audioSource),
+        audioChannel = AudioChannelPreference.fromName(
+            audioChannel,
+            default = AudioChannelPreference.Sum,
+        ),
     )
 }
 

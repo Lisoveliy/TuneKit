@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.Note
 import org.lisdev.tunekit.core.music.NoteName
@@ -27,6 +29,8 @@ class TunerPersistedCodecTest {
             thresholdMaxCents = 12f,
             selectedTuningId = "custom-abc",
             pitchAlgorithm = PitchAlgorithm.Fft,
+            audioSource = AudioSourcePreference.VoiceRecognition,
+            audioChannel = AudioChannelPreference.Left,
         )
         val customTunings = listOf(tuning("custom-abc", "My tuning"))
 

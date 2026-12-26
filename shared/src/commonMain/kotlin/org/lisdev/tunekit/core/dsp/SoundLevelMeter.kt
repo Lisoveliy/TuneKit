@@ -68,8 +68,15 @@ data class ChannelLevels(
  * @property right Levels of the right channel, or `null` for a mono meter.
  * @property processedFrames Total frames processed by this meter instance
  * since its creation.
+ * @property sum Levels of the mixed `(L + R) / 2` channel for a stereo
+ * meter, or `null` for a mono meter.
  */
-data class SoundLevelFrame(val left: ChannelLevels, val right: ChannelLevels?, val processedFrames: Long)
+data class SoundLevelFrame(
+    val left: ChannelLevels,
+    val right: ChannelLevels?,
+    val processedFrames: Long,
+    val sum: ChannelLevels? = null,
+)
 
 /**
  * Pure-Kotlin sound level meter engine: frequency weighting, exponential
@@ -131,6 +138,13 @@ class SoundLevelMeter(
         ChannelState(weighting, timeWeighting, sampleRate)
     }
 
+    /** Mixed `(L + R) / 2` channel of a stereo meter; `null` for mono. */
+    private val sumChannel: ChannelState? = if (channelCount == 2) {
+        ChannelState(weighting, timeWeighting, sampleRate)
+    } else {
+        null
+    }
+
     /** Total number of frames processed since the meter was created. */
     var processedFrames: Long = 0L
         private set
@@ -147,6 +161,7 @@ class SoundLevelMeter(
         for (channel in channels) {
             channel.resetAll(newWeighting, timeWeighting)
         }
+        sumChannel?.resetAll(newWeighting, timeWeighting)
     }
 
     /**
@@ -163,6 +178,7 @@ class SoundLevelMeter(
         for (channel in channels) {
             channel.applyTimeWeighting(newTimeWeighting)
         }
+        sumChannel?.applyTimeWeighting(newTimeWeighting)
     }
 
     /**
@@ -186,6 +202,7 @@ class SoundLevelMeter(
         for (channel in channels) {
             channel.resetStatistics()
         }
+        sumChannel?.resetStatistics()
     }
 
     /**
@@ -208,13 +225,18 @@ class SoundLevelMeter(
         }
         val leftState = channels[0]
         val rightState = if (channelCount == 2) channels[1] else null
+        val sumState = sumChannel
         for (channel in channels) {
             channel.framePeakAbs = 0.0
         }
+        sumState?.framePeakAbs = 0.0
         for (index in 0 until frameCount) {
-            processSample(leftState, left[index])
+            val leftSample = left[index]
+            processSample(leftState, leftSample)
             if (rightState != null) {
-                processSample(rightState, right!![index])
+                val rightSample = right!![index]
+                processSample(rightState, rightSample)
+                processSample(sumState!!, (leftSample + rightSample) * 0.5f)
             }
         }
         processedFrames += frameCount.toLong()
@@ -226,6 +248,7 @@ class SoundLevelMeter(
         left = channels[0].levels(calibrationOffsetDb),
         right = if (channelCount == 2) channels[1].levels(calibrationOffsetDb) else null,
         processedFrames = processedFrames,
+        sum = sumChannel?.levels(calibrationOffsetDb),
     )
 
     /** Processes one raw sample of a single channel. */

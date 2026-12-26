@@ -50,7 +50,10 @@ import kotlin.jvm.Volatile
  * allocation; a device-level failure (no microphone, unsupported format)
  * fails with [IllegalStateException].
  */
-actual class AudioCapture {
+actual class AudioCapture actual constructor(
+    private val preferredSource: AudioSourcePreference,
+    private val channel: AudioChannelPreference,
+) {
 
     /** Lifetime state of the single capture session owned by this instance. */
     private enum class CaptureState {
@@ -98,7 +101,8 @@ actual class AudioCapture {
                 val created = initialized.record
                 record = created
                 DebugTelemetry.log("audio") {
-                    "start source=${initialized.sourceName} " +
+                    "start source=${initialized.sourceName} channels=${initialized.channels} " +
+                        "channelMode=${channel.name} " +
                         "sampleRate=${AudioFormatSpec.SAMPLE_RATE} chunk=$CHUNK_FRAMES " +
                         "channelCapacity=$CHUNK_CHANNEL_CAPACITY " +
                         "bufferFrames=${created.bufferSizeInFrames}"
@@ -110,7 +114,14 @@ actual class AudioCapture {
                     pcmDump.start()
                     coroutineScope {
                         val reader = launch(Dispatchers.IO) {
-                            readLoop(created, chunkChannel, stats, startedAtNanos, pcmDump)
+                            readLoop(
+                                created = created,
+                                captureChannels = initialized.channels,
+                                channel = chunkChannel,
+                                stats = stats,
+                                startedAtNanos = startedAtNanos,
+                                pcmDump = pcmDump,
+                            )
                         }
                         try {
                             for (chunk in chunkChannel) {
@@ -165,31 +176,64 @@ actual class AudioCapture {
      * Blocking read loop running off the collector coroutine. Reads chunks
      * of [CHUNK_FRAMES] frames, converts them to `-1f..1f` floats and offers
      * them to the channel without suspending; a full channel drops the
-     * oldest pending chunk, keeping the pipeline latency-bounded. Ends on a
-     * device error, when the state leaves [CaptureState.RUNNING] ([stop])
-     * or when the coroutine is cancelled.
+     * oldest pending chunk, keeping the pipeline latency-bounded. A stereo
+     * capture stream is reduced to the selected [channel] (summed mix, left
+     * or right channel), a mono stream is passed through. Ends on a device
+     * error, when the state leaves [CaptureState.RUNNING] ([stop]) or when
+     * the coroutine is cancelled.
      */
     private suspend fun readLoop(
         created: AudioRecord,
+        captureChannels: Int,
         channel: Channel<FloatArray>,
         stats: CaptureStats,
         startedAtNanos: Long,
         pcmDump: DebugAudioRecorder,
     ) {
-        val shortBuffer = ShortArray(CHUNK_FRAMES)
+        val shortBuffer = ShortArray(CHUNK_FRAMES * captureChannels)
         var lastStatsAtNanos = System.nanoTime()
         while (currentCoroutineContext().isActive && state.get() == CaptureState.RUNNING) {
             val read = created.read(shortBuffer, 0, shortBuffer.size, AudioRecord.READ_BLOCKING)
             if (read > 0) {
-                stats.readChunks.incrementAndGet()
-                stats.frames.addAndGet(read.toLong())
-                pcmDump.write(shortBuffer, read)
-                val chunk = obtainChunk()
-                for (index in 0 until read) {
-                    chunk[index] = shortBuffer[index] / FULL_SCALE
+                val frames = (read / captureChannels).coerceAtMost(CHUNK_FRAMES)
+                if (frames <= 0) {
+                    delay(NO_DATA_PAUSE_MS)
+                    continue
                 }
-                if (read < CHUNK_FRAMES) {
-                    chunk.fill(0f, read, CHUNK_FRAMES)
+                stats.readChunks.incrementAndGet()
+                stats.frames.addAndGet(frames.toLong())
+                if (captureChannels == 1) {
+                    pcmDump.write(shortBuffer, frames)
+                }
+                val chunk = obtainChunk()
+                if (captureChannels == 2) {
+                    when (channelModeForExtraction()) {
+                        AudioChannelPreference.Sum -> {
+                            for (index in 0 until frames) {
+                                val mixed = (shortBuffer[index * 2] + shortBuffer[index * 2 + 1]) * 0.5f
+                                chunk[index] = mixed / FULL_SCALE
+                            }
+                        }
+
+                        AudioChannelPreference.Right -> {
+                            for (index in 0 until frames) {
+                                chunk[index] = shortBuffer[index * 2 + 1] / FULL_SCALE
+                            }
+                        }
+
+                        else -> {
+                            for (index in 0 until frames) {
+                                chunk[index] = shortBuffer[index * 2] / FULL_SCALE
+                            }
+                        }
+                    }
+                } else {
+                    for (index in 0 until frames) {
+                        chunk[index] = shortBuffer[index] / FULL_SCALE
+                    }
+                }
+                if (frames < CHUNK_FRAMES) {
+                    chunk.fill(0f, frames, CHUNK_FRAMES)
                 }
                 if (channel.trySend(chunk).isFailure) {
                     // The channel is closed (the flow ended): recycle the
@@ -210,6 +254,12 @@ actual class AudioCapture {
             }
         }
         channel.close()
+    }
+
+    /** Effective channel extraction mode for a stereo capture stream. */
+    private fun channelModeForExtraction(): AudioChannelPreference = when (channel) {
+        AudioChannelPreference.Sum, AudioChannelPreference.Right -> channel
+        else -> AudioChannelPreference.Left
     }
 
     /**
@@ -257,10 +307,13 @@ actual class AudioCapture {
     /**
      * Creates an initialized [AudioRecord]; `null` when it is impossible.
      *
-     * Tries audio sources from rawest to most processed: `UNPROCESSED` when
-     * the device reports support, then `VOICE_RECOGNITION`, then `MIC` as
-     * the last fallback. Each candidate that throws or reports an
-     * uninitialized state is released before trying the next one.
+     * For [AudioChannelPreference.Mono] the capture opens `CHANNEL_IN_MONO`
+     * directly with the automatic mono source order (preferred source first).
+     * For `Sum`/`Left`/`Right` it first tries `CHANNEL_IN_STEREO` (preferred
+     * source first, then the automatic stereo order) and falls back to the
+     * mono stream when no stereo source initializes. Each candidate that
+     * throws or reports an uninitialized state is released before trying the
+     * next one.
      *
      * Throws [MicrophonePermissionDeniedException] when the runtime
      * `RECORD_AUDIO` permission is not granted: the check runs before the
@@ -272,57 +325,89 @@ actual class AudioCapture {
         if (!isMicrophonePermissionGranted()) {
             throw MicrophonePermissionDeniedException()
         }
+        val unprocessedSupported = isUnprocessedSourceSupported()
+        if (!unprocessedSupported) {
+            DebugTelemetry.log("audio") {
+                "source_skipped source=UNPROCESSED reason=unsupported"
+            }
+        }
+        if (channel != AudioChannelPreference.Mono) {
+            val stereo = tryCreateRecord(
+                candidates = sourceCandidates(stereo = true, unprocessedSupported = unprocessedSupported),
+                channels = 2,
+            )
+            if (stereo != null) return stereo
+            DebugTelemetry.log("audio") { "stereo_fallback reason=no_stereo_source" }
+        }
+        return tryCreateRecord(
+            candidates = sourceCandidates(stereo = false, unprocessedSupported = unprocessedSupported),
+            channels = 1,
+        )
+    }
+
+    /** Builds the ordered source candidates for the selected preference. */
+    private fun sourceCandidates(stereo: Boolean, unprocessedSupported: Boolean): List<SourceCandidate> =
+        audioSourceCandidates(
+            preferred = preferredSource,
+            unprocessedSupported = unprocessedSupported,
+            stereo = stereo,
+        ).map { preference ->
+            when (preference) {
+                AudioSourcePreference.Unprocessed ->
+                    SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED")
+
+                AudioSourcePreference.VoiceRecognition ->
+                    SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION")
+
+                AudioSourcePreference.Mic -> SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC")
+
+                AudioSourcePreference.Auto -> error("Unresolved audio source preference")
+            }
+        }
+
+    /** Tries every source candidate with the requested capture channel count. */
+    private fun tryCreateRecord(candidates: List<SourceCandidate>, channels: Int): InitializedRecord? {
+        val channelMask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
         val minBufferBytes = AudioRecord.getMinBufferSize(
             AudioFormatSpec.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
+            channelMask,
             AudioFormat.ENCODING_PCM_16BIT,
         )
         if (minBufferBytes <= 0) {
-            DebugTelemetry.log("audio") { "init_failed minBufferBytes=$minBufferBytes" }
+            DebugTelemetry.log("audio") { "init_failed channels=$channels minBufferBytes=$minBufferBytes" }
             return null
         }
-        val bufferBytes = maxOf(
-            minBufferBytes * 2,
-            CHUNK_FRAMES * AudioFormatSpec.BYTES_PER_FRAME * 4,
-        )
-        val candidates = buildList {
-            if (isUnprocessedSourceSupported()) {
-                add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
-            } else {
-                DebugTelemetry.log("audio") {
-                    "source_skipped source=UNPROCESSED reason=unsupported"
-                }
-            }
-            add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
-            add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
-        }
+        val bytesPerFrame = channels * AudioFormatSpec.BYTES_PER_SAMPLE
+        val bufferBytes = maxOf(minBufferBytes * 2, CHUNK_FRAMES * bytesPerFrame * 4)
         for (candidate in candidates) {
             val created = try {
                 AudioRecord(
                     candidate.source,
                     AudioFormatSpec.SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
+                    channelMask,
                     AudioFormat.ENCODING_PCM_16BIT,
                     bufferBytes,
                 )
             } catch (e: Exception) {
                 DebugTelemetry.log("audio") {
-                    "source_failed source=${candidate.name} " +
+                    "source_failed source=${candidate.name} channels=$channels " +
                         "error=${e.javaClass.simpleName}:${e.message}"
                 }
                 continue
             }
             if (created.state == AudioRecord.STATE_INITIALIZED) {
-                DebugTelemetry.log("audio") { "source_selected source=${candidate.name}" }
-                return InitializedRecord(created, candidate.name)
+                DebugTelemetry.log("audio") {
+                    "source_selected source=${candidate.name} channels=$channels"
+                }
+                return InitializedRecord(created, candidate.name, channels)
             }
             DebugTelemetry.log("audio") {
-                "source_failed source=${candidate.name} state=${created.state}"
+                "source_failed source=${candidate.name} channels=$channels state=${created.state}"
             }
             runCatching { created.release() }
         }
         DebugTelemetry.log("audio") {
-            "init_failed no_source minBufferBytes=$minBufferBytes bufferBytes=$bufferBytes"
+            "init_failed channels=$channels no_source minBufferBytes=$minBufferBytes bufferBytes=$bufferBytes"
         }
         return null
     }
@@ -337,8 +422,8 @@ actual class AudioCapture {
     /** One audio source candidate for [createRecord]. */
     private class SourceCandidate(val source: Int, val name: String)
 
-    /** Successfully initialized [AudioRecord] and the chosen source name. */
-    private class InitializedRecord(val record: AudioRecord, val sourceName: String)
+    /** Successfully initialized [AudioRecord], its source name and channel count. */
+    private class InitializedRecord(val record: AudioRecord, val sourceName: String, val channels: Int)
 
     /** Stops and releases the record unless it was released already. */
     private fun releaseRecord(created: AudioRecord) {

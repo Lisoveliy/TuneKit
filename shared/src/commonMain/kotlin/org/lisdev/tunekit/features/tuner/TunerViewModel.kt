@@ -83,8 +83,11 @@ class TunerViewModel internal constructor(
         repository = TunerSettingsGraph.repository,
         appSettings = AppSettingsGraph.repository,
         sourceFactory = {
+            val settings = TunerSettingsGraph.repository.state.value.settings
             AudioTunerMeasurementSource(
-                algorithm = TunerSettingsGraph.repository.state.value.settings.pitchAlgorithm,
+                preferredSource = settings.audioSource,
+                channel = settings.audioChannel,
+                algorithm = settings.pitchAlgorithm,
             )
         },
         signal = AudioSignal(),

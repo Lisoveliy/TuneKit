@@ -138,11 +138,17 @@ class NoiseMeterViewModel internal constructor(
     /** History of the right channel in dBFS; guarded by [analysisMutex]. */
     private var rightHistory: PersistentList<NoiseGraphPoint> = persistentListOf()
 
+    /** History of the mixed sum channel in dBFS; guarded by [analysisMutex]. */
+    private var sumHistory: PersistentList<NoiseGraphPoint> = persistentListOf()
+
     /** Max sample peak (dBFS) of the left channel since the last publish; guarded by [analysisMutex]. */
     private var pendingPeakLeftDbfs: Float? = null
 
     /** Max sample peak (dBFS) of the right channel since the last publish; guarded by [analysisMutex]. */
     private var pendingPeakRightDbfs: Float? = null
+
+    /** Max sample peak (dBFS) of the sum channel since the last publish; guarded by [analysisMutex]. */
+    private var pendingPeakSumDbfs: Float? = null
 
     init {
         scope.launch { repository.load() }
@@ -223,8 +229,10 @@ class NoiseMeterViewModel internal constructor(
             analysisMutex.withLock {
                 leftHistory = persistentListOf()
                 rightHistory = persistentListOf()
+                sumHistory = persistentListOf()
                 pendingPeakLeftDbfs = null
                 pendingPeakRightDbfs = null
+                pendingPeakSumDbfs = null
                 val activeEngine = engine
                 activeEngine?.resetStatistics()
                 val snapshot = activeEngine?.snapshot()
@@ -232,8 +240,10 @@ class NoiseMeterViewModel internal constructor(
                     state.copy(
                         left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
                         right = snapshot?.right?.toUi(),
+                        sum = snapshot?.sum?.toUi(),
                         leftHistory = persistentListOf(),
                         rightHistory = persistentListOf(),
+                        sumHistory = persistentListOf(),
                     )
                 }
             }
@@ -457,6 +467,10 @@ class NoiseMeterViewModel internal constructor(
             val current = pendingPeakRightDbfs
             if (current == null || peak > current) pendingPeakRightDbfs = peak
         }
+        result.sum?.framePeakDbfs?.let { peak ->
+            val current = pendingPeakSumDbfs
+            if (current == null || peak > current) pendingPeakSumDbfs = peak
+        }
         measurementFrames += frames.toLong()
         framesSincePublish += frames.toLong()
         if (framesSincePublish >= PUBLISH_INTERVAL_FRAMES) {
@@ -470,15 +484,21 @@ class NoiseMeterViewModel internal constructor(
         val timestamp = measurementFrames.toDouble() / AudioFormatSpec.SAMPLE_RATE
         val leftLevels = result.left.toUi()
         val rightLevels = result.right?.toUi()
+        val sumLevels = result.sum?.toUi()
         val leftPeak = pendingPeakLeftDbfs
         val rightPeak = pendingPeakRightDbfs
+        val sumPeak = pendingPeakSumDbfs
         pendingPeakLeftDbfs = null
         pendingPeakRightDbfs = null
+        pendingPeakSumDbfs = null
         result.left.currentDbfs?.let { level ->
             leftHistory = appendHistory(leftHistory, NoiseGraphPoint(timestamp, level, peakDbfs = leftPeak))
         }
         result.right?.currentDbfs?.let { level ->
             rightHistory = appendHistory(rightHistory, NoiseGraphPoint(timestamp, level, peakDbfs = rightPeak))
+        }
+        result.sum?.currentDbfs?.let { level ->
+            sumHistory = appendHistory(sumHistory, NoiseGraphPoint(timestamp, level, peakDbfs = sumPeak))
         }
         val currentSettings = repository.settings.value
         _fastState.value = NoiseMeterFastState(
@@ -486,13 +506,15 @@ class NoiseMeterViewModel internal constructor(
             timestampSeconds = timestamp,
             left = leftLevels,
             right = rightLevels,
+            sum = sumLevels,
             leftHistory = leftHistory,
             rightHistory = rightHistory,
+            sumHistory = sumHistory,
         )
-        val selected = if (_uiState.value.selectedChannel == MeterChannel.Right && rightLevels != null) {
-            rightLevels
-        } else {
-            leftLevels
+        val selected = when (_uiState.value.selectedChannel) {
+            MeterChannel.Sum -> sumLevels ?: leftLevels
+            MeterChannel.Right -> rightLevels ?: leftLevels
+            MeterChannel.Left -> leftLevels
         }
         DebugTelemetry.log("noisemeter") {
             "weighting=${currentSettings.weighting} time=${currentSettings.timeWeighting} " +
@@ -544,15 +566,19 @@ class NoiseMeterViewModel internal constructor(
                 activeEngine?.setTimeWeighting(incoming.timeWeighting)
                 leftHistory = persistentListOf()
                 rightHistory = persistentListOf()
+                sumHistory = persistentListOf()
                 pendingPeakLeftDbfs = null
                 pendingPeakRightDbfs = null
+                pendingPeakSumDbfs = null
                 val snapshot = activeEngine?.snapshot()
                 _fastState.update { state ->
                     state.copy(
                         left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
                         right = snapshot?.right?.toUi(),
+                        sum = snapshot?.sum?.toUi(),
                         leftHistory = persistentListOf(),
                         rightHistory = persistentListOf(),
+                        sumHistory = persistentListOf(),
                     )
                 }
             }
@@ -564,6 +590,7 @@ class NoiseMeterViewModel internal constructor(
                         state.copy(
                             left = snapshot.left.toUi(),
                             right = snapshot.right?.toUi(),
+                            sum = snapshot.sum?.toUi(),
                         )
                     }
                 }
@@ -586,8 +613,10 @@ class NoiseMeterViewModel internal constructor(
         frameCounter = 0L
         leftHistory = persistentListOf()
         rightHistory = persistentListOf()
+        sumHistory = persistentListOf()
         pendingPeakLeftDbfs = null
         pendingPeakRightDbfs = null
+        pendingPeakSumDbfs = null
         _fastState.value = NoiseMeterFastState()
     }
 

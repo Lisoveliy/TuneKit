@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.TuningPreset
 
@@ -35,6 +37,13 @@ enum class TunerMode {
  * [TunerMode.AutoByTuning] mode.
  * @property pitchAlgorithm Selected pitch detection backend; defaults to
  * the YIN detector.
+ * @property audioSource Preferred microphone audio source;
+ * [AudioSourcePreference.Auto] keeps the automatic fallback order.
+ * @property audioChannel Channel selection of the mono input stream:
+ * [AudioChannelPreference.Sum] mixes L+R of a stereo stream (default),
+ * [AudioChannelPreference.Left] and [AudioChannelPreference.Right] take that
+ * channel; all stereo-based modes fall back to the mono stream when stereo
+ * is unavailable.
  */
 data class TunerSettings(
     val mode: TunerMode = TunerMode.Chromatic,
@@ -43,6 +52,8 @@ data class TunerSettings(
     val thresholdMaxCents: Float = DEFAULT_THRESHOLD_MAX,
     val selectedTuningId: String = TuningPreset.GUITAR_STANDARD.id,
     val pitchAlgorithm: PitchAlgorithm = PitchAlgorithm.Yin,
+    val audioSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    val audioChannel: AudioChannelPreference = AudioChannelPreference.Sum,
 ) {
     init {
         require(thresholdMinCents <= thresholdMaxCents) {

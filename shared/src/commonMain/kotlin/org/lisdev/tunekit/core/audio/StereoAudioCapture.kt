@@ -17,14 +17,50 @@ enum class AudioSourcePreference {
 
     /** Generic microphone source: vendor processing is possible, usually working stereo. */
     Mic,
+    ;
+
+    companion object {
+        /**
+         * Resolves a persisted source name; unknown or missing names fall
+         * back to [Auto].
+         */
+        fun fromName(name: String?): AudioSourcePreference = entries.firstOrNull { it.name == name } ?: Auto
+    }
+}
+
+/**
+ * Microphone channel selection of a capture attempt.
+ */
+enum class AudioChannelPreference {
+    /** Single channel of a mono stream (the original mono capture path). */
+    Mono,
+
+    /** Both stereo channels summed into one mono stream, falling back to [Mono]. */
+    Sum,
+
+    /** Left channel of a stereo stream, falling back to [Mono]. */
+    Left,
+
+    /** Right channel of a stereo stream, falling back to [Mono]. */
+    Right,
+    ;
+
+    companion object {
+        /**
+         * Resolves a persisted channel name; unknown or missing names fall
+         * back to [default].
+         */
+        fun fromName(name: String?, default: AudioChannelPreference = Mono): AudioChannelPreference =
+            entries.firstOrNull { it.name == name } ?: default
+    }
 }
 
 /**
  * Returns the ordered list of audio sources to try for a capture attempt.
  *
  * [AudioSourcePreference.Auto] keeps the automatic fallback order: stereo
- * prefers the generic `MIC` before `VOICE_RECOGNITION` (on several Samsung
- * devices `VOICE_RECOGNITION` initializes a stereo stream without routing the
+ * prefers the generic `MIC` before `VOICE_RECOGNITION` (on some devices
+ * `VOICE_RECOGNITION` initializes a stereo stream without routing the
  * built-in microphones to its channels), mono prefers `VOICE_RECOGNITION`
  * before `MIC`; `UNPROCESSED` goes first when the device advertises it. An
  * explicit preference is tried first with the same fallback order after it,

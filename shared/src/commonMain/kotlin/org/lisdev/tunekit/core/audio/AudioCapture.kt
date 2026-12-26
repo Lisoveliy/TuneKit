@@ -18,8 +18,23 @@ import kotlinx.coroutines.flow.Flow
  *
  * On Android the implementation is backed by `AudioRecord` capturing mono
  * 44.1 kHz 16-bit PCM converted to `Float` samples normalized to `-1f..1f`.
+ * With [AudioChannelPreference.Sum], [AudioChannelPreference.Left] or
+ * [AudioChannelPreference.Right] the capture first tries a stereo stream (the
+ * preferred source first, then the automatic fallback order) and emits one
+ * mono stream: `Sum` mixes both channels (`(L + R) / 2`), `Left`/`Right` takes
+ * that channel; when no stereo source initializes it falls back to the mono
+ * capture. [AudioChannelPreference.Mono] keeps the original mono capture
+ * directly.
+ *
+ * @param preferredSource Source selection preference; [AudioSourcePreference.Auto]
+ * uses the automatic fallback order (mono `UNPROCESSED` → `VOICE_RECOGNITION`
+ * → `MIC`, stereo `UNPROCESSED` → `MIC` → `VOICE_RECOGNITION`).
+ * @param channel Channel selection of the emitted mono stream.
  */
-expect class AudioCapture() {
+expect class AudioCapture(
+    preferredSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    channel: AudioChannelPreference = AudioChannelPreference.Mono,
+) {
 
     /**
      * Starts the capture and returns the stream of audio chunks.

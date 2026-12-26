@@ -40,12 +40,12 @@ import tunekit.shared.generated.resources.spectrum_scale
 
 /**
  * Section of the global settings screen with the rarely changed spectrum
- * analyzer settings: FFT size, overlap, averaging, frequency scale, dBFS
- * scale, peak hold time and recording format. The floor slider, map history
- * slider, display mode, peak hold toggle/reset and recording button stay on
- * the spectrum screen itself; the `Spectrum` section is the anchor the
- * navigation jumps to when the user opens the settings from the spectrum
- * tab.
+ * analyzer settings: the microphone audio source, FFT size, overlap,
+ * averaging, frequency scale, dBFS scale, peak hold time and recording
+ * format. The floor slider, map history slider, display mode, peak hold
+ * toggle/reset and recording button stay on the spectrum screen itself; the
+ * `Spectrum` section is the anchor the navigation jumps to when the user
+ * opens the settings from the spectrum tab.
  *
  * @param settings Current spectrum settings.
  * @param onUpdate Callback applying a transformation to the settings.
@@ -98,6 +98,10 @@ internal fun SpectrumSettingsSection(
     Column(modifier = modifier.fillMaxWidth()) {
         SettingsSectionTitle(text = sectionTitle)
         Spacer(Modifier.height(8.dp))
+        AudioSourceSettingRow(
+            source = settings.audioSource,
+            onSourceSelected = { value -> onUpdate { it.copy(audioSource = value) } },
+        )
         SettingsOptionRow(
             label = stringResource(Res.string.spectrum_fft_size),
             options = fftOptions,

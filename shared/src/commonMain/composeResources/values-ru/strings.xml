@@ -183,15 +183,22 @@
 
     <!-- Sound level meter settings section -->
     <string name="settings_section_noise">Шумомер</string>
-    <string name="noise_audio_source">Источник звука</string>
-    <string name="noise_audio_source_auto">Авто</string>
-    <string name="noise_audio_source_unprocessed">UNPROCESSED</string>
-    <string name="noise_audio_source_voice_recognition">VOICE_RECOGNITION</string>
-    <string name="noise_audio_source_mic">MIC</string>
-    <string name="noise_audio_source_desc_auto">Автовыбор: для стерео — UNPROCESSED (если поддерживается) → MIC → VOICE_RECOGNITION; для моно — UNPROCESSED → VOICE_RECOGNITION → MIC.</string>
-    <string name="noise_audio_source_desc_unprocessed">UNPROCESSED — сырой сигнал микрофона без АРУ и шумоподавления; используется, только если устройство его поддерживает, иначе выбирается следующий доступный источник.</string>
-    <string name="noise_audio_source_desc_voice_recognition">VOICE_RECOGNITION — источник для распознавания речи: по требованиям Android без АРУ и шумоподавления, но на части устройств в стерео каналы могут не маршрутизироваться (один канал может быть пустым).</string>
-    <string name="noise_audio_source_desc_mic">MIC — обычный микрофон: вендор может применять АРУ и шумоподавление; обычно единственный источник с рабочим стерео на Samsung.</string>
+    <string name="audio_source">Источник звука</string>
+    <string name="audio_source_auto">Авто</string>
+    <string name="audio_source_unprocessed">UNPROCESSED</string>
+    <string name="audio_source_voice_recognition">VOICE_RECOGNITION</string>
+    <string name="audio_source_mic">MIC</string>
+    <string name="audio_source_desc_auto">Автовыбор: для стерео — UNPROCESSED (если поддерживается) → MIC → VOICE_RECOGNITION; для моно — UNPROCESSED → VOICE_RECOGNITION → MIC.</string>
+    <string name="audio_source_desc_unprocessed">UNPROCESSED — сырой сигнал микрофона без АРУ и шумоподавления; используется, только если устройство его поддерживает, иначе выбирается следующий доступный источник.</string>
+    <string name="audio_source_desc_voice_recognition">VOICE_RECOGNITION — источник для распознавания речи: по требованиям Android без АРУ и шумоподавления; в стерео-режиме каналы могут не разделяться.</string>
+    <string name="audio_source_desc_mic">MIC — обычный микрофон: вендор может применять АРУ и шумоподавление; обычно даёт рабочие стерео-каналы.</string>
+    <string name="audio_channels">Каналы</string>
+    <string name="audio_channel_sum">Сумма</string>
+    <string name="audio_channel_left">Левый</string>
+    <string name="audio_channel_right">Правый</string>
+    <string name="audio_channel_desc_sum">Сумма — оба канала L+R суммируются в моно; если стерео недоступно, используется обычный моно-захват.</string>
+    <string name="audio_channel_desc_left">Левый — левый канал стерео-потока; если стерео недоступно, используется моно-захват.</string>
+    <string name="audio_channel_desc_right">Правый — правый канал стерео-потока; если стерео недоступно, используется моно-захват.</string>
     <string name="noise_calibration">Калибровка</string>
     <string name="noise_calibration_status_calibrated">Калибровано · K = %1$s dB</string>
     <string name="noise_calibration_status_uncalibrated">Не калибровано · K = %1$s dB</string>
@@ -227,6 +234,7 @@
     <string name="noise_meter_scale_dbfs">dBFS</string>
     <string name="noise_meter_mode_channels">Л/П</string>
     <string name="noise_meter_mode_units">dB SPL/dBFS</string>
+    <string name="noise_channel_sum">Сумма</string>
     <string name="noise_channel_left">Л</string>
     <string name="noise_channel_right">П</string>
     <string name="noise_channel_mono">М</string>

@@ -329,20 +329,31 @@ class NoiseMeterViewModelTest {
         val fast = viewModel.fastState.value
         assertTrue(viewModel.uiState.value.isStereo)
         val right = assertNotNull(fast.right)
+        val sum = assertNotNull(fast.sum)
         val leftSpl = fast.left.currentSpl!!
         val rightSpl = right.currentSpl!!
+        val sumSpl = sum.currentSpl!!
         assertEquals(6.0206f, leftSpl - rightSpl, 0.3f)
+        // Sum is the (L + R) / 2 mix: amplitude 0.375 vs 0.5 of the left channel.
+        assertEquals(2.4988f, leftSpl - sumSpl, 0.3f)
         assertTrue(fast.leftHistory.isNotEmpty())
         assertTrue(fast.rightHistory.isNotEmpty())
+        assertTrue(fast.sumHistory.isNotEmpty())
         val frameIndexBefore = fast.frameIndex
 
         assertEquals(MeterDisplayMode.LeftRight, viewModel.uiState.value.meterDisplayMode)
+        assertEquals(MeterChannel.Sum, viewModel.uiState.value.selectedChannel)
+        assertEquals(sumSpl, viewModel.fastState.value.levelsFor(MeterChannel.Sum).currentSpl)
+        assertTrue(viewModel.fastState.value.historyFor(MeterChannel.Sum).isNotEmpty())
 
         viewModel.selectMeterChannel(MeterChannel.Right)
         assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
         assertEquals(rightSpl, viewModel.fastState.value.levelsFor(MeterChannel.Right).currentSpl)
         viewModel.selectMeterChannel(MeterChannel.Left)
         assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
+        assertEquals(leftSpl, viewModel.fastState.value.levelsFor(MeterChannel.Left).currentSpl)
+        viewModel.selectMeterChannel(MeterChannel.Sum)
+        assertEquals(MeterChannel.Sum, viewModel.uiState.value.selectedChannel)
 
         viewModel.setMeterDisplayMode(MeterDisplayMode.SplDbfs)
         assertEquals(MeterDisplayMode.SplDbfs, viewModel.uiState.value.meterDisplayMode)

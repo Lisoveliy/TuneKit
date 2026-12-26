@@ -29,10 +29,10 @@ import kotlin.jvm.Volatile
  * Initialization first tries to open the microphone with
  * `CHANNEL_IN_STEREO` using the preferred source first and then the automatic
  * fallback order: in stereo `UNPROCESSED` (when advertised) → `MIC` →
- * `VOICE_RECOGNITION`; on several Samsung devices the `VOICE_RECOGNITION`
- * source initializes a stereo stream but does not route the built-in
- * microphones to its channels, while the generic `MIC` source provides
- * working stereo. When every stereo attempt fails, the capture falls back to
+ * `VOICE_RECOGNITION`; on some devices the `VOICE_RECOGNITION` source
+ * initializes a stereo stream but does not route the built-in microphones
+ * to its channels, while the generic `MIC` source provides working stereo.
+ * When every stereo attempt fails, the capture falls back to
  * `CHANNEL_IN_MONO` with the auto order `UNPROCESSED` → `VOICE_RECOGNITION`
  * → `MIC`. A non-[AudioSourcePreference.Auto] preference is tried first in
  * both modes; if it cannot be opened the remaining sources are attempted in

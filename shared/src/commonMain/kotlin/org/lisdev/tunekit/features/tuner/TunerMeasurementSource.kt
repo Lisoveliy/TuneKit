@@ -3,6 +3,8 @@ package org.lisdev.tunekit.features.tuner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.lisdev.tunekit.core.audio.AudioCapture
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.dsp.createPitchDetector
 
@@ -40,11 +42,21 @@ internal interface TunerMeasurementSource {
  * the capture are created for every attempt, so a failed capture never
  * leaves smoothing state from the previous stream behind.
  *
+ * @param preferredSource Source selection preference passed to the platform
+ * capture; [AudioSourcePreference.Auto] uses the automatic fallback order.
+ * @param channel Channel selection of the mono input stream: `Sum` mixes the
+ * stereo channels, `Left`/`Right` take one channel, falling back to the mono
+ * stream when stereo is unavailable.
  * @param capture Capture instance of this attempt.
  * @param algorithm Pitch detection backend of this attempt.
  */
 internal class AudioTunerMeasurementSource(
-    private val capture: AudioCapture = AudioCapture(),
+    preferredSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    channel: AudioChannelPreference = AudioChannelPreference.Sum,
+    private val capture: AudioCapture = AudioCapture(
+        preferredSource = preferredSource,
+        channel = channel,
+    ),
     algorithm: PitchAlgorithm = PitchAlgorithm.Yin,
 ) : TunerMeasurementSource {
 

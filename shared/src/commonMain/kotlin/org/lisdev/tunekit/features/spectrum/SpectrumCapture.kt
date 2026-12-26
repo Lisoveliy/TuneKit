@@ -2,6 +2,8 @@ package org.lisdev.tunekit.features.spectrum
 
 import kotlinx.coroutines.flow.Flow
 import org.lisdev.tunekit.core.audio.AudioCapture
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 
 /**
  * Microphone capture abstraction of the spectrum analyzer.
@@ -37,9 +39,17 @@ internal interface SpectrumCapture {
 /**
  * [SpectrumCapture] backed by the shared platform [AudioCapture].
  *
+ * @param preferredSource Source selection preference passed to the platform
+ * capture; [AudioSourcePreference.Auto] uses the automatic mono order.
  * @param capture Platform capture instance of this attempt.
  */
-internal class AudioSpectrumCapture(private val capture: AudioCapture = AudioCapture()) : SpectrumCapture {
+internal class AudioSpectrumCapture(
+    preferredSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    private val capture: AudioCapture = AudioCapture(
+        preferredSource = preferredSource,
+        channel = AudioChannelPreference.Mono,
+    ),
+) : SpectrumCapture {
 
     override fun start(): Flow<FloatArray> = capture.start()
 

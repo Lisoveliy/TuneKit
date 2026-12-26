@@ -285,6 +285,26 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun stereoMeterProvidesMixedSumChannel() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            timeWeighting = TimeWeighting.Fast,
+            channelCount = 2,
+            calibrationOffsetDb = 120f,
+        )
+        val frames = 44_100
+        val left = sine(amplitude = 0.5f, frames = frames)
+        val right = sine(amplitude = 0.25f, frames = frames)
+        val result = meter.process(left, right, frames)
+        val sum = assertNotNull(result.sum)
+        val expectedSum = (20.0 * log10(0.375) + 120.0).toFloat()
+        assertEquals(expectedSum, sum.currentSpl!!, 0.2f)
+        assertEquals(2.4988f, result.left.currentSpl!! - sum.currentSpl!!, 0.2f)
+        assertEquals(sum.currentSpl!!, sum.leqSpl!!, 0.2f)
+        assertEquals(sum.currentSpl!!, sum.maxSpl!!, 0.1f)
+    }
+
+    @Test
     fun monoMeterIgnoresRightArrayAndHasNoRightLevels() {
         val meter = SoundLevelMeter(weighting = FrequencyWeighting.Z)
         val frame = meter.process(sine(amplitude = 0.5f, frames = 512), FloatArray(512), 512)
