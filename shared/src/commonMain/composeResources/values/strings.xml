@@ -34,6 +34,7 @@
     <string name="settings_reset_confirm">Reset</string>
 
     <!-- Tool settings sections -->
+    <string name="settings_section_general">General</string>
     <string name="settings_section_tuner">Tuner</string>
     <string name="settings_section_spectrum">Spectrum</string>
     <string name="spectrum_fft_size">FFT size</string>
@@ -183,7 +184,10 @@
 
     <!-- Sound level meter settings section -->
     <string name="settings_section_noise">Noise meter</string>
-    <string name="audio_source">Audio source</string>
+    <string name="audio_source_tuner">Audio source (tuner)</string>
+    <string name="audio_channels_tuner">Channels (tuner)</string>
+    <string name="audio_source_spectrum">Audio source (spectrum)</string>
+    <string name="audio_source_noise">Audio source (noise meter)</string>
     <string name="audio_source_auto">Auto</string>
     <string name="audio_source_unprocessed">UNPROCESSED</string>
     <string name="audio_source_voice_recognition">VOICE_RECOGNITION</string>
@@ -192,7 +196,6 @@
     <string name="audio_source_desc_unprocessed">UNPROCESSED — raw microphone signal without AGC or noise suppression; used only when the device supports it, otherwise the next available source is chosen.</string>
     <string name="audio_source_desc_voice_recognition">VOICE_RECOGNITION — speech recognition source: clean by Android CDD (no AGC or noise suppression); stereo channels may not be separated.</string>
     <string name="audio_source_desc_mic">MIC — generic microphone: the vendor may apply AGC or noise suppression; usually provides working stereo channels.</string>
-    <string name="audio_channels">Channels</string>
     <string name="audio_channel_sum">Sum</string>
     <string name="audio_channel_left">Left</string>
     <string name="audio_channel_right">Right</string>

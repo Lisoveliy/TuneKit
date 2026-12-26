@@ -62,6 +62,10 @@ import tunekit.shared.generated.resources.app_copyright
 import tunekit.shared.generated.resources.app_license
 import tunekit.shared.generated.resources.app_name
 import tunekit.shared.generated.resources.app_site
+import tunekit.shared.generated.resources.audio_channels_tuner
+import tunekit.shared.generated.resources.audio_source_noise
+import tunekit.shared.generated.resources.audio_source_spectrum
+import tunekit.shared.generated.resources.audio_source_tuner
 import tunekit.shared.generated.resources.settings_language
 import tunekit.shared.generated.resources.settings_language_english
 import tunekit.shared.generated.resources.settings_language_russian
@@ -73,6 +77,7 @@ import tunekit.shared.generated.resources.settings_reset
 import tunekit.shared.generated.resources.settings_reset_confirm
 import tunekit.shared.generated.resources.settings_reset_message
 import tunekit.shared.generated.resources.settings_reset_title
+import tunekit.shared.generated.resources.settings_section_general
 import tunekit.shared.generated.resources.settings_version
 import tunekit.shared.generated.resources.tuner_cancel
 import kotlin.math.roundToInt
@@ -271,11 +276,14 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
 
 /**
  * Content of the settings screen rendered from its state: the `Tuner`,
- * `Spectrum` and `Noise` sections come first, then the general settings: language
- * selector, note naming convention and the A4 reference calibration, then the
- * reset action and finally the About section with the application name,
- * version, copyright, license notice and website. When [initialSection] is
- * not [SettingsSection.General] the content scrolls so the matching section
+ * `Spectrum` and `Noise` sections come first, then the labeled general
+ * settings: language selector, note naming convention, the A4 reference
+ * calibration and the per-tool microphone capture settings (audio source for
+ * the tuner, spectrum and noise meter, channel selection for the tuner; the
+ * dynamic description is shown only under the first one), then the reset
+ * action and finally the About section with the application name, version,
+ * copyright, license notice and website. When [initialSection] is not
+ * [SettingsSection.General] the content scrolls so the matching section
  * title sits at the top of the viewport once the first layout has been
  * measured.
  *
@@ -361,8 +369,6 @@ internal fun SettingsContent(
     ) {
         TunerSettingsSection(
             settings = tunerSettings,
-            onAudioSourceSelected = onTunerAudioSourceSelected,
-            onAudioChannelSelected = onTunerAudioChannelSelected,
             onAlgorithmSelected = onTunerAlgorithmSelected,
             modifier = Modifier.onGloballyPositioned { coordinates ->
                 sectionOffsets[SettingsSection.Tuner] = coordinates.positionInParent().y
@@ -384,7 +390,6 @@ internal fun SettingsContent(
         NoiseMeterSettingsSection(
             settings = noiseMeterSettings,
             processedSource = noiseMeterProcessedSource,
-            onUpdate = onNoiseMeterUpdate,
             onCalibrate = onCalibrateRequest,
             onResetCalibration = onResetNoiseCalibration,
             modifier = Modifier.onGloballyPositioned { coordinates ->
@@ -393,6 +398,9 @@ internal fun SettingsContent(
         )
 
         Spacer(Modifier.height(24.dp))
+
+        SettingsSectionTitle(text = stringResource(Res.string.settings_section_general))
+        Spacer(Modifier.height(8.dp))
 
         LanguageSelector(
             language = state.language,
@@ -410,6 +418,36 @@ internal fun SettingsContent(
             modifier = Modifier.padding(top = 12.dp),
         )
 
+        AudioSourceSettingRow(
+            label = stringResource(Res.string.audio_source_tuner),
+            source = tunerSettings.audioSource,
+            onSourceSelected = onTunerAudioSourceSelected,
+            showDescription = true,
+        )
+
+        AudioChannelSettingRow(
+            label = stringResource(Res.string.audio_channels_tuner),
+            channel = tunerSettings.audioChannel,
+            options = listOf(
+                AudioChannelPreference.Sum,
+                AudioChannelPreference.Left,
+                AudioChannelPreference.Right,
+            ),
+            onChannelSelected = onTunerAudioChannelSelected,
+        )
+
+        AudioSourceSettingRow(
+            label = stringResource(Res.string.audio_source_spectrum),
+            source = spectrumSettings.audioSource,
+            onSourceSelected = { value -> onSpectrumUpdate { it.copy(audioSource = value) } },
+        )
+
+        AudioSourceSettingRow(
+            label = stringResource(Res.string.audio_source_noise),
+            source = noiseMeterSettings.audioSource,
+            onSourceSelected = { value -> onNoiseMeterUpdate { it.copy(audioSource = value) } },
+        )
+
         Spacer(Modifier.height(24.dp))
 
         ResetButton(onClick = onResetRequest)
@@ -421,10 +459,10 @@ internal fun SettingsContent(
 }
 
 /**
- * Language section placed before the reset action: an enlarged title
- * matching the other section headers, followed by a three-option selector
- * with an underline on the active option, matching the bottom navigation
- * style.
+ * Language selector of the general settings section, placed before the
+ * reset action: a row label matching the other general settings, followed by
+ * a three-option selector with an underline on the active option, matching
+ * the bottom navigation style.
  *
  * @param language Currently selected language.
  * @param onLanguageSelected Callback invoked when an option is tapped.
@@ -432,8 +470,13 @@ internal fun SettingsContent(
 @Composable
 private fun LanguageSelector(language: AppLanguage, onLanguageSelected: (AppLanguage) -> Unit) {
     val sectionLabel = stringResource(Res.string.settings_language)
-    SettingsSectionTitle(text = sectionLabel)
-    Spacer(Modifier.height(8.dp))
+    Text(
+        text = sectionLabel,
+        color = White,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+    Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth()) {
         LanguageOption(
             label = stringResource(Res.string.settings_language_system),

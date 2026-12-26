@@ -29,21 +29,19 @@ import tunekit.shared.generated.resources.settings_section_noise
 
 /**
  * Section of the global settings screen with the rarely changed sound level
- * meter settings: the microphone audio source preference (with a dynamic
- * description of the selected source type below the options) and the
- * calibration block with its status, the `Calibrate` button (which first
- * shows the mandatory instruction dialog) and the calibration reset button.
- * Weighting, time weighting, Hold and Reset live on the noise meter screen
- * itself; the active channel (`Sum`/`L`/`R`) is selected on the noise meter
- * screen as well; the graph time window and dB SPL scale are adjusted
- * directly on the graph with its edge sliders; manual offset entry and
- * measurement by a reference are inside the calibration overlay.
+ * meter settings: the calibration block with its status, the `Calibrate`
+ * button (which first shows the mandatory instruction dialog) and the
+ * calibration reset button. The microphone audio source lives in the general
+ * section of the settings screen. Weighting, time weighting, Hold and Reset
+ * live on the noise meter screen itself; the active channel (`Sum`/`L`/`R`)
+ * is selected on the noise meter screen as well; the graph time window and
+ * dB SPL scale are adjusted directly on the graph with its edge sliders;
+ * manual offset entry and measurement by a reference are inside the
+ * calibration overlay.
  *
  * @param settings Current sound level meter settings.
  * @param processedSource Whether the last capture used the processed `MIC`
  * source, shown below the calibration status.
- * @param onUpdate Callback applying a transformation to the sound level meter
- * settings (audio source selection).
  * @param onCalibrate Invoked when the user asks to start calibration; the
  * caller shows the mandatory guide dialog first.
  * @param onResetCalibration Invoked when the calibration should be reset to
@@ -54,7 +52,6 @@ import tunekit.shared.generated.resources.settings_section_noise
 internal fun NoiseMeterSettingsSection(
     settings: NoiseMeterSettings,
     processedSource: Boolean,
-    onUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
     onCalibrate: () -> Unit,
     onResetCalibration: () -> Unit,
     modifier: Modifier = Modifier,
@@ -72,11 +69,6 @@ internal fun NoiseMeterSettingsSection(
     Column(modifier = modifier.fillMaxWidth()) {
         SettingsSectionTitle(text = sectionTitle)
         Spacer(Modifier.height(8.dp))
-        AudioSourceSettingRow(
-            source = settings.audioSource,
-            onSourceSelected = { value -> onUpdate { it.copy(audioSource = value) } },
-        )
-        Spacer(Modifier.height(12.dp))
         Text(
             text = calibrationLabel,
             color = White,

@@ -15,8 +15,6 @@ import tunekit.shared.generated.resources.audio_channel_desc_sum
 import tunekit.shared.generated.resources.audio_channel_left
 import tunekit.shared.generated.resources.audio_channel_right
 import tunekit.shared.generated.resources.audio_channel_sum
-import tunekit.shared.generated.resources.audio_channels
-import tunekit.shared.generated.resources.audio_source
 import tunekit.shared.generated.resources.audio_source_auto
 import tunekit.shared.generated.resources.audio_source_desc_auto
 import tunekit.shared.generated.resources.audio_source_desc_mic
@@ -36,11 +34,19 @@ import tunekit.shared.generated.resources.audio_source_voice_recognition
  * ([isUnprocessedSourceSupported]); otherwise it is omitted from the list and
  * a previously stored `Unprocessed` selection falls back to `Auto`.
  *
+ * @param label Localized row title naming the tool this source belongs to.
  * @param source Currently selected source preference.
  * @param onSourceSelected Callback invoked with the selected source.
+ * @param showDescription Whether the dynamic source description is shown
+ * under the options (used only for the first capture setting in the section).
  */
 @Composable
-internal fun AudioSourceSettingRow(source: AudioSourcePreference, onSourceSelected: (AudioSourcePreference) -> Unit) {
+internal fun AudioSourceSettingRow(
+    label: String,
+    source: AudioSourcePreference,
+    onSourceSelected: (AudioSourcePreference) -> Unit,
+    showDescription: Boolean = false,
+) {
     val inspectionMode = LocalInspectionMode.current
     val unprocessedSupported = inspectionMode || isUnprocessedSourceSupported()
     val effectiveSource = if (!unprocessedSupported && source == AudioSourcePreference.Unprocessed) {
@@ -60,11 +66,15 @@ internal fun AudioSourceSettingRow(source: AudioSourcePreference, onSourceSelect
         add(AudioSourcePreference.Mic to stringResource(Res.string.audio_source_mic))
     }
     SettingsOptionRow(
-        label = stringResource(Res.string.audio_source),
+        label = label,
         options = options,
         selected = effectiveSource,
         onSelect = onSourceSelected,
-        description = stringResource(audioSourceDescriptionRes(effectiveSource)),
+        description = if (showDescription) {
+            stringResource(audioSourceDescriptionRes(effectiveSource))
+        } else {
+            null
+        },
         optionsPerRow = 2,
     )
 }
@@ -73,26 +83,35 @@ internal fun AudioSourceSettingRow(source: AudioSourcePreference, onSourceSelect
  * Shared audio channel option row used by the tuner settings section with a
  * dynamic description of the selected channel mode below the options.
  *
+ * @param label Localized row title naming the tool this setting belongs to.
  * @param channel Currently selected channel mode.
  * @param options Ordered channel options offered by the tool (for example
  * `Sum`, `Left`, `Right`).
  * @param onChannelSelected Callback invoked with the selected channel.
+ * @param showDescription Whether the dynamic channel description is shown
+ * under the options.
  */
 @Composable
 internal fun AudioChannelSettingRow(
+    label: String,
     channel: AudioChannelPreference,
     options: List<AudioChannelPreference>,
     onChannelSelected: (AudioChannelPreference) -> Unit,
+    showDescription: Boolean = false,
 ) {
     val optionPairs = options.map { option ->
         option to stringResource(audioChannelLabelRes(option))
     }
     SettingsOptionRow(
-        label = stringResource(Res.string.audio_channels),
+        label = label,
         options = optionPairs,
         selected = channel,
         onSelect = onChannelSelected,
-        description = stringResource(audioChannelDescriptionRes(channel)),
+        description = if (showDescription) {
+            stringResource(audioChannelDescriptionRes(channel))
+        } else {
+            null
+        },
     )
 }
 
