@@ -177,9 +177,17 @@ class SpectrumMapRenderCacheTest {
         val now = holder.displayNowSeconds()
         assertTrue(now >= 10.1 && now <= 10.2 + 1e-6)
 
+        // The lagging clock used by the scrolling waterfall starts at the
+        // previous frame timestamp and sweeps towards the current one.
+        val lagging = holder.displayLaggingNowSeconds(0.25)
+        assertTrue(lagging >= 10.0 - 1e-6 && lagging <= 10.1 + 1e-6)
+        // Intervals above the lag cap snap straight to the newest frame.
+        assertEquals(10.1, holder.displayLaggingNowSeconds(0.05), 1e-9)
+
         holder.clear()
         assertFalse(holder.hasFrame())
         assertEquals(0.0, holder.displayNowSeconds())
+        assertEquals(0.0, holder.displayLaggingNowSeconds(0.25))
     }
 
     /** Held peaks are interpolated across frequency and decay smoothly. */

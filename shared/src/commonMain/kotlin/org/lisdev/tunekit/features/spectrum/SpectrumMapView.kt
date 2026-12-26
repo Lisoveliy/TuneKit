@@ -47,6 +47,14 @@ import kotlin.math.roundToInt
 /** Downsampling factor of the map bitmap relative to the plot pixels. */
 private const val MAP_DOWNSAMPLE = 3
 
+/**
+ * Largest frame interval animated by the waterfall scroll, seconds. The map
+ * render spans the visible history plus this lag, so frames arrive from the
+ * bottom edge instead of leaving an empty gap; longer gaps (a stalled stream)
+ * snap straight to the newest row.
+ */
+private const val MAX_MAP_SCROLL_LAG_SECONDS = 0.25
+
 /** Cache keys of the last raster uploaded into the map bitmap. */
 private class MapBitmapStamp {
     var width: Int = -1
@@ -66,11 +74,13 @@ private class MapBitmapStamp {
  * is black).
  *
  * The map raster is produced by [SpectrumMapRenderCache] into an ARGB
- * buffer, uploaded to the platform bitmap and drawn scaled with the
- * fractional scroll offset supplied by [holder], so new rows enter smoothly
- * without per-pixel Compose draw calls. Horizontal time grid lines with
- * labels, frequency grid lines and the crosshair cursor at the active
- * frequency (and selected row time, if any) are drawn over the raster.
+ * buffer covering the visible history plus the maximum scroll lag, uploaded
+ * to the platform bitmap and positioned from the lagging display clock of
+ * [holder]: the newest row starts at the bottom edge and slides up over one
+ * frame interval, so new rows enter smoothly without leaving an empty gap
+ * or per-pixel Compose draw calls. Horizontal time grid lines with labels,
+ * frequency grid lines and the crosshair cursor at the active frequency (and
+ * selected row time, if any) are drawn over the raster.
  *
  * @param settings Current spectrum settings.
  * @param ui Current slow UI state with the active cursor.
@@ -165,7 +175,8 @@ internal fun SpectrumMapView(
                     val ageFraction = ((bottom - offset.y) / (bottom - top)).coerceIn(0f, 1f)
                     val frequency = axis.frequencyAt(frequencyFraction)
                     val ageSeconds = ageFraction * currentHistorySeconds
-                    val timeSeconds = holder.displayNowSeconds() - ageSeconds
+                    val timeSeconds =
+                        holder.displayLaggingNowSeconds(MAX_MAP_SCROLL_LAG_SECONDS) - ageSeconds
                     return frequency to timeSeconds
                 }
                 awaitEachGesture {
@@ -194,7 +205,9 @@ internal fun SpectrumMapView(
                                 val cursorTime = cursor.mapTimeSeconds
                                 dragStartAgeFraction = if (cursorTime != null) {
                                     val history = currentHistorySeconds.toDouble().coerceAtLeast(0.001)
-                                    ((holder.displayNowSeconds() - cursorTime) / history)
+                                    val displayNow =
+                                        holder.displayLaggingNowSeconds(MAX_MAP_SCROLL_LAG_SECONDS)
+                                    ((displayNow - cursorTime) / history)
                                         .toFloat()
                                         .coerceIn(0f, 1f)
                                 } else {
@@ -215,7 +228,7 @@ internal fun SpectrumMapView(
                                 val timeSeconds = if (startAge != null) {
                                     val deltaFractionY = (change.position.y - dragStartY) / (bottom - top)
                                     val ageFraction = (startAge - deltaFractionY).coerceIn(0f, 1f)
-                                    holder.displayNowSeconds() -
+                                    holder.displayLaggingNowSeconds(MAX_MAP_SCROLL_LAG_SECONDS) -
                                         ageFraction * currentHistorySeconds.toDouble()
                                 } else {
                                     null
@@ -251,7 +264,13 @@ internal fun SpectrumMapView(
             val plotWidth = plotRight - plotLeft
             val plotHeight = plotBottom - plotTop
             val history = settings.mapHistorySeconds.toFloat()
-            val newestDisplayTime = holder.displayNowSeconds()
+            val spanHistory = history.coerceAtLeast(0.001f)
+            // The raster spans the visible history plus the maximum scroll lag,
+            // so the lagging display clock always positions real rows (or
+            // interpolation between them) inside the plot: the newest row
+            // enters from the bottom edge instead of leaving a black gap.
+            val bitmapSpan = spanHistory + MAX_MAP_SCROLL_LAG_SECONDS.toFloat()
+            val laggingNow = holder.displayLaggingNowSeconds(MAX_MAP_SCROLL_LAG_SECONDS)
             val rows = fastState.value.map.rows
 
             // Rasterize the waterfall only when the history or scale changed; the
@@ -279,7 +298,7 @@ internal fun SpectrumMapView(
                     width = bitmapWidth,
                     height = bitmapHeight,
                     newestDisplayTimeSeconds = newestTimestamp,
-                    historySeconds = history,
+                    historySeconds = bitmapSpan,
                     floorDb = settings.floorDb,
                     dbfsScale = settings.dbfsScale,
                 )
@@ -293,19 +312,21 @@ internal fun SpectrumMapView(
                 stamp.rowCount = rows.size
                 stamp.newestRow = newestRow
             }
-            val scrollSeconds = (newestDisplayTime - newestTimestamp)
-                .coerceAtLeast(0.0)
-            val scrollPx = (scrollSeconds / history.coerceAtLeast(0.001f) * plotHeight).toFloat()
+            val lagRemaining = (newestTimestamp - laggingNow)
+                .coerceIn(0.0, MAX_MAP_SCROLL_LAG_SECONDS)
+            val bottomShift = (lagRemaining / spanHistory * plotHeight).toFloat()
+            val dstHeight = (plotHeight * bitmapSpan / spanHistory).roundToInt().coerceAtLeast(1)
+            val dstTop = plotBottom + bottomShift - dstHeight
             clipRect(left = plotLeft, top = plotTop, right = plotRight, bottom = plotBottom) {
                 withTransform({
-                    translate(left = plotLeft, top = plotTop - scrollPx)
+                    translate(left = plotLeft, top = dstTop)
                 }) {
                     drawImage(
                         image = bitmap.image,
                         srcOffset = IntOffset.Zero,
                         srcSize = IntSize(bitmapWidth, bitmapHeight),
                         dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(plotWidth.roundToInt(), plotHeight.roundToInt()),
+                        dstSize = IntSize(plotWidth.roundToInt(), dstHeight),
                         filterQuality = FilterQuality.Low,
                     )
                 }
@@ -323,7 +344,7 @@ internal fun SpectrumMapView(
                 )
                 val cursorTime = cursor.mapTimeSeconds
                 if (cursorTime != null && history > 0f) {
-                    val age = newestDisplayTime - cursorTime
+                    val age = laggingNow - cursorTime
                     if (age >= 0.0 && age <= history) {
                         val y = plotBottom - (age.toFloat() / history) * plotHeight
                         drawLine(
