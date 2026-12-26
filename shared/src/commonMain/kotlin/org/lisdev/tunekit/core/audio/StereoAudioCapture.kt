@@ -3,6 +3,62 @@ package org.lisdev.tunekit.core.audio
 import kotlinx.coroutines.flow.Flow
 
 /**
+ * Preferred microphone audio source of a capture attempt.
+ */
+enum class AudioSourcePreference {
+    /** Automatic selection: unprocessed when supported, then the working source order. */
+    Auto,
+
+    /** Raw microphone signal without AGC or noise suppression, when supported. */
+    Unprocessed,
+
+    /** Speech recognition source: clean by Android CDD, may be mono-oriented on some devices. */
+    VoiceRecognition,
+
+    /** Generic microphone source: vendor processing is possible, usually working stereo. */
+    Mic,
+}
+
+/**
+ * Returns the ordered list of audio sources to try for a capture attempt.
+ *
+ * [AudioSourcePreference.Auto] keeps the automatic fallback order: stereo
+ * prefers the generic `MIC` before `VOICE_RECOGNITION` (on several Samsung
+ * devices `VOICE_RECOGNITION` initializes a stereo stream without routing the
+ * built-in microphones to its channels), mono prefers `VOICE_RECOGNITION`
+ * before `MIC`; `UNPROCESSED` goes first when the device advertises it. An
+ * explicit preference is tried first with the same fallback order after it,
+ * so a source that fails to initialize or is unsupported never breaks the
+ * capture. `UNPROCESSED` is omitted when [unprocessedSupported] is `false`.
+ *
+ * @param preferred Selected source preference.
+ * @param unprocessedSupported Whether the device advertises `UNPROCESSED`.
+ * @param stereo Whether stereo capture or the mono fallback is being opened.
+ * @return Sources in the order they should be attempted.
+ */
+internal fun audioSourceCandidates(
+    preferred: AudioSourcePreference,
+    unprocessedSupported: Boolean,
+    stereo: Boolean,
+): List<AudioSourcePreference> {
+    val automatic = if (stereo) {
+        listOf(AudioSourcePreference.Mic, AudioSourcePreference.VoiceRecognition)
+    } else {
+        listOf(AudioSourcePreference.VoiceRecognition, AudioSourcePreference.Mic)
+    }
+    val automaticOrder = buildList {
+        if (unprocessedSupported) add(AudioSourcePreference.Unprocessed)
+        addAll(automatic)
+    }
+    val unprocessedUnavailable = preferred == AudioSourcePreference.Unprocessed && !unprocessedSupported
+    if (preferred == AudioSourcePreference.Auto || unprocessedUnavailable) return automaticOrder
+    return buildList {
+        add(preferred)
+        addAll(automaticOrder.filter { it != preferred })
+    }
+}
+
+/**
  * One captured block of PCM frames with one or two channels.
  *
  * Buffers are owned by the capture pool and are reused after [StereoAudioCapture.recycle];
@@ -38,11 +94,15 @@ class StereoAudioChunk(
  * [stop] is called. Chunks use a small bounded channel that drops the oldest
  * pending chunk when the consumer falls behind. On Android the stream is
  * 44.1 kHz 16-bit PCM converted to floating-point samples; stereo capture
- * tries `CHANNEL_IN_STEREO` across the same source fallback order
- * (`UNPROCESSED` → `VOICE_RECOGNITION` → `MIC`) and falls back to
+ * tries `CHANNEL_IN_STEREO` with the preferred source first and the automatic
+ * fallback order after it (see [audioSourceCandidates]), and falls back to
  * `CHANNEL_IN_MONO` if no stereo source initializes.
+ *
+ * @param preferredSource Source selection preference; [AudioSourcePreference.Auto]
+ * uses the automatic order (stereo `UNPROCESSED` → `MIC` → `VOICE_RECOGNITION`,
+ * mono `UNPROCESSED` → `VOICE_RECOGNITION` → `MIC`).
  */
-expect class StereoAudioCapture() {
+expect class StereoAudioCapture(preferredSource: AudioSourcePreference = AudioSourcePreference.Auto) {
 
     /**
      * Starts the capture and returns the stream of audio chunks.

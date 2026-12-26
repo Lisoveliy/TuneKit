@@ -169,6 +169,16 @@ class SettingsViewModel internal constructor(
         generatorRepository.resetToDefaults()
     }
 
+    /**
+     * Applies a transformation to the sound level meter settings and
+     * persists them through the shared repository.
+     *
+     * @param transform Transformation of the noise meter settings.
+     */
+    fun updateNoiseMeterSettings(transform: (NoiseMeterSettings) -> NoiseMeterSettings) {
+        noiseMeterRepository.update(transform)
+    }
+
     /** Restores the factory defaults of the sound level meter, including calibration. */
     fun resetNoiseMeterToDefaults() {
         noiseMeterRepository.resetToDefaults()

@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.dsp.TimeWeighting
 import kotlin.math.roundToInt
@@ -15,6 +16,8 @@ import kotlin.math.roundToInt
  *
  * @property weighting Frequency weighting curve (A/C/Z).
  * @property timeWeighting Time weighting (Fast/Slow/Impulse).
+ * @property audioSource Preferred microphone audio source; [AudioSourcePreference.Auto]
+ * keeps the automatic fallback order.
  * @property graphWindowSeconds Visible history window of the level graph in
  * seconds, within [GRAPH_WINDOW_MIN_SECONDS]..[GRAPH_WINDOW_MAX_SECONDS].
  * @property graphFloorDb Bottom of the graph's dB SPL scale within
@@ -29,6 +32,7 @@ import kotlin.math.roundToInt
 data class NoiseMeterSettings(
     val weighting: FrequencyWeighting = FrequencyWeighting.A,
     val timeWeighting: TimeWeighting = TimeWeighting.Fast,
+    val audioSource: AudioSourcePreference = AudioSourcePreference.Auto,
     val graphWindowSeconds: Int = DEFAULT_GRAPH_WINDOW_SECONDS,
     val graphFloorDb: Float = DEFAULT_GRAPH_FLOOR_DB,
     val calibrationOffsetDb: Float = DEFAULT_CALIBRATION_OFFSET_DB,

@@ -27,21 +27,27 @@ import kotlin.jvm.Volatile
  * Android implementation of [StereoAudioCapture] backed by [AudioRecord].
  *
  * Initialization first tries to open the microphone with
- * `CHANNEL_IN_STEREO` using the source order `UNPROCESSED` (when advertised)
- * → `MIC` → `VOICE_RECOGNITION`; on several Samsung devices the
- * `VOICE_RECOGNITION` source initializes a stereo stream but does not route
- * the built-in microphones to its channels, while the generic `MIC` source
- * provides working stereo. When every stereo attempt fails, the capture
- * falls back to `CHANNEL_IN_MONO` with the usual measurement order
- * (`UNPROCESSED` → `VOICE_RECOGNITION` → `MIC`). Stereo chunks carry separate
- * left and right buffers; mono fallback chunks carry only the left buffer.
- * Only chunks from the generic `MIC` source are flagged as
+ * `CHANNEL_IN_STEREO` using the preferred source first and then the automatic
+ * fallback order: in stereo `UNPROCESSED` (when advertised) → `MIC` →
+ * `VOICE_RECOGNITION`; on several Samsung devices the `VOICE_RECOGNITION`
+ * source initializes a stereo stream but does not route the built-in
+ * microphones to its channels, while the generic `MIC` source provides
+ * working stereo. When every stereo attempt fails, the capture falls back to
+ * `CHANNEL_IN_MONO` with the auto order `UNPROCESSED` → `VOICE_RECOGNITION`
+ * → `MIC`. A non-[AudioSourcePreference.Auto] preference is tried first in
+ * both modes; if it cannot be opened the remaining sources are attempted in
+ * the automatic order (see [audioSourceCandidates]). Stereo chunks carry
+ * separate left and right buffers; mono fallback chunks carry only the left
+ * buffer. Only chunks from the generic `MIC` source are flagged as
  * [StereoAudioChunk.processedSource]. Chunk buffers are pooled and recycled
  * through [recycle] keeping steady-state capture allocation-free. The capture
  * lifetime follows the same three-state machine (idle → running → stopping)
  * as [AudioCapture].
+ *
+ * @param preferredSource Source selection preference of this capture
+ * instance.
  */
-actual class StereoAudioCapture {
+actual class StereoAudioCapture actual constructor(private val preferredSource: AudioSourcePreference) {
 
     /** Lifetime state of the single capture session owned by this instance. */
     private enum class CaptureState {
@@ -280,33 +286,42 @@ actual class StereoAudioCapture {
             throw MicrophonePermissionDeniedException()
         }
         val unprocessedSupported = isUnprocessedSourceSupported()
-        if (!unprocessedSupported) {
+        if (!unprocessedSupported && preferredSource == AudioSourcePreference.Unprocessed) {
             DebugTelemetry.log("audio") {
                 "source_skipped source=UNPROCESSED reason=unsupported"
             }
         }
-        val stereoCandidates = buildList {
-            if (unprocessedSupported) {
-                add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
-            }
-            // Generic MIC provides working built-in stereo on devices where
-            // VOICE_RECOGNITION initializes a stereo stream without routing
-            // the microphones to its channels.
-            add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
-            add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
-        }
-        val stereo = tryCreateRecord(stereoCandidates, channels = 2)
+        val stereo = tryCreateRecord(
+            candidates = sourceCandidates(stereo = true, unprocessedSupported = unprocessedSupported),
+            channels = 2,
+        )
         if (stereo != null) return stereo
         DebugTelemetry.log("audio") { "stereo_fallback reason=no_stereo_source" }
-        val monoCandidates = buildList {
-            if (unprocessedSupported) {
-                add(SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED"))
-            }
-            add(SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"))
-            add(SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC"))
-        }
-        return tryCreateRecord(monoCandidates, channels = 1)
+        return tryCreateRecord(
+            candidates = sourceCandidates(stereo = false, unprocessedSupported = unprocessedSupported),
+            channels = 1,
+        )
     }
+
+    /** Builds the ordered source candidates for the selected preference. */
+    private fun sourceCandidates(stereo: Boolean, unprocessedSupported: Boolean): List<SourceCandidate> =
+        audioSourceCandidates(
+            preferred = preferredSource,
+            unprocessedSupported = unprocessedSupported,
+            stereo = stereo,
+        ).map { preference ->
+            when (preference) {
+                AudioSourcePreference.Unprocessed ->
+                    SourceCandidate(MediaRecorder.AudioSource.UNPROCESSED, "UNPROCESSED")
+
+                AudioSourcePreference.VoiceRecognition ->
+                    SourceCandidate(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION")
+
+                AudioSourcePreference.Mic -> SourceCandidate(MediaRecorder.AudioSource.MIC, "MIC")
+
+                AudioSourcePreference.Auto -> error("Unresolved audio source preference")
+            }
+        }
 
     /** Tries every source candidate with the requested channel count. */
     private fun tryCreateRecord(candidates: List<SourceCandidate>, channels: Int): InitializedRecord? {

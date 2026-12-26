@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.A4Reference
@@ -187,6 +188,14 @@ class SettingsViewModelTest {
         assertEquals(120f, fixture.viewModel.noiseMeterSettings.value.calibrationOffsetDb)
         assertEquals(false, fixture.viewModel.noiseMeterSettings.value.calibrated)
         assertEquals(114f, fixture.viewModel.noiseMeterSettings.value.lastCalibrationReferenceDb)
+
+        fixture.viewModel.updateNoiseMeterSettings {
+            it.copy(audioSource = AudioSourcePreference.VoiceRecognition)
+        }
+        assertEquals(
+            AudioSourcePreference.VoiceRecognition,
+            fixture.viewModel.noiseMeterSettings.value.audioSource,
+        )
 
         fixture.viewModel.resetNoiseMeterToDefaults()
         assertEquals(NoiseMeterSettings(), fixture.viewModel.noiseMeterSettings.value)

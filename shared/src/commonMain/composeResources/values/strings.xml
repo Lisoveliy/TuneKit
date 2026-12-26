@@ -183,6 +183,15 @@
 
     <!-- Sound level meter settings section -->
     <string name="settings_section_noise">Noise meter</string>
+    <string name="noise_audio_source">Audio source</string>
+    <string name="noise_audio_source_auto">Auto</string>
+    <string name="noise_audio_source_unprocessed">UNPROCESSED</string>
+    <string name="noise_audio_source_voice_recognition">VOICE_RECOGNITION</string>
+    <string name="noise_audio_source_mic">MIC</string>
+    <string name="noise_audio_source_desc_auto">Automatic: stereo — UNPROCESSED (if supported) → MIC → VOICE_RECOGNITION; mono — UNPROCESSED → VOICE_RECOGNITION → MIC.</string>
+    <string name="noise_audio_source_desc_unprocessed">UNPROCESSED — raw microphone signal without AGC or noise suppression; used only when the device supports it, otherwise the next available source is chosen.</string>
+    <string name="noise_audio_source_desc_voice_recognition">VOICE_RECOGNITION — speech recognition source: clean by Android CDD (no AGC or noise suppression), but on some devices stereo channels may not be routed (one channel can be silent).</string>
+    <string name="noise_audio_source_desc_mic">MIC — generic microphone: the vendor may apply AGC or noise suppression; usually the only source with working stereo on Samsung.</string>
     <string name="noise_calibration">Calibration</string>
     <string name="noise_calibration_status_calibrated">Calibrated · K = %1$s dB</string>
     <string name="noise_calibration_status_uncalibrated">Not calibrated · K = %1$s dB</string>

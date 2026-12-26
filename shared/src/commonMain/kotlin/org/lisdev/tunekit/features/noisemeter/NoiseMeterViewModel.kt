@@ -75,7 +75,9 @@ class NoiseMeterViewModel internal constructor(
      */
     constructor() : this(
         repository = NoiseMeterSettingsGraph.repository,
-        captureFactory = { AudioNoiseCapture() },
+        captureFactory = {
+            AudioNoiseCapture(NoiseMeterSettingsGraph.repository.settings.value.audioSource)
+        },
         externalScope = null,
         audioSession = appAudioSession,
     )
@@ -525,6 +527,7 @@ class NoiseMeterViewModel internal constructor(
         val weightingChanged = old.weighting != incoming.weighting
         val timeChanged = old.timeWeighting != incoming.timeWeighting
         val offsetChanged = old.calibrationOffsetDb != incoming.calibrationOffsetDb
+        val sourceChanged = old.audioSource != incoming.audioSource
 
         analysisMutex.withLock {
             if (weightingChanged) {
@@ -565,6 +568,13 @@ class NoiseMeterViewModel internal constructor(
                     }
                 }
             }
+        }
+        if (sourceChanged && captureActive) {
+            // Reopen the microphone with the newly selected audio source; the
+            // next session reads the preference from the shared repository.
+            DebugTelemetry.log("noisemeter") { "audio_source=${incoming.audioSource}" }
+            stopActiveCapture()
+            startCaptureLoop()
         }
     }
 

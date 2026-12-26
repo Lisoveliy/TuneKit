@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.lisdev.tunekit.core.audio.AppAudioSession
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
 import org.lisdev.tunekit.core.audio.StereoAudioChunk
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
@@ -83,6 +84,31 @@ class NoiseMeterViewModelTest {
     ) {
         val chunks = kotlin.math.ceil(seconds * sampleRate / 512.0).toInt()
         sendChunks(capture, chunks, chunkFactory)
+    }
+
+    @Test
+    fun audioSourceChangeRestartsCaptureWithNewSource() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        activate(viewModel, session)
+        assertEquals(1, captures.size)
+        assertTrue(captures[0].started)
+
+        repository.update { it.copy(audioSource = AudioSourcePreference.VoiceRecognition) }
+        runCurrent()
+
+        assertEquals(AudioSourcePreference.VoiceRecognition, repository.settings.value.audioSource)
+        assertEquals(2, captures.size)
+        assertTrue(captures[0].stopped)
+        assertTrue(captures[1].started)
+        assertTrue(viewModel.uiState.value.isCapturing)
     }
 
     @Test

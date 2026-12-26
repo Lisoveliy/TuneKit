@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.dsp.TimeWeighting
 import kotlin.test.Test
@@ -19,6 +20,7 @@ class NoiseMeterPersistedCodecTest {
         val settings = NoiseMeterSettings(
             weighting = FrequencyWeighting.C,
             timeWeighting = TimeWeighting.Impulse,
+            audioSource = AudioSourcePreference.VoiceRecognition,
             graphWindowSeconds = 120,
             graphFloorDb = 60f,
             calibrationOffsetDb = 124.5f,
@@ -47,11 +49,12 @@ class NoiseMeterPersistedCodecTest {
     @Test
     fun unknownEnumNamesFallBackToDefaults() {
         val decoded = NoiseMeterPersistedCodec.decode(
-            """{"settings":{"weighting":"Bogus","timeWeighting":"Medium"}}""",
+            """{"settings":{"weighting":"Bogus","timeWeighting":"Medium","audioSource":"Bogus"}}""",
         )
 
         assertEquals(FrequencyWeighting.A, decoded?.weighting)
         assertEquals(TimeWeighting.Fast, decoded?.timeWeighting)
+        assertEquals(AudioSourcePreference.Auto, decoded?.audioSource)
     }
 
     @Test

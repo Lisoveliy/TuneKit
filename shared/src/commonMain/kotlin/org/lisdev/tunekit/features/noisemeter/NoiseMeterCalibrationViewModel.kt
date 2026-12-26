@@ -119,7 +119,9 @@ class NoiseMeterCalibrationViewModel internal constructor(
      */
     constructor() : this(
         repository = NoiseMeterSettingsGraph.repository,
-        captureFactory = { AudioNoiseCapture() },
+        captureFactory = {
+            AudioNoiseCapture(NoiseMeterSettingsGraph.repository.settings.value.audioSource)
+        },
         externalScope = null,
         audioSession = appAudioSession,
     )

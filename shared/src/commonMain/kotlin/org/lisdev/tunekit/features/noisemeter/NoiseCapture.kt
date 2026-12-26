@@ -1,6 +1,7 @@
 package org.lisdev.tunekit.features.noisemeter
 
 import kotlinx.coroutines.flow.Flow
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.audio.StereoAudioCapture
 import org.lisdev.tunekit.core.audio.StereoAudioChunk
 
@@ -38,9 +39,14 @@ internal interface NoiseCapture {
 /**
  * [NoiseCapture] backed by the shared platform [StereoAudioCapture].
  *
+ * @param preferredSource Source selection preference passed to the platform
+ * capture; [AudioSourcePreference.Auto] uses the automatic fallback order.
  * @param capture Platform capture instance of this attempt.
  */
-internal class AudioNoiseCapture(private val capture: StereoAudioCapture = StereoAudioCapture()) : NoiseCapture {
+internal class AudioNoiseCapture(
+    preferredSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    private val capture: StereoAudioCapture = StereoAudioCapture(preferredSource),
+) : NoiseCapture {
 
     override fun start(): Flow<StereoAudioChunk> = capture.start()
 

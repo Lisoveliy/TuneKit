@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.dsp.TimeWeighting
 import kotlin.test.Test
@@ -17,6 +18,7 @@ class NoiseMeterSettingsTest {
         val settings = NoiseMeterSettings()
         assertEquals(FrequencyWeighting.A, settings.weighting)
         assertEquals(TimeWeighting.Fast, settings.timeWeighting)
+        assertEquals(AudioSourcePreference.Auto, settings.audioSource)
         assertEquals(60, settings.graphWindowSeconds)
         assertEquals(20f, settings.graphFloorDb)
         assertEquals(120f, settings.calibrationOffsetDb)

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.dsp.TimeWeighting
 
@@ -20,6 +21,7 @@ import org.lisdev.tunekit.core.dsp.TimeWeighting
 internal data class NoiseMeterSettingsDto(
     val weighting: String = FrequencyWeighting.A.name,
     val timeWeighting: String = TimeWeighting.Fast.name,
+    val audioSource: String = AudioSourcePreference.Auto.name,
     val graphWindowSeconds: Int = NoiseMeterSettings.DEFAULT_GRAPH_WINDOW_SECONDS,
     val graphFloorDb: Float = NoiseMeterSettings.DEFAULT_GRAPH_FLOOR_DB,
     val calibrationOffsetDb: Float = NoiseMeterSettings.DEFAULT_CALIBRATION_OFFSET_DB,
@@ -85,6 +87,7 @@ internal object NoiseMeterPersistedCodec {
         val dto = NoiseMeterSettingsDto(
             weighting = settingsObject.fieldAsString("weighting", defaults.weighting),
             timeWeighting = settingsObject.fieldAsString("timeWeighting", defaults.timeWeighting),
+            audioSource = settingsObject.fieldAsString("audioSource", defaults.audioSource),
             graphWindowSeconds = settingsObject.fieldAsInt("graphWindowSeconds", defaults.graphWindowSeconds),
             graphFloorDb = settingsObject.fieldAsFloat("graphFloorDb", defaults.graphFloorDb),
             calibrationOffsetDb = settingsObject.fieldAsFloat("calibrationOffsetDb", defaults.calibrationOffsetDb),
@@ -121,6 +124,7 @@ internal object NoiseMeterPersistedCodec {
 private fun NoiseMeterSettings.toDto(): NoiseMeterSettingsDto = NoiseMeterSettingsDto(
     weighting = weighting.name,
     timeWeighting = timeWeighting.name,
+    audioSource = audioSource.name,
     graphWindowSeconds = graphWindowSeconds,
     graphFloorDb = graphFloorDb,
     calibrationOffsetDb = calibrationOffsetDb,
@@ -145,6 +149,7 @@ private fun NoiseMeterSettingsDto.toSettings(): NoiseMeterSettings {
         .copy(
             weighting = enumOrDefault(weighting, defaults.weighting),
             timeWeighting = enumOrDefault(timeWeighting, defaults.timeWeighting),
+            audioSource = enumOrDefault(audioSource, defaults.audioSource),
             calibrated = calibrated,
         )
         .withGraphWindowSeconds(graphWindowSeconds)
