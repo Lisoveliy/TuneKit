@@ -215,16 +215,15 @@
     <string name="noise_stat_peak">Peak</string>
     <string name="noise_graph_description">Level graph</string>
     <string name="noise_time_tick">−%1$d s</string>
-    <string name="noise_meter_description">dB meter</string>
+    <string name="noise_meter_description">dB meters</string>
     <string name="noise_meter_scale_spl">dB SPL</string>
     <string name="noise_meter_scale_dbfs">dBFS</string>
+    <string name="noise_meter_mode_stereo">Stereo</string>
+    <string name="noise_meter_slot_mode_description">Meter display: %1$s. Tap to change.</string>
     <string name="noise_channel_left">L</string>
     <string name="noise_channel_right">R</string>
     <string name="noise_channel_mono">M</string>
-    <string name="noise_channel_toggle_description">Switch channel</string>
-    <string name="noise_meter_unit_toggle_description">Switch meter unit</string>
-    <string name="noise_channel_state_description">Meter channel %1$s</string>
-    <string name="noise_meter_unit_state_description">Meter unit %1$s</string>
+    <string name="noise_channel_select_description">Select channel %1$s</string>
     <string name="noise_akg_description">Measurement value</string>
     <string name="noise_value_description">Current sound level %1$s %2$s</string>
 

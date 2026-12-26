@@ -215,16 +215,15 @@
     <string name="noise_stat_peak">Пик</string>
     <string name="noise_graph_description">График уровня</string>
     <string name="noise_time_tick">−%1$d с</string>
-    <string name="noise_meter_description">dB-метр</string>
+    <string name="noise_meter_description">dB-метры</string>
     <string name="noise_meter_scale_spl">dB SPL</string>
     <string name="noise_meter_scale_dbfs">dBFS</string>
+    <string name="noise_meter_mode_stereo">Стерео</string>
+    <string name="noise_meter_slot_mode_description">Индикатор: %1$s. Нажмите, чтобы изменить.</string>
     <string name="noise_channel_left">Л</string>
     <string name="noise_channel_right">П</string>
     <string name="noise_channel_mono">М</string>
-    <string name="noise_channel_toggle_description">Переключить канал</string>
-    <string name="noise_meter_unit_toggle_description">Переключить единицы метра</string>
-    <string name="noise_channel_state_description">Канал метра %1$s</string>
-    <string name="noise_meter_unit_state_description">Единицы метра %1$s</string>
+    <string name="noise_channel_select_description">Выбрать канал %1$s</string>
     <string name="noise_akg_description">Измеренное значение</string>
     <string name="noise_value_description">Текущий уровень звука %1$s %2$s</string>
 

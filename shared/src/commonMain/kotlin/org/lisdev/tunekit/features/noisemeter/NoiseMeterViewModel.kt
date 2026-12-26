@@ -230,20 +230,47 @@ class NoiseMeterViewModel internal constructor(
         }
     }
 
-    /** Switches the selected meter channel L/R when the active stream is stereo. */
-    fun toggleMeterChannel() {
+    /**
+     * Selects the active measurement channel shown by the value, statistics
+     * and graph. Ignored in mono or when the channel is already selected.
+     *
+     * @param channel Channel to select.
+     */
+    fun selectMeterChannel(channel: MeterChannel) {
         val state = _uiState.value
-        if (!state.isStereo) return
-        val next = if (state.selectedChannel == MeterChannel.Left) MeterChannel.Right else MeterChannel.Left
-        _uiState.update { it.copy(selectedChannel = next) }
-        DebugTelemetry.log("noisemeter") { "channel=$next" }
+        if (!state.isStereo || state.selectedChannel == channel) return
+        _uiState.update { it.copy(selectedChannel = channel) }
+        DebugTelemetry.log("noisemeter") { "channel=$channel" }
     }
 
-    /** Switches the horizontal dB meter unit between dB SPL and dBFS. */
-    fun toggleMeterUnit() {
-        val next = if (_uiState.value.meterUnit == MeterUnit.Spl) MeterUnit.Dbfs else MeterUnit.Spl
-        _uiState.update { it.copy(meterUnit = next) }
-        DebugTelemetry.log("noisemeter") { "meter_unit=$next" }
+    /**
+     * Cycles the assignment of one horizontal dB meter slot through
+     * [MeterSlotMode.Stereo], [MeterSlotMode.Spl] and [MeterSlotMode.Dbfs].
+     *
+     * @param slot Meter slot to reassign.
+     */
+    fun cycleMeterSlot(slot: MeterSlot) {
+        val state = _uiState.value
+        when (slot) {
+            MeterSlot.First -> {
+                val next = nextMeterMode(state.firstMeterMode)
+                _uiState.update { it.copy(firstMeterMode = next) }
+                DebugTelemetry.log("noisemeter") { "meter_slot=first mode=$next" }
+            }
+
+            MeterSlot.Second -> {
+                val next = nextMeterMode(state.secondMeterMode)
+                _uiState.update { it.copy(secondMeterMode = next) }
+                DebugTelemetry.log("noisemeter") { "meter_slot=second mode=$next" }
+            }
+        }
+    }
+
+    /** Returns the next assignment in the cycle Stereo → dB SPL → dBFS → Stereo. */
+    private fun nextMeterMode(mode: MeterSlotMode): MeterSlotMode = when (mode) {
+        MeterSlotMode.Stereo -> MeterSlotMode.Spl
+        MeterSlotMode.Spl -> MeterSlotMode.Dbfs
+        MeterSlotMode.Dbfs -> MeterSlotMode.Stereo
     }
 
     /**

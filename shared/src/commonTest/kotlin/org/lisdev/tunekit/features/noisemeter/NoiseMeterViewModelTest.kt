@@ -216,22 +216,34 @@ class NoiseMeterViewModelTest {
         assertTrue(fast.rightHistory.isNotEmpty())
         val frameIndexBefore = fast.frameIndex
 
-        viewModel.toggleMeterChannel()
+        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.firstMeterMode)
+        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.secondMeterMode)
+
+        viewModel.selectMeterChannel(MeterChannel.Right)
         assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
         assertEquals(rightSpl, viewModel.fastState.value.levelsFor(MeterChannel.Right).currentSpl)
-        viewModel.toggleMeterChannel()
+        viewModel.selectMeterChannel(MeterChannel.Left)
         assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
 
-        viewModel.toggleMeterUnit()
-        assertEquals(MeterUnit.Dbfs, viewModel.uiState.value.meterUnit)
-        viewModel.toggleMeterUnit()
-        assertEquals(MeterUnit.Spl, viewModel.uiState.value.meterUnit)
+        viewModel.cycleMeterSlot(MeterSlot.First)
+        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.firstMeterMode)
+        viewModel.cycleMeterSlot(MeterSlot.First)
+        assertEquals(MeterSlotMode.Dbfs, viewModel.uiState.value.firstMeterMode)
+        viewModel.cycleMeterSlot(MeterSlot.First)
+        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.firstMeterMode)
+
+        viewModel.cycleMeterSlot(MeterSlot.Second)
+        assertEquals(MeterSlotMode.Dbfs, viewModel.uiState.value.secondMeterMode)
+        viewModel.cycleMeterSlot(MeterSlot.Second)
+        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.secondMeterMode)
+        viewModel.cycleMeterSlot(MeterSlot.Second)
+        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.secondMeterMode)
         assertEquals(frameIndexBefore, viewModel.fastState.value.frameIndex)
         assertEquals(leftSpl, viewModel.fastState.value.left.currentSpl!!, 0.001f)
     }
 
     @Test
-    fun channelToggleIsIgnoredInMono() = runTest {
+    fun channelSelectionIsIgnoredInMono() = runTest {
         val session = AppAudioSession(initialForeground = true)
         val captures = mutableListOf<FakeNoiseCapture>()
         val viewModel = newViewModel(
@@ -242,7 +254,7 @@ class NoiseMeterViewModelTest {
         activate(viewModel, session)
         sendChunks(captures.single(), 10) { monoChunk() }
         assertFalse(viewModel.uiState.value.isStereo)
-        viewModel.toggleMeterChannel()
+        viewModel.selectMeterChannel(MeterChannel.Right)
         assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
     }
 

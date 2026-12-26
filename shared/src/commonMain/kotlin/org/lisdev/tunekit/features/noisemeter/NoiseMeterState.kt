@@ -14,13 +14,25 @@ enum class MeterChannel {
     Right,
 }
 
-/** Unit displayed by the horizontal dB meter. */
-enum class MeterUnit {
-    /** Sound pressure level with the current calibration offset (dB SPL). */
+/** Assignment of one of the two horizontal dB meter slots. */
+enum class MeterSlotMode {
+    /** Stereo view: two bars for the left and right channels (or one mono bar). */
+    Stereo,
+
+    /** Current selected-channel level in dB SPL with the calibration offset. */
     Spl,
 
-    /** Digital level relative to full scale (dBFS, sine-referenced). */
+    /** Current selected-channel level in dBFS (sine-referenced). */
     Dbfs,
+}
+
+/** One of the two assignable horizontal dB meter slots under the value. */
+enum class MeterSlot {
+    /** Upper meter slot. */
+    First,
+
+    /** Lower meter slot. */
+    Second,
 }
 
 /**
@@ -70,9 +82,11 @@ data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float)
  * @property hold Whether measurement is paused and the displayed value,
  * statistics and graph are frozen.
  * @property isStereo Whether the active capture stream has two channels.
- * @property selectedChannel Channel shown by the value, meter, statistics
- * and graph; in mono it always stays [MeterChannel.Left].
- * @property meterUnit Unit shown by the horizontal dB meter.
+ * @property selectedChannel Channel shown by the value, statistics and
+ * graph; in mono it always stays [MeterChannel.Left]. In the stereo meter
+ * slot tapping the `L`/`R` labels selects the active channel.
+ * @property firstMeterMode Assignment of the upper horizontal meter slot.
+ * @property secondMeterMode Assignment of the lower horizontal meter slot.
  * @property processedSource Whether the active capture fell back to a
  * processed audio source (not `UNPROCESSED`), whose AGC or noise suppression
  * may skew the measured level.
@@ -84,7 +98,8 @@ data class NoiseMeterUiState(
     val hold: Boolean = false,
     val isStereo: Boolean = false,
     val selectedChannel: MeterChannel = MeterChannel.Left,
-    val meterUnit: MeterUnit = MeterUnit.Spl,
+    val firstMeterMode: MeterSlotMode = MeterSlotMode.Stereo,
+    val secondMeterMode: MeterSlotMode = MeterSlotMode.Spl,
     val processedSource: Boolean = false,
 )
 
