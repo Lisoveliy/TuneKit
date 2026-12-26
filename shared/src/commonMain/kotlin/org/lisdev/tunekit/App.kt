@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.features.generator.GeneratorScreen
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterScreen
 import org.lisdev.tunekit.features.settings.SettingsScreen
 import org.lisdev.tunekit.features.settings.SettingsSection
 import org.lisdev.tunekit.features.settings.rememberSettingsUiState
@@ -133,6 +134,7 @@ private fun settingsSectionFor(destination: Destination): SettingsSection = when
     Destination.Tuner -> SettingsSection.Tuner
     Destination.Spectrum -> SettingsSection.Spectrum
     Destination.Generator -> SettingsSection.General
+    Destination.Noise -> SettingsSection.Noise
     Destination.Settings -> SettingsSection.General
 }
 
@@ -216,6 +218,7 @@ private fun AppContent(
                     Destination.Tuner -> TunerScreen()
                     Destination.Spectrum -> SpectrumScreen()
                     Destination.Generator -> GeneratorScreen()
+                    Destination.Noise -> NoiseMeterScreen()
                     Destination.Settings -> SettingsScreen(initialSection = settingsInitialSection)
                 }
             }

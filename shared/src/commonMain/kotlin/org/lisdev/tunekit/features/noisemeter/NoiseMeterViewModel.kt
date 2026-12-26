@@ -1,0 +1,543 @@
+package org.lisdev.tunekit.features.noisemeter
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.lisdev.tunekit.core.app.ScreenActivationAware
+import org.lisdev.tunekit.core.audio.AppAudioSession
+import org.lisdev.tunekit.core.audio.AudioFormatSpec
+import org.lisdev.tunekit.core.audio.MicrophonePermissionDeniedException
+import org.lisdev.tunekit.core.audio.MicrophonePermissionStatus
+import org.lisdev.tunekit.core.audio.StereoAudioChunk
+import org.lisdev.tunekit.core.audio.appAudioSession
+import org.lisdev.tunekit.core.dsp.ChannelLevels
+import org.lisdev.tunekit.core.dsp.FrequencyWeighting
+import org.lisdev.tunekit.core.dsp.SoundLevelMeter
+import org.lisdev.tunekit.core.dsp.TimeWeighting
+import org.lisdev.tunekit.core.settings.NoiseMeterSettings
+import org.lisdev.tunekit.core.telemetry.DebugTelemetry
+import kotlin.concurrent.Volatile
+
+/**
+ * ViewModel of the sound level meter screen.
+ *
+ * Owns the microphone capture pipeline (stereo when available, mono
+ * fallback), the [SoundLevelMeter] engine and the per-channel level history.
+ * Capture runs only while the screen is active, the app is in the
+ * foreground and the microphone permission is granted (reported by
+ * [AppAudioSession] and [setScreenActive]); leaving the screen or the
+ * foreground stops the capture and returning resumes it automatically with a
+ * fresh measurement session.
+ *
+ * Settings come from the shared [NoiseMeterSettingsGraph] repository and are
+ * observed for changes: a frequency weighting change resets the engine,
+ * statistics and history; a time weighting change resets extrema and history
+ * while keeping Leq and peak; a calibration offset change shifts all displayed
+ * levels without touching the stored dBFS history; a graph window change only
+ * updates the visible window. Frames are published at ~20 Hz and split into
+ * the slowly changing [uiState] and the per-frame [fastState].
+ *
+ * @param repository Shared sound level meter settings repository.
+ * @param captureFactory Factory of a fresh capture instance per attempt.
+ * @param analysisDispatcher Dispatcher of the capture and analysis loop.
+ * @param externalScope Scope for background work; tests inject a test scope
+ * so the ViewModel never touches `Dispatchers.Main`.
+ * @param audioSession Shared audio session with permission and foreground.
+ */
+class NoiseMeterViewModel internal constructor(
+    private val repository: NoiseMeterSettingsRepository,
+    private val captureFactory: () -> NoiseCapture,
+    private val analysisDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val externalScope: CoroutineScope? = null,
+    private val audioSession: AppAudioSession = AppAudioSession(initialForeground = true),
+) : ViewModel(),
+    ScreenActivationAware {
+
+    /**
+     * Public no-argument constructor used by the platform ViewModel factory;
+     * tests inject deterministic collaborators through the internal constructor.
+     */
+    constructor() : this(
+        repository = NoiseMeterSettingsGraph.repository,
+        captureFactory = { AudioNoiseCapture() },
+        externalScope = null,
+        audioSession = appAudioSession,
+    )
+
+    /** Scope of the background work. */
+    private val scope: CoroutineScope by lazy { externalScope ?: viewModelScope }
+
+    /** Serializes engine/statistics mutations between the analysis loop and UI commands. */
+    private val analysisMutex = Mutex()
+
+    /** Shared persistent sound level meter settings. */
+    val settings: StateFlow<NoiseMeterSettings> = repository.settings
+
+    private val _uiState = MutableStateFlow(
+        NoiseMeterUiState(microphonePermission = audioSession.permission.value),
+    )
+
+    /** Slowly changing UI state: permission, capture, hold, stereo, meter mode. */
+    val uiState: StateFlow<NoiseMeterUiState> = _uiState.asStateFlow()
+
+    private val _fastState = MutableStateFlow(
+        NoiseMeterFastState(graphWindowSeconds = repository.settings.value.graphWindowSeconds),
+    )
+
+    /** Per-frame state: levels, histories and graph window. */
+    val fastState: StateFlow<NoiseMeterFastState> = _fastState.asStateFlow()
+
+    /** Capture source of the current attempt; `null` when not capturing. */
+    @Volatile
+    private var activeSource: NoiseCapture? = null
+
+    /** Coroutine of the capture supervisor loop. */
+    private var captureJob: Job? = null
+
+    /** Whether capture is currently allowed by screen, foreground and permission. */
+    @Volatile
+    private var captureActive = false
+
+    /** Whether the noise meter screen is displayed. */
+    private var screenActive = false
+
+    /** Settings snapshot used to detect changes from the shared repository. */
+    private var previousSettings: NoiseMeterSettings = repository.settings.value
+
+    /** Active meter engine; guarded by [analysisMutex]. */
+    private var engine: SoundLevelMeter? = null
+
+    /** Measurement time in processed frames since the session/weighting reset; guarded by [analysisMutex]. */
+    private var measurementFrames: Long = 0L
+
+    /** Frames processed since the last published frame; guarded by [analysisMutex]. */
+    private var framesSincePublish: Long = 0L
+
+    /** Monotonic published frame counter; guarded by [analysisMutex]. */
+    private var frameCounter: Long = 0L
+
+    /** History of the left channel in dBFS; guarded by [analysisMutex]. */
+    private var leftHistory: PersistentList<NoiseGraphPoint> = persistentListOf()
+
+    /** History of the right channel in dBFS; guarded by [analysisMutex]. */
+    private var rightHistory: PersistentList<NoiseGraphPoint> = persistentListOf()
+
+    init {
+        scope.launch { repository.load() }
+        scope.launch {
+            audioSession.permission.collect { status ->
+                _uiState.update { it.copy(microphonePermission = status) }
+                DebugTelemetry.log("noisemeter") { "permission status=$status" }
+                updateCaptureGate()
+            }
+        }
+        scope.launch {
+            audioSession.foreground.collect {
+                updateCaptureGate()
+            }
+        }
+        scope.launch {
+            repository.settings.collect { incoming ->
+                handleSettingsChange(incoming)
+            }
+        }
+    }
+
+    /**
+     * Reports whether the noise meter screen is displayed. Leaving the screen
+     * stops the capture immediately; returning resumes it when the app is in
+     * the foreground and the permission is granted.
+     *
+     * @param active Whether the noise meter screen is displayed.
+     */
+    override fun setScreenActive(active: Boolean) {
+        screenActive = active
+        updateCaptureGate()
+    }
+
+    /**
+     * Selects the frequency weighting A/C/Z and persists it. The settings
+     * collector resets the engine, statistics and history.
+     *
+     * @param weighting New frequency weighting.
+     */
+    fun setWeighting(weighting: FrequencyWeighting) {
+        if (repository.settings.value.weighting == weighting) return
+        repository.update { it.copy(weighting = weighting) }
+    }
+
+    /**
+     * Selects the time weighting Fast/Slow/Impulse and persists it. The
+     * settings collector resets extrema and history while keeping Leq and peak.
+     *
+     * @param timeWeighting New time weighting.
+     */
+    fun setTimeWeighting(timeWeighting: TimeWeighting) {
+        if (repository.settings.value.timeWeighting == timeWeighting) return
+        repository.update { it.copy(timeWeighting = timeWeighting) }
+    }
+
+    /**
+     * Pauses or resumes measurement. While held, incoming chunks are
+     * discarded without touching the engine, so the displayed levels,
+     * statistics, graph and time axis freeze; capture itself stays open.
+     *
+     * @param hold Whether measurement should be paused.
+     */
+    fun setHold(hold: Boolean) {
+        if (_uiState.value.hold == hold) return
+        _uiState.update { it.copy(hold = hold) }
+        DebugTelemetry.log("noisemeter") { "hold=$hold" }
+    }
+
+    /**
+     * Clears Leq, Max, Min, Peak, clipping and the graph history and restarts
+     * integration; the current live level keeps updating. Releases Hold.
+     */
+    fun reset() {
+        _uiState.update { it.copy(hold = false) }
+        DebugTelemetry.log("noisemeter") { "reset" }
+        scope.launch {
+            analysisMutex.withLock {
+                leftHistory = persistentListOf()
+                rightHistory = persistentListOf()
+                val activeEngine = engine
+                activeEngine?.resetStatistics()
+                val snapshot = activeEngine?.snapshot()
+                _fastState.update { state ->
+                    state.copy(
+                        left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
+                        right = snapshot?.right?.toUi(),
+                        leftHistory = persistentListOf(),
+                        rightHistory = persistentListOf(),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Switches the selected meter channel L/R when the active stream is stereo. */
+    fun toggleMeterChannel() {
+        val state = _uiState.value
+        if (!state.isStereo) return
+        val next = if (state.selectedChannel == MeterChannel.Left) MeterChannel.Right else MeterChannel.Left
+        _uiState.update { it.copy(selectedChannel = next) }
+        DebugTelemetry.log("noisemeter") { "channel=$next" }
+    }
+
+    /** Switches the horizontal dB meter unit between dB SPL and dBFS. */
+    fun toggleMeterUnit() {
+        val next = if (_uiState.value.meterUnit == MeterUnit.Spl) MeterUnit.Dbfs else MeterUnit.Spl
+        _uiState.update { it.copy(meterUnit = next) }
+        DebugTelemetry.log("noisemeter") { "meter_unit=$next" }
+    }
+
+    /**
+     * Convenience entry point forwarding a permission status to the shared
+     * audio session.
+     *
+     * @param status New microphone permission status.
+     */
+    fun setMicrophonePermission(status: MicrophonePermissionStatus) {
+        audioSession.updatePermission(status)
+    }
+
+    override fun onCleared() {
+        captureActive = false
+        stopActiveCapture()
+        repository.flush()
+        super.onCleared()
+    }
+
+    /** Recomputes the capture gate from screen, foreground and permission. */
+    private fun updateCaptureGate() {
+        val active = screenActive &&
+            audioSession.foreground.value &&
+            audioSession.permission.value == MicrophonePermissionStatus.Granted
+        if (captureActive == active) return
+        captureActive = active
+        DebugTelemetry.log("noisemeter") { "capture_gate active=$active" }
+        if (active) {
+            startCaptureLoop()
+        } else {
+            stopActiveCapture()
+        }
+    }
+
+    /** Cancels the current capture loop and releases its capture source. */
+    private fun stopActiveCapture() {
+        captureJob?.cancel()
+        captureJob = null
+        val source = activeSource
+        activeSource = null
+        source?.stop()
+        _uiState.update {
+            it.copy(
+                isCapturing = false,
+                hold = false,
+                isStereo = false,
+                processedSource = false,
+            )
+        }
+        _fastState.value = NoiseMeterFastState(graphWindowSeconds = repository.settings.value.graphWindowSeconds)
+    }
+
+    /** Starts a fresh capture loop on the analysis dispatcher. */
+    private fun startCaptureLoop() {
+        if (!captureActive) return
+        captureJob?.cancel()
+        captureJob = scope.launch(analysisDispatcher) {
+            runCaptureSupervisor()
+        }
+    }
+
+    /** Long-running retry loop of the capture pipeline. */
+    private suspend fun runCaptureSupervisor() {
+        while (captureActive) {
+            try {
+                runCaptureSession()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MicrophonePermissionDeniedException) {
+                DebugTelemetry.log("noisemeter") { "capture_error permission_denied" }
+                audioSession.updatePermission(MicrophonePermissionStatus.Denied)
+            } catch (e: IllegalStateException) {
+                DebugTelemetry.log("noisemeter") { "capture_error device message=${e.message}" }
+            }
+            if (captureActive) {
+                DebugTelemetry.log("noisemeter") { "capture_retry_in_ms=$CAPTURE_RESTART_MS" }
+                delay(CAPTURE_RESTART_MS)
+            }
+        }
+    }
+
+    /** Runs one capture session with a fresh engine and measurement state. */
+    private suspend fun runCaptureSession() {
+        analysisMutex.withLock {
+            resetMeasurementStateLocked()
+        }
+        val capture = captureFactory()
+        activeSource = capture
+        _uiState.update { it.copy(isCapturing = true) }
+        DebugTelemetry.log("noisemeter") { "capture_start" }
+        try {
+            if (!captureActive) {
+                capture.stop()
+                return
+            }
+            capture.start().collect { chunk ->
+                if (!captureActive) {
+                    capture.stop()
+                    return@collect
+                }
+                try {
+                    if (!_uiState.value.hold) {
+                        analysisMutex.withLock {
+                            processChunkLocked(chunk)
+                        }
+                    }
+                } finally {
+                    capture.recycle(chunk)
+                }
+            }
+        } finally {
+            if (activeSource === capture) {
+                activeSource = null
+                _uiState.update { it.copy(isCapturing = false) }
+            }
+            DebugTelemetry.log("noisemeter") { "capture_stop" }
+        }
+    }
+
+    /** Processes one captured chunk into the engine and publishes a frame when due. */
+    private fun processChunkLocked(chunk: StereoAudioChunk) {
+        val stereo = chunk.right != null
+        val processedSource = !chunk.unprocessedSource
+        if (_uiState.value.isStereo != stereo || _uiState.value.processedSource != processedSource) {
+            _uiState.update {
+                it.copy(
+                    isStereo = stereo,
+                    selectedChannel = if (stereo) it.selectedChannel else MeterChannel.Left,
+                    processedSource = processedSource,
+                )
+            }
+            DebugTelemetry.log("noisemeter") {
+                "stereo=$stereo processed_source=$processedSource"
+            }
+        }
+        val targetChannels = if (stereo) 2 else 1
+        var activeEngine = engine
+        if (activeEngine == null || activeEngine.channelCount != targetChannels) {
+            val current = repository.settings.value
+            activeEngine = SoundLevelMeter(
+                weighting = current.weighting,
+                timeWeighting = current.timeWeighting,
+                channelCount = targetChannels,
+                calibrationOffsetDb = current.calibrationOffsetDb,
+            )
+            engine = activeEngine
+        }
+        val frames = chunk.frameCount
+        if (frames <= 0) return
+        val result = activeEngine.process(chunk.left, chunk.right, frames)
+        measurementFrames += frames.toLong()
+        framesSincePublish += frames.toLong()
+        if (framesSincePublish >= PUBLISH_INTERVAL_FRAMES) {
+            framesSincePublish -= PUBLISH_INTERVAL_FRAMES
+            publishFrameLocked(result)
+        }
+    }
+
+    /** Converts an engine snapshot to fast UI state and appends history points. */
+    private fun publishFrameLocked(result: org.lisdev.tunekit.core.dsp.SoundLevelFrame) {
+        val timestamp = measurementFrames.toDouble() / AudioFormatSpec.SAMPLE_RATE
+        val leftLevels = result.left.toUi()
+        val rightLevels = result.right?.toUi()
+        result.left.currentDbfs?.let { level ->
+            leftHistory = appendHistory(leftHistory, NoiseGraphPoint(timestamp, level))
+        }
+        result.right?.currentDbfs?.let { level ->
+            rightHistory = appendHistory(rightHistory, NoiseGraphPoint(timestamp, level))
+        }
+        val currentSettings = repository.settings.value
+        _fastState.value = NoiseMeterFastState(
+            frameIndex = frameCounter++,
+            timestampSeconds = timestamp,
+            left = leftLevels,
+            right = rightLevels,
+            leftHistory = leftHistory,
+            rightHistory = rightHistory,
+            graphWindowSeconds = currentSettings.graphWindowSeconds,
+        )
+        val selected = if (_uiState.value.selectedChannel == MeterChannel.Right && rightLevels != null) {
+            rightLevels
+        } else {
+            leftLevels
+        }
+        DebugTelemetry.log("noisemeter") {
+            "weighting=${currentSettings.weighting} time=${currentSettings.timeWeighting} " +
+                "k=${currentSettings.calibrationOffsetDb} calibrated=${currentSettings.calibrated} " +
+                "curDb=${selected.currentDbfs} curSpl=${selected.currentSpl} leq=${selected.leqSpl} " +
+                "max=${selected.maxSpl} min=${selected.minSpl} peak=${selected.peakSpl} " +
+                "clip=${selected.clipped} stereo=${rightLevels != null}"
+        }
+    }
+
+    /** Appends one point to a history list and trims it to the maximum window. */
+    private fun appendHistory(
+        history: PersistentList<NoiseGraphPoint>,
+        point: NoiseGraphPoint,
+    ): PersistentList<NoiseGraphPoint> {
+        var next = history.adding(point)
+        val oldestAllowed = point.timestampSeconds - MAX_HISTORY_SECONDS
+        while (next.isNotEmpty() && next.first().timestampSeconds < oldestAllowed) {
+            next = next.removingAt(0)
+        }
+        while (next.size > MAX_HISTORY_POINTS) {
+            next = next.removingAt(0)
+        }
+        return next
+    }
+
+    /** Reacts to persistent settings changes from the shared repository. */
+    private suspend fun handleSettingsChange(incoming: NoiseMeterSettings) {
+        val old = previousSettings
+        if (incoming == old) return
+        previousSettings = incoming
+        val weightingChanged = old.weighting != incoming.weighting
+        val timeChanged = old.timeWeighting != incoming.timeWeighting
+        val offsetChanged = old.calibrationOffsetDb != incoming.calibrationOffsetDb
+        val windowChanged = old.graphWindowSeconds != incoming.graphWindowSeconds
+
+        analysisMutex.withLock {
+            if (weightingChanged) {
+                resetMeasurementStateLocked()
+            } else {
+                val activeEngine = engine
+                if (timeChanged) {
+                    activeEngine?.setTimeWeighting(incoming.timeWeighting)
+                    leftHistory = persistentListOf()
+                    rightHistory = persistentListOf()
+                    val snapshot = activeEngine?.snapshot()
+                    _fastState.update { state ->
+                        state.copy(
+                            left = snapshot?.left?.toUi() ?: NoiseChannelLevels(),
+                            right = snapshot?.right?.toUi(),
+                            leftHistory = persistentListOf(),
+                            rightHistory = persistentListOf(),
+                        )
+                    }
+                }
+                if (offsetChanged) {
+                    activeEngine?.setCalibrationOffsetDb(incoming.calibrationOffsetDb)
+                    val snapshot = activeEngine?.snapshot()
+                    if (snapshot != null) {
+                        _fastState.update { state ->
+                            state.copy(
+                                left = snapshot.left.toUi(),
+                                right = snapshot.right?.toUi(),
+                            )
+                        }
+                    }
+                }
+                if (windowChanged) {
+                    _fastState.update { state ->
+                        state.copy(graphWindowSeconds = incoming.graphWindowSeconds)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Clears engine, clock, counters, history and fast state; must hold [analysisMutex]. */
+    private fun resetMeasurementStateLocked() {
+        engine = null
+        measurementFrames = 0L
+        framesSincePublish = 0L
+        frameCounter = 0L
+        leftHistory = persistentListOf()
+        rightHistory = persistentListOf()
+        _fastState.value = NoiseMeterFastState(
+            graphWindowSeconds = repository.settings.value.graphWindowSeconds,
+        )
+    }
+
+    private companion object {
+        /** Pause before retrying a failed capture session, milliseconds. */
+        const val CAPTURE_RESTART_MS = 500L
+
+        /** Samples between published measurement frames: 50 ms at 44.1 kHz. */
+        const val PUBLISH_INTERVAL_FRAMES = 2_205L
+
+        /** Maximum history window kept in memory, seconds. */
+        const val MAX_HISTORY_SECONDS = 120.0
+
+        /** Maximum points kept per channel (120 s at 20 Hz plus slack). */
+        const val MAX_HISTORY_POINTS = 2_460
+    }
+}
+
+/** Converts engine channel levels to the immutable UI model. */
+private fun ChannelLevels.toUi(): NoiseChannelLevels = NoiseChannelLevels(
+    currentDbfs = currentDbfs,
+    currentSpl = currentSpl,
+    leqSpl = leqSpl,
+    maxSpl = maxSpl,
+    minSpl = minSpl,
+    peakSpl = peakSpl,
+    clipped = clipped,
+)

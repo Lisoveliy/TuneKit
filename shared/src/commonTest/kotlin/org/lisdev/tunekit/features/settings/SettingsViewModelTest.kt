@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.lisdev.tunekit.core.dsp.FrequencyWeighting
 import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.APP_SETTINGS_DEBOUNCE_MS
@@ -13,8 +14,12 @@ import org.lisdev.tunekit.core.settings.AppSettings
 import org.lisdev.tunekit.core.settings.AppSettingsLoadResult
 import org.lisdev.tunekit.core.settings.AppSettingsRepository
 import org.lisdev.tunekit.core.settings.FakeAppSettingsStore
+import org.lisdev.tunekit.core.settings.NoiseMeterLoadResult
+import org.lisdev.tunekit.core.settings.NoiseMeterSettings
 import org.lisdev.tunekit.features.generator.FakeGeneratorStore
 import org.lisdev.tunekit.features.generator.GeneratorSettingsRepository
+import org.lisdev.tunekit.features.noisemeter.FakeNoiseMeterStore
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterSettingsRepository
 import org.lisdev.tunekit.features.spectrum.FakeSpectrumStore
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsRepository
 import org.lisdev.tunekit.features.tuner.FakeTunerStore
@@ -30,18 +35,26 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
-    /** ViewModel under test together with the application settings store behind it. */
-    private class Fixture(val viewModel: SettingsViewModel, val appStore: FakeAppSettingsStore)
+    /** ViewModel under test together with the stores behind it. */
+    private class Fixture(
+        val viewModel: SettingsViewModel,
+        val appStore: FakeAppSettingsStore,
+        val noiseStore: FakeNoiseMeterStore = FakeNoiseMeterStore(),
+    )
 
-    private fun TestScope.createViewModel(appStore: FakeAppSettingsStore = FakeAppSettingsStore()): Fixture {
+    private fun TestScope.createViewModel(
+        appStore: FakeAppSettingsStore = FakeAppSettingsStore(),
+        noiseStore: FakeNoiseMeterStore = FakeNoiseMeterStore(),
+    ): Fixture {
         val viewModel = SettingsViewModel(
             appSettings = AppSettingsRepository(appStore, persistScope = backgroundScope),
             spectrumRepository = SpectrumSettingsRepository(FakeSpectrumStore(), persistScope = backgroundScope),
             tunerRepository = TuningRepository(FakeTunerStore(), persistScope = backgroundScope),
             generatorRepository = GeneratorSettingsRepository(FakeGeneratorStore(), persistScope = backgroundScope),
+            noiseMeterRepository = NoiseMeterSettingsRepository(noiseStore, persistScope = backgroundScope),
             externalScope = backgroundScope,
         )
-        return Fixture(viewModel, appStore)
+        return Fixture(viewModel, appStore, noiseStore)
     }
 
     @Test
@@ -140,5 +153,42 @@ class SettingsViewModelTest {
         val saved = fixture.appStore.saves.single()
         assertEquals(AppLanguage.Russian, saved.language)
         assertEquals(NoteNaming.Solfeggio, saved.noteNaming)
+    }
+
+    @Test
+    fun noiseMeterSettingsAreLoadedAndExposed() = runTest {
+        val stored = NoiseMeterSettings(
+            weighting = FrequencyWeighting.C,
+            calibrationOffsetDb = 124f,
+            calibrated = true,
+        )
+        val fixture = createViewModel(
+            noiseStore = FakeNoiseMeterStore(NoiseMeterLoadResult.Loaded(stored)),
+        )
+        runCurrent()
+
+        assertEquals(stored, fixture.viewModel.noiseMeterSettings.value)
+    }
+
+    @Test
+    fun noiseMeterCalibrationResetAndDefaults() = runTest {
+        val stored = NoiseMeterSettings(
+            weighting = FrequencyWeighting.C,
+            calibrationOffsetDb = 124f,
+            calibrated = true,
+            lastCalibrationReferenceDb = 114f,
+        )
+        val fixture = createViewModel(
+            noiseStore = FakeNoiseMeterStore(NoiseMeterLoadResult.Loaded(stored)),
+        )
+        runCurrent()
+
+        fixture.viewModel.resetNoiseMeterCalibration()
+        assertEquals(120f, fixture.viewModel.noiseMeterSettings.value.calibrationOffsetDb)
+        assertEquals(false, fixture.viewModel.noiseMeterSettings.value.calibrated)
+        assertEquals(114f, fixture.viewModel.noiseMeterSettings.value.lastCalibrationReferenceDb)
+
+        fixture.viewModel.resetNoiseMeterToDefaults()
+        assertEquals(NoiseMeterSettings(), fixture.viewModel.noiseMeterSettings.value)
     }
 }

@@ -18,10 +18,13 @@ import org.lisdev.tunekit.core.settings.A4Reference
 import org.lisdev.tunekit.core.settings.AppLanguage
 import org.lisdev.tunekit.core.settings.AppSettingsGraph
 import org.lisdev.tunekit.core.settings.AppSettingsRepository
+import org.lisdev.tunekit.core.settings.NoiseMeterSettings
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
 import org.lisdev.tunekit.features.generator.GeneratorSettingsGraph
 import org.lisdev.tunekit.features.generator.GeneratorSettingsRepository
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterSettingsGraph
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterSettingsRepository
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsGraph
 import org.lisdev.tunekit.features.spectrum.SpectrumSettingsRepository
 import org.lisdev.tunekit.features.tuner.TunerSettingsGraph
@@ -65,6 +68,7 @@ data class SettingsUiState(
  * @param spectrumRepository Shared spectrum settings repository.
  * @param tunerRepository Shared tuner settings repository.
  * @param generatorRepository Shared generator settings repository.
+ * @param noiseMeterRepository Shared sound level meter settings repository.
  * @param externalScope Scope for background work; tests inject a test scope
  * so the ViewModel never touches `Dispatchers.Main`.
  */
@@ -73,20 +77,22 @@ class SettingsViewModel internal constructor(
     private val spectrumRepository: SpectrumSettingsRepository,
     private val tunerRepository: TuningRepository,
     private val generatorRepository: GeneratorSettingsRepository,
+    private val noiseMeterRepository: NoiseMeterSettingsRepository,
     private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
 
     /**
      * Public no-argument constructor used by the platform ViewModel
      * factory; the shared repositories are resolved from [AppSettingsGraph],
-     * [SpectrumSettingsGraph], [TunerSettingsGraph] and
-     * [GeneratorSettingsGraph].
+     * [SpectrumSettingsGraph], [TunerSettingsGraph],
+     * [GeneratorSettingsGraph] and [NoiseMeterSettingsGraph].
      */
     constructor() : this(
         appSettings = AppSettingsGraph.repository,
         spectrumRepository = SpectrumSettingsGraph.repository,
         tunerRepository = TunerSettingsGraph.repository,
         generatorRepository = GeneratorSettingsGraph.repository,
+        noiseMeterRepository = NoiseMeterSettingsGraph.repository,
     )
 
     /**
@@ -109,11 +115,15 @@ class SettingsViewModel internal constructor(
         .map { it.settings }
         .stateIn(scope, SharingStarted.Eagerly, TunerSettings())
 
+    /** Shared sound level meter settings shown in the `Noise` section. */
+    val noiseMeterSettings: StateFlow<NoiseMeterSettings> = noiseMeterRepository.settings
+
     init {
         loadAppSettings()
         scope.launch { spectrumRepository.load() }
         scope.launch { tunerRepository.load() }
         scope.launch { generatorRepository.load() }
+        scope.launch { noiseMeterRepository.load() }
     }
 
     /**
@@ -151,11 +161,35 @@ class SettingsViewModel internal constructor(
         generatorRepository.resetToDefaults()
     }
 
+    /**
+     * Applies a transformation to the sound level meter settings and
+     * persists them through the shared repository.
+     *
+     * @param transform Transformation of the noise meter settings.
+     */
+    fun updateNoiseMeterSettings(transform: (NoiseMeterSettings) -> NoiseMeterSettings) {
+        noiseMeterRepository.update(transform)
+    }
+
+    /** Restores the factory defaults of the sound level meter, including calibration. */
+    fun resetNoiseMeterToDefaults() {
+        noiseMeterRepository.resetToDefaults()
+    }
+
+    /** Resets the sound level meter calibration to `K = 120 dB`, not calibrated. */
+    fun resetNoiseMeterCalibration() {
+        noiseMeterRepository.update {
+            it.withCalibrationOffsetDb(NoiseMeterSettings.DEFAULT_CALIBRATION_OFFSET_DB)
+                .copy(calibrated = false)
+        }
+    }
+
     override fun onCleared() {
         appSettings.flush()
         spectrumRepository.flush()
         tunerRepository.flush()
         generatorRepository.flush()
+        noiseMeterRepository.flush()
         super.onCleared()
     }
 

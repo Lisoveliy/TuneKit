@@ -19,4 +19,7 @@ enum class SettingsSection(val id: String) {
 
     /** Rarely changed settings of the spectrum analyzer. */
     Spectrum("spectrum"),
+
+    /** Rarely changed settings of the sound level meter (calibration, graph window). */
+    Noise("noise"),
 }

@@ -20,14 +20,22 @@ class DestinationTest {
         assertEquals("tuner", Destination.Tuner.id)
         assertEquals("spectrum", Destination.Spectrum.id)
         assertEquals("generator", Destination.Generator.id)
+        assertEquals("noise", Destination.Noise.id)
         assertEquals("settings", Destination.Settings.id)
         assertEquals(
-            listOf(Destination.Tuner, Destination.Spectrum, Destination.Generator, Destination.Settings),
+            listOf(
+                Destination.Tuner,
+                Destination.Spectrum,
+                Destination.Generator,
+                Destination.Noise,
+                Destination.Settings,
+            ),
             Destination.all,
         )
         assertEquals(Destination.Tuner, Destination.fromId("tuner"))
         assertEquals(Destination.Spectrum, Destination.fromId("spectrum"))
         assertEquals(Destination.Generator, Destination.fromId("generator"))
+        assertEquals(Destination.Noise, Destination.fromId("noise"))
         assertEquals(Destination.Settings, Destination.fromId("settings"))
         assertEquals(Destination.Tuner, Destination.fromId("unknown"))
     }

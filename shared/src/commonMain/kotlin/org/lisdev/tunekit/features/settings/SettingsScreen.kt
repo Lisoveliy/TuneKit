@@ -45,8 +45,12 @@ import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import org.lisdev.tunekit.core.music.NoteNaming
 import org.lisdev.tunekit.core.settings.AppLanguage
+import org.lisdev.tunekit.core.settings.NoiseMeterSettings
 import org.lisdev.tunekit.core.settings.SpectrumSettings
 import org.lisdev.tunekit.core.settings.TunerSettings
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterCalibrationGuideDialog
+import org.lisdev.tunekit.features.noisemeter.NoiseMeterCalibrationOverlay
+import org.lisdev.tunekit.features.noisemeter.rememberCalibrationViewModelOrNull
 import org.lisdev.tunekit.ui.components.TuneKitButton
 import org.lisdev.tunekit.ui.theme.Gray
 import org.lisdev.tunekit.ui.theme.TuneKitTheme
@@ -150,9 +154,24 @@ internal fun rememberTunerSettingsState(): TunerSettings {
 }
 
 /**
+ * Returns the sound level meter settings for the current composition. Inside
+ * a Compose preview it returns the defaults without touching the ViewModel.
+ *
+ * @return Current sound level meter settings.
+ */
+@Composable
+internal fun rememberNoiseMeterSettingsState(): NoiseMeterSettings {
+    if (LocalInspectionMode.current) {
+        return NoiseMeterSettings()
+    }
+    val viewModel: SettingsViewModel = viewModel()
+    return viewModel.noiseMeterSettings.collectAsState().value
+}
+
+/**
  * Screen of the application settings: the general section (language, note
  * names, A4 reference, reset action, About) plus the sections of rarely
- * changed tool settings, currently the `Tuner` and `Spectrum` sections. The
+ * changed tool settings: `Tuner`, `Spectrum` and `Noise`. The
  * language, note naming convention, A4 reference and tool settings are
  * applied and persisted by [SettingsViewModel] through their shared
  * repositories. The screen scrolls to [initialSection] when it opens,
@@ -167,12 +186,17 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
     val viewModel = rememberSettingsViewModelOrNull()
     val tunerSettings = rememberTunerSettingsState()
     val spectrumSettings = rememberSpectrumSettingsState()
+    val noiseMeterSettings = rememberNoiseMeterSettingsState()
+    val calibrationViewModel = rememberCalibrationViewModelOrNull()
     var resetDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var calibrationGuideVisible by rememberSaveable { mutableStateOf(false) }
+    var calibrationOverlayVisible by rememberSaveable { mutableStateOf(false) }
 
     SettingsContent(
         state = state,
         tunerSettings = tunerSettings,
         spectrumSettings = spectrumSettings,
+        noiseMeterSettings = noiseMeterSettings,
         initialSection = initialSection,
         onLanguageSelected = { language -> viewModel?.setLanguage(language) },
         onNoteNamingSelected = { noteNaming -> viewModel?.setNoteNaming(noteNaming) },
@@ -184,6 +208,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
         },
         onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
+        onNoiseMeterUpdate = { transform -> viewModel?.updateNoiseMeterSettings(transform) },
+        onCalibrateRequest = { calibrationGuideVisible = true },
+        onResetNoiseCalibration = { viewModel?.resetNoiseMeterCalibration() },
         onResetRequest = { resetDialogVisible = true },
         modifier = modifier,
     )
@@ -196,15 +223,33 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
                 viewModel?.resetTunerToDefaults()
                 viewModel?.resetSpectrumToDefaults()
                 viewModel?.resetGeneratorToDefaults()
+                viewModel?.resetNoiseMeterToDefaults()
             },
             onDismiss = { resetDialogVisible = false },
+        )
+    }
+
+    if (calibrationGuideVisible) {
+        NoiseMeterCalibrationGuideDialog(
+            onContinue = {
+                calibrationGuideVisible = false
+                calibrationOverlayVisible = true
+            },
+            onDismiss = { calibrationGuideVisible = false },
+        )
+    }
+
+    if (calibrationOverlayVisible && calibrationViewModel != null) {
+        NoiseMeterCalibrationOverlay(
+            viewModel = calibrationViewModel,
+            onClose = { calibrationOverlayVisible = false },
         )
     }
 }
 
 /**
- * Content of the settings screen rendered from its state: the `Tuner` and
- * `Spectrum` sections come first, then the general settings: language
+ * Content of the settings screen rendered from its state: the `Tuner`,
+ * `Spectrum` and `Noise` sections come first, then the general settings: language
  * selector, note naming convention and the A4 reference calibration, then the
  * reset action and finally the About section with the application name,
  * version, copyright, license notice and website. When [initialSection] is
@@ -215,6 +260,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * @param state Current general settings state.
  * @param tunerSettings Current tuner settings.
  * @param spectrumSettings Current spectrum analyzer settings.
+ * @param noiseMeterSettings Current sound level meter settings.
  * @param initialSection Section to scroll to when the screen opens.
  * @param onLanguageSelected Callback invoked when a language is tapped.
  * @param onNoteNamingSelected Callback invoked when a note naming
@@ -225,6 +271,12 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * detection algorithm is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
  * spectrum settings.
+ * @param onNoiseMeterUpdate Callback applying a transformation to the sound
+ * level meter settings.
+ * @param onCalibrateRequest Callback invoked when the calibrate button is
+ * tapped; the caller shows the mandatory guide dialog.
+ * @param onResetNoiseCalibration Callback invoked when the calibration reset
+ * button is tapped.
  * @param onResetRequest Callback invoked when the reset button is tapped.
  * @param modifier Modifier for the content root.
  */
@@ -233,12 +285,16 @@ internal fun SettingsContent(
     state: SettingsUiState,
     tunerSettings: TunerSettings,
     spectrumSettings: SpectrumSettings,
+    noiseMeterSettings: NoiseMeterSettings,
     initialSection: SettingsSection,
     onLanguageSelected: (AppLanguage) -> Unit,
     onNoteNamingSelected: (NoteNaming) -> Unit,
     onA4Step: (Int) -> Unit,
     onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
+    onNoiseMeterUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
+    onCalibrateRequest: () -> Unit,
+    onResetNoiseCalibration: () -> Unit,
     onResetRequest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -250,7 +306,7 @@ internal fun SettingsContent(
         when (initialSection) {
             SettingsSection.General -> scrollState.scrollTo(0)
 
-            SettingsSection.Tuner, SettingsSection.Spectrum -> {
+            SettingsSection.Tuner, SettingsSection.Spectrum, SettingsSection.Noise -> {
                 val targetOffset = snapshotFlow { sectionOffsets[initialSection] }
                     .filterNotNull()
                     .first()
@@ -287,6 +343,18 @@ internal fun SettingsContent(
             onUpdate = onSpectrumUpdate,
             modifier = Modifier.onGloballyPositioned { coordinates ->
                 sectionOffsets[SettingsSection.Spectrum] = coordinates.positionInParent().y
+            },
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        NoiseMeterSettingsSection(
+            settings = noiseMeterSettings,
+            onUpdate = onNoiseMeterUpdate,
+            onCalibrate = onCalibrateRequest,
+            onResetCalibration = onResetNoiseCalibration,
+            modifier = Modifier.onGloballyPositioned { coordinates ->
+                sectionOffsets[SettingsSection.Noise] = coordinates.positionInParent().y
             },
         )
 
@@ -514,12 +582,16 @@ private fun SettingsContentPreview() {
             state = PreviewSettingsUiState,
             tunerSettings = TunerSettings(),
             spectrumSettings = SpectrumSettings(),
+            noiseMeterSettings = NoiseMeterSettings(),
             initialSection = SettingsSection.General,
             onLanguageSelected = {},
             onNoteNamingSelected = {},
             onA4Step = {},
             onTunerAlgorithmSelected = {},
             onSpectrumUpdate = {},
+            onNoiseMeterUpdate = {},
+            onCalibrateRequest = {},
+            onResetNoiseCalibration = {},
             onResetRequest = {},
             modifier = Modifier.fillMaxSize(),
         )
