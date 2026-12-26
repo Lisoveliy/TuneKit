@@ -183,8 +183,6 @@
 
     <!-- Sound level meter settings section -->
     <string name="settings_section_noise">Шумомер</string>
-    <string name="noise_graph_window">Окно графика</string>
-    <string name="noise_option_seconds">%1$d с</string>
     <string name="noise_calibration">Калибровка</string>
     <string name="noise_calibration_status_calibrated">Калибровано · K = %1$s dB</string>
     <string name="noise_calibration_status_uncalibrated">Не калибровано · K = %1$s dB</string>
@@ -212,6 +210,8 @@
     <string name="noise_stat_min">Мин</string>
     <string name="noise_stat_peak">Пик</string>
     <string name="noise_graph_description">График уровня</string>
+    <string name="noise_graph_floor_description">Нижняя граница шкалы графика</string>
+    <string name="noise_graph_window_description">Окно графика</string>
     <string name="noise_time_tick">−%1$d с</string>
     <string name="noise_meter_description">dB-метры</string>
     <string name="noise_meter_scale_spl">dB SPL</string>

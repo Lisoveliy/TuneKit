@@ -18,18 +18,35 @@ class NoiseMeterSettingsTest {
         assertEquals(FrequencyWeighting.A, settings.weighting)
         assertEquals(TimeWeighting.Fast, settings.timeWeighting)
         assertEquals(60, settings.graphWindowSeconds)
+        assertEquals(20f, settings.graphFloorDb)
         assertEquals(120f, settings.calibrationOffsetDb)
         assertFalse(settings.calibrated)
         assertEquals(94f, settings.lastCalibrationReferenceDb)
     }
 
     @Test
-    fun graphWindowAcceptsOnlySupportedOptions() {
+    fun graphWindowIsClampedToSliderRange() {
         val settings = NoiseMeterSettings()
         assertEquals(30, settings.withGraphWindowSeconds(30).graphWindowSeconds)
+        assertEquals(42, settings.withGraphWindowSeconds(42).graphWindowSeconds)
         assertEquals(120, settings.withGraphWindowSeconds(120).graphWindowSeconds)
-        assertEquals(60, settings.withGraphWindowSeconds(42).graphWindowSeconds)
-        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphWindowSeconds = 10) }
+        assertEquals(5, settings.withGraphWindowSeconds(-10).graphWindowSeconds)
+        assertEquals(120, settings.withGraphWindowSeconds(500).graphWindowSeconds)
+        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphWindowSeconds = 4) }
+        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphWindowSeconds = 121) }
+    }
+
+    @Test
+    fun graphFloorIsClampedSnappedAndValidated() {
+        val settings = NoiseMeterSettings()
+        assertEquals(35.0f, settings.withGraphFloorDb(37.3f).graphFloorDb)
+        assertEquals(25.0f, settings.withGraphFloorDb(22.6f).graphFloorDb)
+        assertEquals(20.0f, settings.withGraphFloorDb(-5f).graphFloorDb)
+        assertEquals(100.0f, settings.withGraphFloorDb(999f).graphFloorDb)
+        assertEquals(20.0f, settings.withGraphFloorDb(Float.NaN).graphFloorDb)
+        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphFloorDb = 10f) }
+        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphFloorDb = 105f) }
+        assertFailsWith<IllegalArgumentException> { NoiseMeterSettings(graphFloorDb = Float.NaN) }
     }
 
     @Test

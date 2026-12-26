@@ -78,6 +78,16 @@ class NoiseMeterFormattingTest {
         assertEquals(20f, clampSplGraphLevel(5f))
         assertEquals(85f, clampSplGraphLevel(85f))
         assertEquals(120f, clampSplGraphLevel(150f))
+        assertEquals(40f, clampSplGraphLevel(30f, minDb = 40f, maxDb = 120f))
+        assertEquals(120f, clampSplGraphLevel(130f, minDb = 40f, maxDb = 120f))
         assertEquals(80f, NoiseMeterSettings.MIN_CALIBRATION_OFFSET_DB)
+    }
+
+    @Test
+    fun graphLevelTicksEndAtTheFloor() {
+        assertEquals(listOf(120f, 100f, 80f, 60f, 40f, 20f), graphLevelTicks(20f))
+        assertEquals(listOf(120f, 100f, 80f, 60f, 40f, 25f), graphLevelTicks(25f))
+        assertEquals(listOf(120f, 100f), graphLevelTicks(100f))
+        assertEquals(listOf(120f, 100f, 80f, 60f, 40f, 20f), graphLevelTicks(5f))
     }
 }

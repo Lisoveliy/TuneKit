@@ -20,6 +20,7 @@ class NoiseMeterPersistedCodecTest {
             weighting = FrequencyWeighting.C,
             timeWeighting = TimeWeighting.Impulse,
             graphWindowSeconds = 120,
+            graphFloorDb = 60f,
             calibrationOffsetDb = 124.5f,
             calibrated = true,
             lastCalibrationReferenceDb = 114f,
@@ -56,10 +57,11 @@ class NoiseMeterPersistedCodecTest {
     @Test
     fun fieldsAreSanitizedOnDecode() {
         val decoded = NoiseMeterPersistedCodec.decode(
-            """{"settings":{"graphWindowSeconds":42,"calibrationOffsetDb":999.0,"calibrated":"yes","lastCalibrationReferenceDb":-5.0}}""",
+            """{"settings":{"graphWindowSeconds":500,"graphFloorDb":37.3,"calibrationOffsetDb":999.0,"calibrated":"yes","lastCalibrationReferenceDb":-5.0}}""",
         )
 
-        assertEquals(60, decoded?.graphWindowSeconds)
+        assertEquals(120, decoded?.graphWindowSeconds)
+        assertEquals(35f, decoded?.graphFloorDb)
         assertEquals(160f, decoded?.calibrationOffsetDb)
         assertFalse(decoded?.calibrated ?: true)
         assertEquals(40f, decoded?.lastCalibrationReferenceDb)
@@ -68,9 +70,10 @@ class NoiseMeterPersistedCodecTest {
     @Test
     fun nonFiniteCalibrationFallsBackToDefaults() {
         val decoded = NoiseMeterPersistedCodec.decode(
-            """{"settings":{"calibrationOffsetDb":"NaN","lastCalibrationReferenceDb":"Infinity","calibrated":true}}""",
+            """{"settings":{"graphFloorDb":"NaN","calibrationOffsetDb":"NaN","lastCalibrationReferenceDb":"Infinity","calibrated":true}}""",
         )
 
+        assertEquals(20f, decoded?.graphFloorDb)
         assertEquals(120f, decoded?.calibrationOffsetDb)
         assertEquals(94f, decoded?.lastCalibrationReferenceDb)
         assertTrue(decoded?.calibrated == true)

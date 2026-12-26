@@ -86,6 +86,32 @@ class NoiseMeterViewModelTest {
     }
 
     @Test
+    fun graphScaleSettersClampAndPersistThroughRepository() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture() },
+        )
+        runCurrent()
+
+        viewModel.setGraphWindowSeconds(1)
+        assertEquals(5, repository.settings.value.graphWindowSeconds)
+        viewModel.setGraphWindowSeconds(500)
+        assertEquals(120, repository.settings.value.graphWindowSeconds)
+        viewModel.setGraphWindowSeconds(42)
+        assertEquals(42, repository.settings.value.graphWindowSeconds)
+
+        viewModel.setGraphFloorDb(37.3f)
+        assertEquals(35f, repository.settings.value.graphFloorDb)
+        viewModel.setGraphFloorDb(999f)
+        assertEquals(100f, repository.settings.value.graphFloorDb)
+        viewModel.setGraphFloorDb(-10f)
+        assertEquals(20f, repository.settings.value.graphFloorDb)
+    }
+
+    @Test
     fun captureRunsOnlyWhenScreenForegroundAndPermissionAllow() = runTest {
         val session = AppAudioSession(initialForeground = true)
         val captures = mutableListOf<FakeNoiseCapture>()

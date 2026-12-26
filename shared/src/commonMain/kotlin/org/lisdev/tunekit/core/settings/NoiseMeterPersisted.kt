@@ -21,6 +21,7 @@ internal data class NoiseMeterSettingsDto(
     val weighting: String = FrequencyWeighting.A.name,
     val timeWeighting: String = TimeWeighting.Fast.name,
     val graphWindowSeconds: Int = NoiseMeterSettings.DEFAULT_GRAPH_WINDOW_SECONDS,
+    val graphFloorDb: Float = NoiseMeterSettings.DEFAULT_GRAPH_FLOOR_DB,
     val calibrationOffsetDb: Float = NoiseMeterSettings.DEFAULT_CALIBRATION_OFFSET_DB,
     val calibrated: Boolean = false,
     val lastCalibrationReferenceDb: Float = NoiseMeterSettings.DEFAULT_CALIBRATION_REFERENCE_DB,
@@ -39,9 +40,10 @@ internal data class NoiseMeterStateDto(val settings: NoiseMeterSettingsDto = Noi
  *
  * A broken document decodes to `null` so the caller never overwrites possibly
  * intact data; a single malformed or unknown field falls back to its default
- * without invalidating neighbouring fields. The graph window is kept within
- * the supported options and the calibration fields are sanitized to their
- * supported ranges and 0.1 dB precision.
+ * without invalidating neighbouring fields. The graph window and floor are
+ * clamped to their supported slider ranges (the floor also snapped to its
+ * step) and the calibration fields are sanitized to their supported ranges
+ * and 0.1 dB precision.
  */
 internal object NoiseMeterPersistedCodec {
 
@@ -84,6 +86,7 @@ internal object NoiseMeterPersistedCodec {
             weighting = settingsObject.fieldAsString("weighting", defaults.weighting),
             timeWeighting = settingsObject.fieldAsString("timeWeighting", defaults.timeWeighting),
             graphWindowSeconds = settingsObject.fieldAsInt("graphWindowSeconds", defaults.graphWindowSeconds),
+            graphFloorDb = settingsObject.fieldAsFloat("graphFloorDb", defaults.graphFloorDb),
             calibrationOffsetDb = settingsObject.fieldAsFloat("calibrationOffsetDb", defaults.calibrationOffsetDb),
             calibrated = settingsObject.fieldAsBoolean("calibrated", defaults.calibrated),
             lastCalibrationReferenceDb = settingsObject.fieldAsFloat(
@@ -119,6 +122,7 @@ private fun NoiseMeterSettings.toDto(): NoiseMeterSettingsDto = NoiseMeterSettin
     weighting = weighting.name,
     timeWeighting = timeWeighting.name,
     graphWindowSeconds = graphWindowSeconds,
+    graphFloorDb = graphFloorDb,
     calibrationOffsetDb = calibrationOffsetDb,
     calibrated = calibrated,
     lastCalibrationReferenceDb = lastCalibrationReferenceDb,
@@ -130,6 +134,7 @@ private fun NoiseMeterSettings.toDto(): NoiseMeterSettingsDto = NoiseMeterSettin
  */
 private fun NoiseMeterSettingsDto.toSettings(): NoiseMeterSettings {
     val defaults = NoiseMeterSettings()
+    val safeFloor = if (graphFloorDb.isFinite()) graphFloorDb else defaults.graphFloorDb
     val safeOffset = if (calibrationOffsetDb.isFinite()) calibrationOffsetDb else defaults.calibrationOffsetDb
     val safeReference = if (lastCalibrationReferenceDb.isFinite()) {
         lastCalibrationReferenceDb
@@ -143,6 +148,7 @@ private fun NoiseMeterSettingsDto.toSettings(): NoiseMeterSettings {
             calibrated = calibrated,
         )
         .withGraphWindowSeconds(graphWindowSeconds)
+        .withGraphFloorDb(safeFloor)
         .withCalibrationOffsetDb(safeOffset)
         .withLastCalibrationReferenceDb(safeReference)
 }

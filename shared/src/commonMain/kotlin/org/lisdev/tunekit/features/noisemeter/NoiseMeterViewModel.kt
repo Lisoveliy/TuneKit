@@ -263,6 +263,33 @@ class NoiseMeterViewModel internal constructor(
     }
 
     /**
+     * Sets the visible history window of the level graph, clamped to the
+     * supported slider range and persisted through the shared repository.
+     *
+     * @param seconds Requested graph window in seconds.
+     */
+    fun setGraphWindowSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(
+            NoiseMeterSettings.GRAPH_WINDOW_MIN_SECONDS,
+            NoiseMeterSettings.GRAPH_WINDOW_MAX_SECONDS,
+        )
+        if (repository.settings.value.graphWindowSeconds == clamped) return
+        repository.update { it.withGraphWindowSeconds(clamped) }
+    }
+
+    /**
+     * Sets the bottom of the level graph's dB SPL scale, clamped and snapped
+     * to the slider step and persisted through the shared repository.
+     *
+     * @param floorDb Requested graph scale floor in dB SPL.
+     */
+    fun setGraphFloorDb(floorDb: Float) {
+        val target = repository.settings.value.withGraphFloorDb(floorDb).graphFloorDb
+        if (repository.settings.value.graphFloorDb == target) return
+        repository.update { it.withGraphFloorDb(target) }
+    }
+
+    /**
      * Convenience entry point forwarding a permission status to the shared
      * audio session.
      *

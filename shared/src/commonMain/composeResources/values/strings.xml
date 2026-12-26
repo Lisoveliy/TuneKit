@@ -183,8 +183,6 @@
 
     <!-- Sound level meter settings section -->
     <string name="settings_section_noise">Noise meter</string>
-    <string name="noise_graph_window">Graph window</string>
-    <string name="noise_option_seconds">%1$d s</string>
     <string name="noise_calibration">Calibration</string>
     <string name="noise_calibration_status_calibrated">Calibrated · K = %1$s dB</string>
     <string name="noise_calibration_status_uncalibrated">Not calibrated · K = %1$s dB</string>
@@ -212,6 +210,8 @@
     <string name="noise_stat_min">Min</string>
     <string name="noise_stat_peak">Peak</string>
     <string name="noise_graph_description">Level graph</string>
+    <string name="noise_graph_floor_description">Graph scale floor</string>
+    <string name="noise_graph_window_description">Graph window</string>
     <string name="noise_time_tick">−%1$d s</string>
     <string name="noise_meter_description">dB meters</string>
     <string name="noise_meter_scale_spl">dB SPL</string>

@@ -226,7 +226,6 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
         },
         onTunerAlgorithmSelected = { algorithm -> viewModel?.updateTunerAlgorithm(algorithm) },
         onSpectrumUpdate = { transform -> viewModel?.updateSpectrumSettings(transform) },
-        onNoiseMeterUpdate = { transform -> viewModel?.updateNoiseMeterSettings(transform) },
         onCalibrateRequest = { calibrationGuideVisible = true },
         onResetNoiseCalibration = { viewModel?.resetNoiseMeterCalibration() },
         onResetRequest = { resetDialogVisible = true },
@@ -291,8 +290,6 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * detection algorithm is selected.
  * @param onSpectrumUpdate Callback applying a transformation to the
  * spectrum settings.
- * @param onNoiseMeterUpdate Callback applying a transformation to the sound
- * level meter settings.
  * @param onCalibrateRequest Callback invoked when the calibrate button is
  * tapped; the caller shows the mandatory guide dialog.
  * @param onResetNoiseCalibration Callback invoked when the calibration reset
@@ -313,7 +310,6 @@ internal fun SettingsContent(
     onA4Step: (Int) -> Unit,
     onTunerAlgorithmSelected: (PitchAlgorithm) -> Unit,
     onSpectrumUpdate: ((SpectrumSettings) -> SpectrumSettings) -> Unit,
-    onNoiseMeterUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
     onCalibrateRequest: () -> Unit,
     onResetNoiseCalibration: () -> Unit,
     onResetRequest: () -> Unit,
@@ -372,7 +368,6 @@ internal fun SettingsContent(
         NoiseMeterSettingsSection(
             settings = noiseMeterSettings,
             processedSource = noiseMeterProcessedSource,
-            onUpdate = onNoiseMeterUpdate,
             onCalibrate = onCalibrateRequest,
             onResetCalibration = onResetNoiseCalibration,
             modifier = Modifier.onGloballyPositioned { coordinates ->
@@ -612,7 +607,6 @@ private fun SettingsContentPreview() {
             onA4Step = {},
             onTunerAlgorithmSelected = {},
             onSpectrumUpdate = {},
-            onNoiseMeterUpdate = {},
             onCalibrateRequest = {},
             onResetNoiseCalibration = {},
             onResetRequest = {},

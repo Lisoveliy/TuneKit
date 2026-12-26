@@ -23,25 +23,22 @@ import tunekit.shared.generated.resources.noise_calibrate
 import tunekit.shared.generated.resources.noise_calibration
 import tunekit.shared.generated.resources.noise_calibration_status_calibrated
 import tunekit.shared.generated.resources.noise_calibration_status_uncalibrated
-import tunekit.shared.generated.resources.noise_graph_window
-import tunekit.shared.generated.resources.noise_option_seconds
 import tunekit.shared.generated.resources.noise_processed_source
 import tunekit.shared.generated.resources.noise_reset_calibration
 import tunekit.shared.generated.resources.settings_section_noise
 
 /**
  * Section of the global settings screen with the rarely changed sound level
- * meter settings: the visible graph window and the calibration block with
- * its status, the `Calibrate` button (which first shows the mandatory
- * instruction dialog) and the calibration reset button. Weighting, time
- * weighting, Hold and Reset live on the noise meter screen itself; manual
- * offset entry and measurement by a reference are inside the calibration
- * overlay.
+ * meter settings: the calibration block with its status, the `Calibrate`
+ * button (which first shows the mandatory instruction dialog) and the
+ * calibration reset button. Weighting, time weighting, Hold and Reset live on
+ * the noise meter screen itself; the graph time window and dB SPL scale are
+ * adjusted directly on the graph with its edge sliders; manual offset entry
+ * and measurement by a reference are inside the calibration overlay.
  *
  * @param settings Current sound level meter settings.
  * @param processedSource Whether the last capture used the processed `MIC`
  * source, shown below the calibration status.
- * @param onUpdate Callback applying a transformation to the settings.
  * @param onCalibrate Invoked when the user asks to start calibration; the
  * caller shows the mandatory guide dialog first.
  * @param onResetCalibration Invoked when the calibration should be reset to
@@ -52,15 +49,11 @@ import tunekit.shared.generated.resources.settings_section_noise
 internal fun NoiseMeterSettingsSection(
     settings: NoiseMeterSettings,
     processedSource: Boolean,
-    onUpdate: ((NoiseMeterSettings) -> NoiseMeterSettings) -> Unit,
     onCalibrate: () -> Unit,
     onResetCalibration: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sectionTitle = stringResource(Res.string.settings_section_noise)
-    val windowOptions = NoiseMeterSettings.GRAPH_WINDOW_OPTIONS.sorted().map { seconds ->
-        seconds to stringResource(Res.string.noise_option_seconds, seconds)
-    }
     val calibrationLabel = stringResource(Res.string.noise_calibration)
     val statusText = stringResource(
         if (settings.calibrated) {
@@ -73,13 +66,6 @@ internal fun NoiseMeterSettingsSection(
     Column(modifier = modifier.fillMaxWidth()) {
         SettingsSectionTitle(text = sectionTitle)
         Spacer(Modifier.height(8.dp))
-        SettingsOptionRow(
-            label = stringResource(Res.string.noise_graph_window),
-            options = windowOptions,
-            selected = settings.graphWindowSeconds,
-            onSelect = { seconds -> onUpdate { it.withGraphWindowSeconds(seconds) } },
-        )
-        Spacer(Modifier.height(12.dp))
         Text(
             text = calibrationLabel,
             color = White,

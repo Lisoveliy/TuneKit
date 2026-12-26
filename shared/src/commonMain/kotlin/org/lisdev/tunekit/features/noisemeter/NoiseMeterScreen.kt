@@ -225,16 +225,18 @@ internal fun rememberNoiseMeterViewModelOrNull(): NoiseMeterViewModel? {
 /**
  * Screen of the sound level meter tool.
  *
- * Portrait layout from top to bottom: the scrolling level history graph, the
- * large current level (with the out-of-range label to its right), the
- * horizontal dB meter pair with mode tabs (`L/R` and `dB SPL/dBFS`) and a
- * stereo channel tab row above the bars, the statistics block (`Leq`, Max,
- * Min, Peak), the A/C/Z and Fast/Slow/Impulse selectors and the Hold/Reset
- * buttons. Landscape splits into two columns: the graph on the left and the
- * scrolling values, meter, statistics and controls on the right. Capture
- * starts automatically while the screen is active and the microphone
- * permission is granted; Hold pauses measurement and Reset clears the
- * accumulated statistics.
+ * Portrait layout from top to bottom: the full-width scrolling level history
+ * graph (edge-to-edge, with invisible left and bottom edge sliders for the
+ * vertical scale floor and the visible time window), the large current level
+ * (with the out-of-range label to its right), the horizontal dB meter pair
+ * with mode tabs (`L/R` and `dB SPL/dBFS`) and a stereo channel tab row above
+ * the bars, the statistics block (`Leq`, Max, Min, Peak), the A/C/Z and
+ * Fast/Slow/Impulse selectors and the Hold/Reset buttons; everything below
+ * the graph is horizontally padded. Landscape splits into two columns: the
+ * graph on the left and the scrolling values, meter, statistics and controls
+ * on the right. Capture starts automatically while the screen is active and
+ * the microphone permission is granted; Hold pauses measurement and Reset
+ * clears the accumulated statistics.
  *
  * @param modifier Modifier for the screen root.
  */
@@ -263,15 +265,18 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(vertical = 12.dp),
             ) {
                 NoiseLevelGraph(
                     history = history,
                     nowSeconds = fastState.timestampSeconds,
                     windowSeconds = settings.graphWindowSeconds,
+                    floorDb = settings.graphFloorDb,
                     calibrationOffsetDb = settings.calibrationOffsetDb,
                     capturing = uiState.isCapturing,
                     paused = uiState.hold,
+                    onWindowSecondsChange = { seconds -> viewModel?.setGraphWindowSeconds(seconds) },
+                    onFloorDbChange = { floor -> viewModel?.setGraphFloorDb(floor) },
                     modifier = Modifier
                         .weight(0.48f)
                         .fillMaxHeight(),
@@ -281,7 +286,8 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(0.52f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(end = 12.dp),
                 ) {
                     NoiseValueBlock(
                         settings = settings,
@@ -316,46 +322,55 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
             ) {
                 NoiseLevelGraph(
                     history = history,
                     nowSeconds = fastState.timestampSeconds,
                     windowSeconds = settings.graphWindowSeconds,
+                    floorDb = settings.graphFloorDb,
                     calibrationOffsetDb = settings.calibrationOffsetDb,
                     capturing = uiState.isCapturing,
                     paused = uiState.hold,
+                    onWindowSecondsChange = { seconds -> viewModel?.setGraphWindowSeconds(seconds) },
+                    onFloorDbChange = { floor -> viewModel?.setGraphFloorDb(floor) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp),
                 )
                 Spacer(Modifier.height(8.dp))
-                NoiseValueBlock(
-                    settings = settings,
-                    levels = levels,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                NoiseDbMeters(
-                    leftLevels = fastState.left,
-                    rightLevels = fastState.right,
-                    uiState = uiState,
-                    onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
-                    onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                NoiseStatsBlock(settings = settings, levels = levels, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-                NoiseControls(
-                    settings = settings,
-                    uiState = uiState,
-                    onWeightingSelected = { viewModel?.setWeighting(it) },
-                    onTimeWeightingSelected = { viewModel?.setTimeWeighting(it) },
-                    onHoldToggle = { viewModel?.setHold(!uiState.hold) },
-                    onReset = { viewModel?.reset() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    NoiseValueBlock(
+                        settings = settings,
+                        levels = levels,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    NoiseDbMeters(
+                        leftLevels = fastState.left,
+                        rightLevels = fastState.right,
+                        uiState = uiState,
+                        onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
+                        onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    NoiseStatsBlock(settings = settings, levels = levels, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    NoiseControls(
+                        settings = settings,
+                        uiState = uiState,
+                        onWeightingSelected = { viewModel?.setWeighting(it) },
+                        onTimeWeightingSelected = { viewModel?.setTimeWeighting(it) },
+                        onHoldToggle = { viewModel?.setHold(!uiState.hold) },
+                        onReset = { viewModel?.reset() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

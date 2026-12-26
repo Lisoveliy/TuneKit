@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.features.noisemeter
 
+import org.lisdev.tunekit.core.settings.NoiseMeterSettings
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -107,12 +108,45 @@ internal fun dbfsMeterFraction(levelDbfs: Float?): Float {
 }
 
 /**
- * Clamps a level in dB SPL to the graph's fixed 20–120 dB range.
+ * Clamps a level in dB SPL to the graph's visible scale range.
  *
  * @param levelDb Level in dB SPL.
- * @return Level clamped to 20..120 dB.
+ * @param minDb Bottom of the visible graph scale.
+ * @param maxDb Top of the visible graph scale.
+ * @return Level clamped to `minDb..maxDb`.
  */
-internal fun clampSplGraphLevel(levelDb: Float): Float = levelDb.coerceIn(SPL_METER_MIN_DB, SPL_METER_MAX_DB)
+internal fun clampSplGraphLevel(
+    levelDb: Float,
+    minDb: Float = SPL_METER_MIN_DB,
+    maxDb: Float = SPL_METER_MAX_DB,
+): Float = levelDb.coerceIn(minDb, maxDb)
+
+/**
+ * Horizontal grid ticks of the noise graph's dB SPL scale, top to bottom.
+ *
+ * Ticks go every 20 dB from the fixed top [SPL_METER_MAX_DB] down toward the
+ * floor, and the floor itself is always the bottom tick (mirroring the
+ * linear dBFS grid of the spectrum graph). For example, a floor of 20 dB
+ * gives `120, 100, 80, 60, 40, 20`, while a floor of 25 dB gives
+ * `120, 100, 80, 60, 40, 25`.
+ *
+ * @param floorDb Bottom of the graph scale in dB SPL.
+ * @return Tick levels in dB SPL from top to bottom.
+ */
+internal fun graphLevelTicks(floorDb: Float): List<Float> {
+    val floor = floorDb.coerceIn(
+        NoiseMeterSettings.GRAPH_FLOOR_MIN_DB,
+        NoiseMeterSettings.GRAPH_FLOOR_MAX_DB,
+    )
+    val levels = mutableListOf<Float>()
+    var level = SPL_METER_MAX_DB
+    while (level > floor + 0.001f) {
+        levels += level
+        level -= 20f
+    }
+    levels += floor
+    return levels
+}
 
 /** Minimum of the fixed dB SPL scale (graph and dB SPL meter). */
 internal const val SPL_METER_MIN_DB: Float = 20f

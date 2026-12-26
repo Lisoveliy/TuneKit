@@ -15,8 +15,11 @@ import kotlin.math.roundToInt
  *
  * @property weighting Frequency weighting curve (A/C/Z).
  * @property timeWeighting Time weighting (Fast/Slow/Impulse).
- * @property graphWindowSeconds Visible history window of the level graph;
- * one of [GRAPH_WINDOW_OPTIONS].
+ * @property graphWindowSeconds Visible history window of the level graph in
+ * seconds, within [GRAPH_WINDOW_MIN_SECONDS]..[GRAPH_WINDOW_MAX_SECONDS].
+ * @property graphFloorDb Bottom of the graph's dB SPL scale within
+ * [GRAPH_FLOOR_MIN_DB]..[GRAPH_FLOOR_MAX_DB] snapped to [GRAPH_FLOOR_STEP_DB];
+ * the top of the scale is always [SPL_GRAPH_MAX_DB].
  * @property calibrationOffsetDb Calibration offset `K` in dB within
  * [MIN_CALIBRATION_OFFSET_DB]..[MAX_CALIBRATION_OFFSET_DB].
  * @property calibrated Whether a user calibration has been applied.
@@ -27,13 +30,18 @@ data class NoiseMeterSettings(
     val weighting: FrequencyWeighting = FrequencyWeighting.A,
     val timeWeighting: TimeWeighting = TimeWeighting.Fast,
     val graphWindowSeconds: Int = DEFAULT_GRAPH_WINDOW_SECONDS,
+    val graphFloorDb: Float = DEFAULT_GRAPH_FLOOR_DB,
     val calibrationOffsetDb: Float = DEFAULT_CALIBRATION_OFFSET_DB,
     val calibrated: Boolean = false,
     val lastCalibrationReferenceDb: Float = DEFAULT_CALIBRATION_REFERENCE_DB,
 ) {
     init {
-        require(graphWindowSeconds in GRAPH_WINDOW_OPTIONS) {
-            "Graph window $graphWindowSeconds s must be one of $GRAPH_WINDOW_OPTIONS"
+        require(graphWindowSeconds in GRAPH_WINDOW_MIN_SECONDS..GRAPH_WINDOW_MAX_SECONDS) {
+            "Graph window $graphWindowSeconds s must be within " +
+                "$GRAPH_WINDOW_MIN_SECONDS..$GRAPH_WINDOW_MAX_SECONDS"
+        }
+        require(graphFloorDb.isFinite() && graphFloorDb in GRAPH_FLOOR_RANGE) {
+            "Graph floor $graphFloorDb dB must be within $GRAPH_FLOOR_RANGE"
         }
         require(calibrationOffsetDb.isFinite() && calibrationOffsetDb in OFFSET_RANGE) {
             "Calibration offset $calibrationOffsetDb dB must be within $OFFSET_RANGE"
@@ -44,13 +52,28 @@ data class NoiseMeterSettings(
     }
 
     /**
-     * Returns a copy with a supported graph window; an unsupported value
-     * falls back to [DEFAULT_GRAPH_WINDOW_SECONDS].
+     * Returns a copy with the graph window clamped to the supported slider
+     * range [GRAPH_WINDOW_MIN_SECONDS]..[GRAPH_WINDOW_MAX_SECONDS].
      *
      * @param seconds Requested history window in seconds.
      */
     fun withGraphWindowSeconds(seconds: Int): NoiseMeterSettings =
-        copy(graphWindowSeconds = if (seconds in GRAPH_WINDOW_OPTIONS) seconds else DEFAULT_GRAPH_WINDOW_SECONDS)
+        copy(graphWindowSeconds = seconds.coerceIn(GRAPH_WINDOW_MIN_SECONDS, GRAPH_WINDOW_MAX_SECONDS))
+
+    /**
+     * Returns a copy with the graph scale floor clamped to [GRAPH_FLOOR_MIN_DB]
+     *..[GRAPH_FLOOR_MAX_DB] and snapped to [GRAPH_FLOOR_STEP_DB].
+     *
+     * @param value Requested floor in dB SPL.
+     */
+    fun withGraphFloorDb(value: Float): NoiseMeterSettings {
+        val safe = if (value.isFinite()) value else DEFAULT_GRAPH_FLOOR_DB
+        val clamped = safe.coerceIn(GRAPH_FLOOR_MIN_DB, GRAPH_FLOOR_MAX_DB)
+        val steps = ((clamped - GRAPH_FLOOR_MIN_DB) / GRAPH_FLOOR_STEP_DB).roundToInt()
+        val snapped = (GRAPH_FLOOR_MIN_DB + steps * GRAPH_FLOOR_STEP_DB)
+            .coerceIn(GRAPH_FLOOR_MIN_DB, GRAPH_FLOOR_MAX_DB)
+        return copy(graphFloorDb = snapped)
+    }
 
     /**
      * Returns a copy with the calibration offset clamped to
@@ -74,11 +97,33 @@ data class NoiseMeterSettings(
         copy(lastCalibrationReferenceDb = sanitizeReference(value))
 
     companion object {
-        /** Supported graph history windows in seconds. */
-        val GRAPH_WINDOW_OPTIONS: Set<Int> = setOf(30, 60, 120)
+        /** Lowest supported graph history window (slider bottom), seconds. */
+        const val GRAPH_WINDOW_MIN_SECONDS: Int = 5
+
+        /** Highest supported graph history window (slider top), seconds. */
+        const val GRAPH_WINDOW_MAX_SECONDS: Int = 120
 
         /** Default graph history window in seconds. */
         const val DEFAULT_GRAPH_WINDOW_SECONDS: Int = 60
+
+        /** Lowest supported bottom of the graph dB SPL scale. */
+        const val GRAPH_FLOOR_MIN_DB: Float = 20f
+
+        /** Highest supported bottom of the graph dB SPL scale (20 dB span). */
+        const val GRAPH_FLOOR_MAX_DB: Float = 100f
+
+        /** Step of the graph floor slider and of the snapped floor value, dB. */
+        const val GRAPH_FLOOR_STEP_DB: Float = 5f
+
+        /** Default bottom of the graph dB SPL scale. */
+        const val DEFAULT_GRAPH_FLOOR_DB: Float = GRAPH_FLOOR_MIN_DB
+
+        /** Fixed top of the graph dB SPL scale. */
+        const val SPL_GRAPH_MAX_DB: Float = 120f
+
+        /** Allowed range of the graph scale floor in dB SPL. */
+        val GRAPH_FLOOR_RANGE: ClosedFloatingPointRange<Float> =
+            GRAPH_FLOOR_MIN_DB..GRAPH_FLOOR_MAX_DB
 
         /** Default uncalibrated offset `K` in dB. */
         const val DEFAULT_CALIBRATION_OFFSET_DB: Float = 120f
