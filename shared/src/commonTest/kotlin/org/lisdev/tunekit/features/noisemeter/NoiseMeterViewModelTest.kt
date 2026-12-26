@@ -58,6 +58,9 @@ class NoiseMeterViewModelTest {
     private fun monoChunk(frames: Int = 512, amplitude: Float = 0.5f): StereoAudioChunk =
         StereoAudioChunk(left = sine(frames, amplitude), right = null, frameCount = frames)
 
+    private fun silenceChunk(frames: Int = 512): StereoAudioChunk =
+        StereoAudioChunk(left = FloatArray(frames), right = null, frameCount = frames)
+
     private fun stereoChunk(
         frames: Int = 512,
         leftAmplitude: Float = 0.5f,
@@ -152,6 +155,38 @@ class NoiseMeterViewModelTest {
         assertTrue(fast.leftHistory.isNotEmpty())
         assertTrue(fast.rightHistory.isEmpty())
         assertEquals(87, capture.recycled.size)
+    }
+
+    @Test
+    fun frameTimestampAdvancesDuringSilenceWithoutNewHistoryPoints() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        val capture = captures.single()
+        sendSeconds(capture, 1.0f) { monoChunk() }
+        assertTrue(viewModel.fastState.value.leftHistory.isNotEmpty())
+
+        // Long enough for the Fast-weighted level to fall below the -120 dBFS floor.
+        sendSeconds(capture, 4.0f) { silenceChunk() }
+        val silentState = viewModel.fastState.value
+        assertNull(silentState.left.currentSpl)
+        assertTrue(silentState.timestampSeconds > 4.9)
+        val historySize = silentState.leftHistory.size
+        val timestamp = silentState.timestampSeconds
+
+        sendSeconds(capture, 1.0f) { silenceChunk() }
+        val later = viewModel.fastState.value
+        assertTrue(later.timestampSeconds > timestamp + 0.9)
+        assertEquals(historySize, later.leftHistory.size)
     }
 
     @Test

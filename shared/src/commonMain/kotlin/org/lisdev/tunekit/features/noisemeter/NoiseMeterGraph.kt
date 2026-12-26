@@ -58,6 +58,9 @@ private const val MAX_AXIS_EXTRAPOLATION_SECONDS = 0.06
  * horizontal axis extrapolates smoothly between ~20 Hz frames at 60 fps.
  *
  * @param history Level history of the selected channel in dBFS, oldest first.
+ * @param nowSeconds Current measurement timestamp of the latest frame,
+ * seconds; anchors the scrolling axis even while the signal is below the
+ * floor and no new history points are added.
  * @param windowSeconds Visible history window in seconds.
  * @param calibrationOffsetDb Calibration offset `K` in dB.
  * @param capturing Whether capture is running.
@@ -68,6 +71,7 @@ private const val MAX_AXIS_EXTRAPOLATION_SECONDS = 0.06
 @Composable
 internal fun NoiseLevelGraph(
     history: PersistentList<NoiseGraphPoint>,
+    nowSeconds: Double,
     windowSeconds: Int,
     calibrationOffsetDb: Float,
     capturing: Boolean,
@@ -77,11 +81,10 @@ internal fun NoiseLevelGraph(
     val description = stringResource(Res.string.noise_graph_description)
     val maxTimeLabel = stringResource(Res.string.noise_time_tick, windowSeconds)
     val midTimeLabel = stringResource(Res.string.noise_time_tick, windowSeconds / 2)
-    val latestTimestamp = history.lastOrNull()?.timestampSeconds ?: 0.0
     val inspectionMode = LocalInspectionMode.current
     var frameTick by remember { mutableDoubleStateOf(0.0) }
 
-    LaunchedEffect(latestTimestamp, capturing, paused, inspectionMode) {
+    LaunchedEffect(nowSeconds, capturing, paused, inspectionMode) {
         frameTick = 0.0
         if (capturing && !paused && !inspectionMode) {
             var startNanos = 0L
@@ -94,7 +97,7 @@ internal fun NoiseLevelGraph(
             }
         }
     }
-    val axisNow = latestTimestamp + frameTick.coerceAtMost(MAX_AXIS_EXTRAPOLATION_SECONDS)
+    val axisNow = nowSeconds + frameTick.coerceAtMost(MAX_AXIS_EXTRAPOLATION_SECONDS)
 
     Column(
         modifier = modifier

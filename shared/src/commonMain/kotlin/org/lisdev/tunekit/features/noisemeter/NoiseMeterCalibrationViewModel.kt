@@ -381,7 +381,35 @@ class NoiseMeterCalibrationViewModel internal constructor(
         val source = activeSource
         activeSource = null
         source?.stop()
-        _uiState.update { it.copy(isCapturing = false) }
+        val wasMeasuring = _uiState.value.phase == CalibrationPhase.Measuring
+        _uiState.update { state ->
+            if (state.phase == CalibrationPhase.Measuring) {
+                state.copy(
+                    isCapturing = false,
+                    phase = CalibrationPhase.Idle,
+                    progress = 0f,
+                    result = null,
+                    liveDbfs = null,
+                    liveSpl = null,
+                )
+            } else {
+                state.copy(
+                    isCapturing = false,
+                    liveDbfs = null,
+                    liveSpl = null,
+                )
+            }
+        }
+        if (wasMeasuring) {
+            DebugTelemetry.log("noisemeter") { "calibration_cancel reason=capture_stopped" }
+        }
+        scope.launch {
+            analysisMutex.withLock {
+                measuring = false
+                measurementFrames = 0L
+                framesSincePublish = 0L
+            }
+        }
     }
 
     /** Starts a fresh capture loop on the analysis dispatcher. */
@@ -419,6 +447,19 @@ class NoiseMeterCalibrationViewModel internal constructor(
             measuring = false
             measurementFrames = 0L
             framesSincePublish = 0L
+            _uiState.update { state ->
+                if (state.phase == CalibrationPhase.Measuring) {
+                    state.copy(
+                        phase = CalibrationPhase.Idle,
+                        progress = 0f,
+                        result = null,
+                        liveDbfs = null,
+                        liveSpl = null,
+                    )
+                } else {
+                    state
+                }
+            }
         }
         val capture = captureFactory()
         activeSource = capture

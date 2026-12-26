@@ -244,6 +244,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
             ) {
                 NoiseLevelGraph(
                     history = history,
+                    nowSeconds = fastState.timestampSeconds,
                     windowSeconds = settings.graphWindowSeconds,
                     calibrationOffsetDb = settings.calibrationOffsetDb,
                     capturing = uiState.isCapturing,
@@ -298,6 +299,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
             ) {
                 NoiseLevelGraph(
                     history = history,
+                    nowSeconds = fastState.timestampSeconds,
                     windowSeconds = settings.graphWindowSeconds,
                     calibrationOffsetDb = settings.calibrationOffsetDb,
                     capturing = uiState.isCapturing,

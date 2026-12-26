@@ -226,6 +226,54 @@ class NoiseMeterCalibrationViewModelTest {
     }
 
     @Test
+    fun foregroundLossDuringMeasurementCancelsAndAllowsRepeat() = runTest {
+        val repository = newRepository()
+        val session = AppAudioSession(initialForeground = true)
+        val captures = mutableListOf<FakeNoiseCapture>()
+        val viewModel = newViewModel(
+            repository = repository,
+            audioSession = session,
+            captureFactory = { FakeNoiseCapture().also { captures += it } },
+        )
+        runCurrent()
+        repository.update { it.copy(weighting = FrequencyWeighting.Z) }
+        runCurrent()
+        activate(viewModel, session)
+        val firstCapture = captures.single()
+        sendSeconds(firstCapture, 1.0f)
+        viewModel.startMeasurement(94f)
+        runCurrent()
+        assertEquals(CalibrationPhase.Measuring, viewModel.uiState.value.phase)
+        sendSeconds(firstCapture, 0.5f)
+
+        session.setForeground(false)
+        runCurrent()
+        val cancelled = viewModel.uiState.value
+        assertFalse(cancelled.isCapturing)
+        assertEquals(CalibrationPhase.Idle, cancelled.phase)
+        assertEquals(0f, cancelled.progress)
+        assertNull(cancelled.result)
+        assertNull(cancelled.liveDbfs)
+        assertNull(cancelled.liveSpl)
+        assertTrue(firstCapture.stopped)
+
+        session.setForeground(true)
+        runCurrent()
+        assertEquals(2, captures.size)
+        assertTrue(captures[1].started)
+        assertTrue(viewModel.uiState.value.isCapturing)
+
+        sendSeconds(captures[1], 1.0f)
+        viewModel.startMeasurement(94f)
+        runCurrent()
+        sendSeconds(captures[1], 3.0f)
+        val state = viewModel.uiState.value
+        assertEquals(CalibrationPhase.Success, state.phase)
+        val result = assertNotNull(state.result)
+        assertEquals(100.0f, result.offsetDb, 0.3f)
+    }
+
+    @Test
     fun cancelMeasurementClearsProgress() = runTest {
         val repository = newRepository()
         val session = AppAudioSession(initialForeground = true)
