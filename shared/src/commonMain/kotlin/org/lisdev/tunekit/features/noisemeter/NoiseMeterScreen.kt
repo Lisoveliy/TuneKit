@@ -472,7 +472,6 @@ private fun NoiseDbMeters(
                         labelClickable = true,
                         onLabelClick = { onSelectChannel(MeterChannel.Left) },
                     )
-                    Spacer(Modifier.height(2.dp))
                     MeterIndicatorRow(
                         label = stringResource(Res.string.noise_channel_right),
                         fraction = splMeterFraction(rightLevels?.currentSpl),
@@ -512,7 +511,6 @@ private fun NoiseDbMeters(
                     labelClickable = false,
                     onLabelClick = {},
                 )
-                Spacer(Modifier.height(2.dp))
                 MeterIndicatorRow(
                     label = stringResource(Res.string.noise_meter_scale_dbfs),
                     fraction = dbfsMeterFraction(selectedLevels.currentDbfs),
@@ -549,14 +547,17 @@ private fun MeterIndicatorRow(
         null
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (labelClickable) {
             Text(
                 text = label,
                 color = if (labelSelected) White else Gray,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
                 modifier = Modifier
                     .width(60.dp)
                     .clip(RoundedCornerShape(4.dp))
@@ -565,18 +566,18 @@ private fun MeterIndicatorRow(
                         role = Role.Tab,
                         onClick = onLabelClick,
                     )
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = 4.dp)
                     .semantics { contentDescription = labelDescription ?: label },
             )
         } else {
             Text(
                 text = label,
                 color = if (labelSelected) White else Gray,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 modifier = Modifier
                     .width(60.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp),
             )
         }
         Spacer(Modifier.width(4.dp))
@@ -609,8 +610,8 @@ private fun MeterBarWithScale(
     )
     Box(
         modifier = modifier
-            .height(16.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .height(18.dp)
+            .clip(RoundedCornerShape(2.dp))
             .background(DarkGray),
     ) {
         if (animated > 0f) {
