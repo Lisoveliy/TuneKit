@@ -67,6 +67,13 @@ class NoiseMeterFormattingTest {
     }
 
     @Test
+    fun meterScaleTicksCoverKeyPoints() {
+        assertEquals(listOf(20f, 40f, 60f, 80f, 100f, 120f), meterScaleTicks(20f, 120f))
+        assertEquals(listOf(-120f, -90f, -60f, -30f, 0f), meterScaleTicks(-120f, 0f))
+        assertEquals(listOf(10f, 50f), meterScaleTicks(10f, 50f))
+    }
+
+    @Test
     fun clampsGraphLevels() {
         assertEquals(20f, clampSplGraphLevel(5f))
         assertEquals(85f, clampSplGraphLevel(85f))

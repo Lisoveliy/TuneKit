@@ -3,6 +3,7 @@ package org.lisdev.tunekit.features.noisemeter
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,19 +32,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.collections.immutable.PersistentList
@@ -94,6 +98,7 @@ import tunekit.shared.generated.resources.noise_value_description
 import tunekit.shared.generated.resources.noise_weighting_a
 import tunekit.shared.generated.resources.noise_weighting_c
 import tunekit.shared.generated.resources.noise_weighting_z
+import kotlin.math.roundToInt
 
 /** Sample settings rendered inside Compose previews. */
 private val PreviewNoiseSettings = NoiseMeterSettings(
@@ -449,7 +454,7 @@ private fun NoiseDbMeters(
                 contentPadding = PaddingValues(vertical = 4.dp),
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         when (uiState.meterDisplayMode) {
             MeterDisplayMode.LeftRight -> {
                 if (uiState.isStereo) {
@@ -467,7 +472,7 @@ private fun NoiseDbMeters(
                         labelClickable = true,
                         onLabelClick = { onSelectChannel(MeterChannel.Left) },
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     MeterIndicatorRow(
                         label = stringResource(Res.string.noise_channel_right),
                         fraction = splMeterFraction(rightLevels?.currentSpl),
@@ -507,7 +512,7 @@ private fun NoiseDbMeters(
                     labelClickable = false,
                     onLabelClick = {},
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 MeterIndicatorRow(
                     label = stringResource(Res.string.noise_meter_scale_dbfs),
                     fraction = dbfsMeterFraction(selectedLevels.currentDbfs),
@@ -560,7 +565,7 @@ private fun MeterIndicatorRow(
                         role = Role.Tab,
                         onClick = onLabelClick,
                     )
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
                     .semantics { contentDescription = labelDescription ?: label },
             )
         } else {
@@ -571,7 +576,7 @@ private fun MeterIndicatorRow(
                 maxLines = 1,
                 modifier = Modifier
                     .width(60.dp)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
         Spacer(Modifier.width(4.dp))
@@ -586,8 +591,8 @@ private fun MeterIndicatorRow(
 }
 
 /**
- * Animated green horizontal bar with the scale boundary labels overlaid on
- * top of the bar by its left and right edges.
+ * Animated green horizontal bar with the full key-point scale (labels and
+ * tick marks) overlaid on top of the bar.
  */
 @Composable
 private fun MeterBarWithScale(
@@ -616,25 +621,84 @@ private fun MeterBarWithScale(
                     .background(color),
             )
         }
-        Row(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatNoiseTick(minDb),
-                color = White.copy(alpha = 0.9f),
-                style = MaterialTheme.typography.labelSmall,
-            )
-            Text(
-                text = formatNoiseTick(maxDb),
-                color = White.copy(alpha = 0.9f),
-                style = MaterialTheme.typography.labelSmall,
-            )
+        MeterScaleOverlay(
+            minDb = minDb,
+            maxDb = maxDb,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+}
+
+/**
+ * Scale labels and tick marks overlaid on the meter bar. Key-point labels
+ * are positioned proportionally to their dB values:
+ *
+ * - dB SPL (20–120 dB): `20, 40, 60, 80, 100, 120`;
+ * - dBFS (−120…0 dBFS): `−120, −90, −60, −30, 0`.
+ *
+ * Edge labels are clamped inside the bar, intermediate ones are centered on
+ * their tick so the scale reads compactly from left to right.
+ */
+@Composable
+private fun MeterScaleOverlay(minDb: Float, maxDb: Float, modifier: Modifier = Modifier) {
+    val ticks = remember(minDb, maxDb) { meterScaleTicks(minDb, maxDb) }
+    Box(modifier = modifier) {
+        Canvas(Modifier.matchParentSize()) {
+            val span = (maxDb - minDb).coerceAtLeast(1f)
+            for (tick in ticks) {
+                val fraction = ((tick - minDb) / span).coerceIn(0f, 1f)
+                val x = size.width * fraction
+                drawLine(
+                    color = White.copy(alpha = 0.35f),
+                    start = Offset(x, size.height * 0.62f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+        }
+        Layout(
+            content = {
+                for (tick in ticks) {
+                    Text(
+                        text = formatNoiseTick(tick),
+                        color = White.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            },
+            modifier = Modifier.matchParentSize(),
+        ) { measurables, constraints ->
+            val placeables = measurables.map { it.measure(Constraints()) }
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            layout(width, height) {
+                val span = (maxDb - minDb).coerceAtLeast(1f)
+                ticks.forEachIndexed { index, tick ->
+                    val placeable = placeables[index]
+                    val fraction = ((tick - minDb) / span).coerceIn(0f, 1f)
+                    val maxX = (width - placeable.width).coerceAtLeast(0)
+                    val x = (width * fraction - placeable.width / 2f)
+                        .roundToInt()
+                        .coerceIn(0, maxX)
+                    placeable.place(x, (height - placeable.height) / 2)
+                }
+            }
         }
     }
+}
+
+/**
+ * Key-point ticks of the meter scales.
+ *
+ * @param minDb Lower scale bound.
+ * @param maxDb Upper scale bound.
+ * @return Tick values from [minDb] to [maxDb] in ascending order.
+ */
+internal fun meterScaleTicks(minDb: Float, maxDb: Float): List<Float> = when {
+    minDb == SPL_METER_MIN_DB && maxDb == SPL_METER_MAX_DB -> listOf(20f, 40f, 60f, 80f, 100f, 120f)
+    minDb == DBFS_METER_MIN_DB && maxDb == DBFS_METER_MAX_DB -> listOf(-120f, -90f, -60f, -30f, 0f)
+    else -> listOf(minDb, maxDb)
 }
 
 /**
