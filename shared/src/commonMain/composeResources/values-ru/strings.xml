@@ -187,6 +187,7 @@
     <string name="audio_source_tuner">Источник звука (тюнер)</string>
     <string name="audio_channels_tuner">Каналы (тюнер)</string>
     <string name="audio_source_spectrum">Источник звука (спектрометр)</string>
+    <string name="audio_channels_spectrum">Каналы (спектрометр)</string>
     <string name="audio_source_noise">Источник звука (шумомер)</string>
     <string name="audio_source_auto">Авто</string>
     <string name="audio_source_unprocessed">UNPROCESSED</string>

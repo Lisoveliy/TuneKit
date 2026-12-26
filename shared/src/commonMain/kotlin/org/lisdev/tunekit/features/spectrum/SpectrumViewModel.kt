@@ -101,7 +101,11 @@ class SpectrumViewModel internal constructor(
     constructor() : this(
         repository = SpectrumSettingsGraph.repository,
         captureFactory = {
-            AudioSpectrumCapture(SpectrumSettingsGraph.repository.settings.value.audioSource)
+            val settings = SpectrumSettingsGraph.repository.settings.value
+            AudioSpectrumCapture(
+                preferredSource = settings.audioSource,
+                channel = settings.audioChannel,
+            )
         },
         a4Source = AppSettingsGraph.observeA4Reference(),
         externalScope = null,

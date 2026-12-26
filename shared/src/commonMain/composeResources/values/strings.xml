@@ -187,6 +187,7 @@
     <string name="audio_source_tuner">Audio source (tuner)</string>
     <string name="audio_channels_tuner">Channels (tuner)</string>
     <string name="audio_source_spectrum">Audio source (spectrum)</string>
+    <string name="audio_channels_spectrum">Channels (spectrum)</string>
     <string name="audio_source_noise">Audio source (noise meter)</string>
     <string name="audio_source_auto">Auto</string>
     <string name="audio_source_unprocessed">UNPROCESSED</string>

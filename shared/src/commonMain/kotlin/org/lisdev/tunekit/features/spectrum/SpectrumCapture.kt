@@ -40,14 +40,18 @@ internal interface SpectrumCapture {
  * [SpectrumCapture] backed by the shared platform [AudioCapture].
  *
  * @param preferredSource Source selection preference passed to the platform
- * capture; [AudioSourcePreference.Auto] uses the automatic mono order.
+ * capture; [AudioSourcePreference.Auto] uses the automatic fallback order.
+ * @param channel Channel selection of the mono input stream: `Sum` mixes the
+ * stereo channels, `Left`/`Right` take one channel, falling back to the mono
+ * stream when stereo is unavailable.
  * @param capture Platform capture instance of this attempt.
  */
 internal class AudioSpectrumCapture(
     preferredSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    channel: AudioChannelPreference = AudioChannelPreference.Sum,
     private val capture: AudioCapture = AudioCapture(
         preferredSource = preferredSource,
-        channel = AudioChannelPreference.Mono,
+        channel = channel,
     ),
 ) : SpectrumCapture {
 

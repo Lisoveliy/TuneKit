@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
 import org.lisdev.tunekit.core.audio.AudioSourcePreference
 
 /**
@@ -29,6 +30,7 @@ internal data class SpectrumSettingsDto(
     val mapHistorySeconds: Int = SpectrumSettings.DEFAULT_MAP_HISTORY_SECONDS,
     val recordFormat: String = SpectrumRecordFormat.WavAndPng.name,
     val audioSource: String = AudioSourcePreference.Auto.name,
+    val audioChannel: String = AudioChannelPreference.Sum.name,
 )
 
 /**
@@ -109,6 +111,7 @@ internal object SpectrumPersistedCodec {
             mapHistorySeconds = historySeconds,
             recordFormat = settingsObject.fieldAsString("recordFormat", defaults.recordFormat),
             audioSource = settingsObject.fieldAsString("audioSource", defaults.audioSource),
+            audioChannel = settingsObject.fieldAsString("audioChannel", defaults.audioChannel),
         )
         dto.toSettings()
     }.getOrNull()
@@ -157,6 +160,7 @@ private fun SpectrumSettings.toDto(): SpectrumSettingsDto = SpectrumSettingsDto(
     mapHistorySeconds = mapHistorySeconds,
     recordFormat = recordFormat.name,
     audioSource = audioSource.name,
+    audioChannel = audioChannel.name,
 )
 
 /**
@@ -177,6 +181,7 @@ private fun SpectrumSettingsDto.toSettings(): SpectrumSettings {
             peakHold = enumOrDefault(peakHold, defaults.peakHold),
             recordFormat = enumOrDefault(recordFormat, defaults.recordFormat),
             audioSource = enumOrDefault(audioSource, defaults.audioSource),
+            audioChannel = enumOrDefault(audioChannel, defaults.audioChannel),
         )
         .withFloorDb(safeFloor)
         .withMapHistorySeconds(mapHistorySeconds)

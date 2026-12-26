@@ -62,6 +62,7 @@ import tunekit.shared.generated.resources.app_copyright
 import tunekit.shared.generated.resources.app_license
 import tunekit.shared.generated.resources.app_name
 import tunekit.shared.generated.resources.app_site
+import tunekit.shared.generated.resources.audio_channels_spectrum
 import tunekit.shared.generated.resources.audio_channels_tuner
 import tunekit.shared.generated.resources.audio_source_noise
 import tunekit.shared.generated.resources.audio_source_spectrum
@@ -279,8 +280,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, initialSection: SettingsSectio
  * `Spectrum` and `Noise` sections come first, then the labeled general
  * settings: language selector, note naming convention, the A4 reference
  * calibration and the per-tool microphone capture settings (audio source for
- * the tuner, spectrum and noise meter, channel selection for the tuner; the
- * dynamic description is shown only under the first one), then the reset
+ * the tuner, spectrum and noise meter, channel selection for the tuner and
+ * spectrum; the dynamic description is shown only under the first one), then
+ * the reset
  * action and finally the About section with the application name, version,
  * copyright, license notice and website. When [initialSection] is not
  * [SettingsSection.General] the content scrolls so the matching section
@@ -440,6 +442,17 @@ internal fun SettingsContent(
             label = stringResource(Res.string.audio_source_spectrum),
             source = spectrumSettings.audioSource,
             onSourceSelected = { value -> onSpectrumUpdate { it.copy(audioSource = value) } },
+        )
+
+        AudioChannelSettingRow(
+            label = stringResource(Res.string.audio_channels_spectrum),
+            channel = spectrumSettings.audioChannel,
+            options = listOf(
+                AudioChannelPreference.Sum,
+                AudioChannelPreference.Left,
+                AudioChannelPreference.Right,
+            ),
+            onChannelSelected = { value -> onSpectrumUpdate { it.copy(audioChannel = value) } },
         )
 
         AudioSourceSettingRow(

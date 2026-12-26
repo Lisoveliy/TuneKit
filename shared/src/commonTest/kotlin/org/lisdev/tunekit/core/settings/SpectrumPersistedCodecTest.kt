@@ -1,5 +1,6 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
 import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,6 +26,7 @@ class SpectrumPersistedCodecTest {
             mapHistorySeconds = 47,
             recordFormat = SpectrumRecordFormat.Png,
             audioSource = AudioSourcePreference.Mic,
+            audioChannel = AudioChannelPreference.Right,
         )
 
         val decoded = SpectrumPersistedCodec.decode(SpectrumPersistedCodec.encode(settings))
@@ -56,7 +58,7 @@ class SpectrumPersistedCodecTest {
     @Test
     fun unknownEnumNamesFallBackToDefaults() {
         val decoded = SpectrumPersistedCodec.decode(
-            """{"settings":{"viewMode":"Bogus","fftSize":"Fft1","overlap":"Half","averaging":"Fast","scale":"Bogus","peakHold":"Forever","mapHistory":"5","recordFormat":"Mp3","audioSource":"Bogus"}}""",
+            """{"settings":{"viewMode":"Bogus","fftSize":"Fft1","overlap":"Half","averaging":"Fast","scale":"Bogus","peakHold":"Forever","mapHistory":"5","recordFormat":"Mp3","audioSource":"Bogus","audioChannel":"Bogus"}}""",
         )
 
         assertEquals(SpectrumSettings(), decoded)
