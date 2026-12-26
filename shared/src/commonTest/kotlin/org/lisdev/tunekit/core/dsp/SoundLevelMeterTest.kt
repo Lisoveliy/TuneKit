@@ -219,6 +219,35 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun nearFullScalePcmBelowRailIsNotFlaggedAsClipping() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            calibrationOffsetDb = 120f,
+        )
+        val nearRail = 32_666f / 32_768f
+        val hot = FloatArray(512) { if (it % 2 == 0) nearRail else -nearRail }
+        meter.process(hot)
+        assertFalse(meter.snapshot().left.clipped)
+    }
+
+    @Test
+    fun clippingAutoClearsAfterOneSecondWithoutClippedSamples() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            calibrationOffsetDb = 120f,
+        )
+        val hot = FloatArray(512) { if (it % 2 == 0) 1.0f else -1.0f }
+        meter.process(hot)
+        assertTrue(meter.snapshot().left.clipped)
+
+        meter.process(FloatArray(44_000))
+        assertTrue(meter.snapshot().left.clipped)
+
+        meter.process(FloatArray(200))
+        assertFalse(meter.snapshot().left.clipped)
+    }
+
+    @Test
     fun stereoMeterProcessesChannelsIndependently() {
         val meter = SoundLevelMeter(
             weighting = FrequencyWeighting.Z,

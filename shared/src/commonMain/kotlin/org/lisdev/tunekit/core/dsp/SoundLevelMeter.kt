@@ -221,8 +221,14 @@ class SoundLevelMeter(
 
     /** Processes one raw sample of a single channel. */
     private fun processSample(channel: ChannelState, raw: Float) {
-        if (abs(raw) >= CLIP_THRESHOLD) {
+        if (raw <= -1f || raw >= CLIP_THRESHOLD) {
             channel.clipped = true
+            channel.clipHoldRemaining = channel.clipHoldFrames
+        } else if (channel.clipHoldRemaining > 0) {
+            channel.clipHoldRemaining -= 1
+            if (channel.clipHoldRemaining == 0) {
+                channel.clipped = false
+            }
         }
         val weighted = channel.filter.process(raw.toDouble())
         val power = weighted * weighted
@@ -268,6 +274,8 @@ class SoundLevelMeter(
         var minPower: Double = Double.POSITIVE_INFINITY
         var peakAbs: Double = 0.0
         var clipped: Boolean = false
+        val clipHoldFrames: Int = sampleRate
+        var clipHoldRemaining: Int = 0
 
         fun applyTimeWeighting(newTimeWeighting: TimeWeighting) {
             smoothingAlpha = smoothingAlpha(newTimeWeighting.attackTauSeconds, sampleRate)
@@ -291,6 +299,7 @@ class SoundLevelMeter(
             minPower = Double.POSITIVE_INFINITY
             peakAbs = 0.0
             clipped = false
+            clipHoldRemaining = 0
         }
 
         fun levels(offsetDb: Float): ChannelLevels {
@@ -326,8 +335,11 @@ class SoundLevelMeter(
         /** Sine crest factor in dB (`20·log10(√2)`), added to the sample peak level. */
         const val CREST_FACTOR_DB: Double = 3.010299956639812
 
-        /** Minimum raw sample magnitude treated as PCM clipping. */
-        const val CLIP_THRESHOLD: Float = 0.9999f
+        /**
+         * Highest positive PCM16 sample (32767/32768) treated as clipping;
+         * the negative rail is −1.0. Values below these rails are not flagged.
+         */
+        const val CLIP_THRESHOLD: Float = 32_767f / 32_768f
 
         /** Mean-square power corresponding to [MIN_DBFS] in the sine-referenced convention. */
         private const val MIN_POWER: Double = 0.5 * 1.0e-12

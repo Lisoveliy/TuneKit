@@ -39,7 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
@@ -99,6 +103,22 @@ import tunekit.shared.generated.resources.noise_weighting_a
 import tunekit.shared.generated.resources.noise_weighting_c
 import tunekit.shared.generated.resources.noise_weighting_z
 import kotlin.math.roundToInt
+
+/** Rounded only at the outer top edge of the meter pair. */
+private val MeterTopBarShape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
+
+/** Rounded only at the outer bottom edge of the meter pair. */
+private val MeterBottomBarShape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)
+
+/** Rounded on all corners for a single mono meter bar. */
+private val MeterSingleBarShape = RoundedCornerShape(2.dp)
+
+/** Green-to-yellow gradient: the further right, the yellower and slightly lighter. */
+private val MeterBarGradientColors = listOf(
+    AccentGreen,
+    Color(0xFFB4D65A),
+    Color(0xFFE8DE5A),
+)
 
 /** Sample settings rendered inside Compose previews. */
 private val PreviewNoiseSettings = NoiseMeterSettings(
@@ -463,11 +483,7 @@ private fun NoiseDbMeters(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        color = if (uiState.selectedChannel == MeterChannel.Left) {
-                            AccentGreen
-                        } else {
-                            AccentGreen.copy(alpha = 0.45f)
-                        },
+                        barShape = MeterTopBarShape,
                         labelSelected = uiState.selectedChannel == MeterChannel.Left,
                         labelClickable = true,
                         onLabelClick = { onSelectChannel(MeterChannel.Left) },
@@ -477,11 +493,7 @@ private fun NoiseDbMeters(
                         fraction = splMeterFraction(rightLevels?.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        color = if (uiState.selectedChannel == MeterChannel.Right) {
-                            AccentGreen
-                        } else {
-                            AccentGreen.copy(alpha = 0.45f)
-                        },
+                        barShape = MeterBottomBarShape,
                         labelSelected = uiState.selectedChannel == MeterChannel.Right,
                         labelClickable = true,
                         onLabelClick = { onSelectChannel(MeterChannel.Right) },
@@ -492,7 +504,7 @@ private fun NoiseDbMeters(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        color = AccentGreen,
+                        barShape = MeterSingleBarShape,
                         labelSelected = false,
                         labelClickable = false,
                         onLabelClick = {},
@@ -506,7 +518,7 @@ private fun NoiseDbMeters(
                     fraction = splMeterFraction(selectedLevels.currentSpl),
                     minDb = SPL_METER_MIN_DB,
                     maxDb = SPL_METER_MAX_DB,
-                    color = AccentGreen,
+                    barShape = MeterTopBarShape,
                     labelSelected = true,
                     labelClickable = false,
                     onLabelClick = {},
@@ -516,7 +528,7 @@ private fun NoiseDbMeters(
                     fraction = dbfsMeterFraction(selectedLevels.currentDbfs),
                     minDb = DBFS_METER_MIN_DB,
                     maxDb = DBFS_METER_MAX_DB,
-                    color = AccentGreen,
+                    barShape = MeterBottomBarShape,
                     labelSelected = true,
                     labelClickable = false,
                     onLabelClick = {},
@@ -536,7 +548,7 @@ private fun MeterIndicatorRow(
     fraction: Float,
     minDb: Float,
     maxDb: Float,
-    color: Color,
+    barShape: Shape,
     labelSelected: Boolean,
     labelClickable: Boolean,
     onLabelClick: () -> Unit,
@@ -585,22 +597,23 @@ private fun MeterIndicatorRow(
             fraction = fraction,
             minDb = minDb,
             maxDb = maxDb,
-            color = color,
+            shape = barShape,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
 /**
- * Animated green horizontal bar with the full key-point scale (labels and
- * tick marks) overlaid on top of the bar.
+ * Animated horizontal bar with the green-to-yellow gradient fill and the
+ * full key-point scale (labels and tick marks) overlaid on top of the bar.
+ * Every meter (L/R, dB SPL, dBFS) uses the same gradient.
  */
 @Composable
 private fun MeterBarWithScale(
     fraction: Float,
     minDb: Float,
     maxDb: Float,
-    color: Color,
+    shape: Shape,
     modifier: Modifier = Modifier,
 ) {
     val animated by animateFloatAsState(
@@ -611,16 +624,21 @@ private fun MeterBarWithScale(
     Box(
         modifier = modifier
             .height(18.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(shape)
             .background(DarkGray),
     ) {
-        if (animated > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .fillMaxHeight()
-                    .background(color),
-            )
+        Canvas(Modifier.matchParentSize()) {
+            if (animated > 0f) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = MeterBarGradientColors,
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(size.width * animated, size.height),
+                )
+            }
         }
         MeterScaleOverlay(
             minDb = minDb,
@@ -662,8 +680,14 @@ private fun MeterScaleOverlay(minDb: Float, maxDb: Float, modifier: Modifier = M
                 for (tick in ticks) {
                     Text(
                         text = formatNoiseTick(tick),
-                        color = White.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.labelSmall,
+                        color = White.copy(alpha = 0.95f),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.85f),
+                                offset = Offset(0f, 1f),
+                                blurRadius = 2f,
+                            ),
+                        ),
                         maxLines = 1,
                     )
                 }
