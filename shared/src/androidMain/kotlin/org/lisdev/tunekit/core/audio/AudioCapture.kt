@@ -1,8 +1,6 @@
 package org.lisdev.tunekit.core.audio
 
-import android.content.Context
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.CancellationException
@@ -16,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.lisdev.tunekit.AppContextHolder
 import org.lisdev.tunekit.core.telemetry.DebugAudioRecorder
 import org.lisdev.tunekit.core.telemetry.DebugTelemetry
 import java.util.ArrayDeque
@@ -411,13 +408,6 @@ actual class AudioCapture actual constructor(
         }
         return null
     }
-
-    /** Whether the device advertises the raw `UNPROCESSED` audio source. */
-    private fun isUnprocessedSourceSupported(): Boolean = runCatching {
-        val audioManager = AppContextHolder.context
-            .getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-    }.getOrDefault(false)
 
     /** One audio source candidate for [createRecord]. */
     private class SourceCandidate(val source: Int, val name: String)
