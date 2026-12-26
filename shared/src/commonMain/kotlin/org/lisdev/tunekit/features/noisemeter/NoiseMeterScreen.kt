@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +44,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +74,6 @@ import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.noise_channel_left
 import tunekit.shared.generated.resources.noise_channel_mono
 import tunekit.shared.generated.resources.noise_channel_right
-import tunekit.shared.generated.resources.noise_channel_select_description
 import tunekit.shared.generated.resources.noise_hold
 import tunekit.shared.generated.resources.noise_meter_description
 import tunekit.shared.generated.resources.noise_meter_mode_channels
@@ -426,15 +422,18 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
  * selector switches the display mode of the pair:
  *
  * - `L/R` shows the left and right channels in dB SPL (20–120 dB SPL
- *   scale); in stereo the `L`/`R` labels select the active channel shown by
- *   the value, statistics and graph, and in mono a single `M` bar is shown;
+ *   scale); in stereo a second underlined tab row selects the active channel
+ *   shown by the value, statistics and graph (the unselected channel bar is
+ *   dimmed), and in mono a single `M` bar is shown;
  * - `dB SPL/dBFS` shows the selected channel in dB SPL (20–120 dB SPL
  *   scale) on the upper indicator and in dBFS (−120…0 dBFS scale) on the
  *   lower indicator.
  *
- * Both indicators are filled green (the unselected channel in the `L/R`
- * mode is translucent green) and the scale boundary labels are overlaid on
- * top of the bars.
+ * All meter bars span the full available width and share the same
+ * green-to-yellow gradient; scale labels and tick marks are overlaid on top
+ * of the bars, and a thin translucent seam separates the upper and lower
+ * bars. The upper bar draws its tick marks at the bottom and the lower bar
+ * at the top, facing the seam.
  */
 @Composable
 private fun NoiseDbMeters(
@@ -478,128 +477,91 @@ private fun NoiseDbMeters(
         when (uiState.meterDisplayMode) {
             MeterDisplayMode.LeftRight -> {
                 if (uiState.isStereo) {
-                    MeterIndicatorRow(
-                        label = stringResource(Res.string.noise_channel_left),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                    ) {
+                        UnderlinedTab(
+                            label = stringResource(Res.string.noise_channel_left),
+                            selected = uiState.selectedChannel == MeterChannel.Left,
+                            onClick = { onSelectChannel(MeterChannel.Left) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            labelStyle = MaterialTheme.typography.labelMedium,
+                        )
+                        UnderlinedTab(
+                            label = stringResource(Res.string.noise_channel_right),
+                            selected = uiState.selectedChannel == MeterChannel.Right,
+                            onClick = { onSelectChannel(MeterChannel.Right) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            labelStyle = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    MeterBarWithScale(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        barShape = MeterTopBarShape,
-                        labelSelected = uiState.selectedChannel == MeterChannel.Left,
-                        labelClickable = true,
-                        onLabelClick = { onSelectChannel(MeterChannel.Left) },
+                        shape = MeterTopBarShape,
+                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Left) 1f else 0.45f,
+                        ticksAtTop = false,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    MeterIndicatorRow(
-                        label = stringResource(Res.string.noise_channel_right),
+                    MeterSeam()
+                    MeterBarWithScale(
                         fraction = splMeterFraction(rightLevels?.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        barShape = MeterBottomBarShape,
-                        labelSelected = uiState.selectedChannel == MeterChannel.Right,
-                        labelClickable = true,
-                        onLabelClick = { onSelectChannel(MeterChannel.Right) },
+                        shape = MeterBottomBarShape,
+                        fillAlpha = if (uiState.selectedChannel == MeterChannel.Right) 1f else 0.45f,
+                        ticksAtTop = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    MeterIndicatorRow(
-                        label = stringResource(Res.string.noise_channel_mono),
+                    Text(
+                        text = stringResource(Res.string.noise_channel_mono),
+                        color = Gray,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                    )
+                    MeterBarWithScale(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
-                        barShape = MeterSingleBarShape,
-                        labelSelected = false,
-                        labelClickable = false,
-                        onLabelClick = {},
+                        shape = MeterSingleBarShape,
+                        fillAlpha = 1f,
+                        ticksAtTop = false,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
             MeterDisplayMode.SplDbfs -> {
-                MeterIndicatorRow(
-                    label = stringResource(Res.string.noise_meter_scale_spl),
+                MeterBarWithScale(
                     fraction = splMeterFraction(selectedLevels.currentSpl),
                     minDb = SPL_METER_MIN_DB,
                     maxDb = SPL_METER_MAX_DB,
-                    barShape = MeterTopBarShape,
-                    labelSelected = true,
-                    labelClickable = false,
-                    onLabelClick = {},
+                    shape = MeterTopBarShape,
+                    fillAlpha = 1f,
+                    ticksAtTop = false,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                MeterIndicatorRow(
-                    label = stringResource(Res.string.noise_meter_scale_dbfs),
+                MeterSeam()
+                MeterBarWithScale(
                     fraction = dbfsMeterFraction(selectedLevels.currentDbfs),
                     minDb = DBFS_METER_MIN_DB,
                     maxDb = DBFS_METER_MAX_DB,
-                    barShape = MeterBottomBarShape,
-                    labelSelected = true,
-                    labelClickable = false,
-                    onLabelClick = {},
+                    shape = MeterBottomBarShape,
+                    fillAlpha = 1f,
+                    ticksAtTop = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-    }
-}
-
-/**
- * One horizontal green indicator row: label on the left and an animated
- * dB bar with scale boundary labels overlaid on top of the bar.
- */
-@Composable
-private fun MeterIndicatorRow(
-    label: String,
-    fraction: Float,
-    minDb: Float,
-    maxDb: Float,
-    barShape: Shape,
-    labelSelected: Boolean,
-    labelClickable: Boolean,
-    onLabelClick: () -> Unit,
-) {
-    val labelDescription = if (labelClickable) {
-        stringResource(Res.string.noise_channel_select_description, label)
-    } else {
-        null
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (labelClickable) {
-            Text(
-                text = label,
-                color = if (labelSelected) White else Gray,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                modifier = Modifier
-                    .width(60.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .selectable(
-                        selected = labelSelected,
-                        role = Role.Tab,
-                        onClick = onLabelClick,
-                    )
-                    .padding(horizontal = 4.dp)
-                    .semantics { contentDescription = labelDescription ?: label },
-            )
-        } else {
-            Text(
-                text = label,
-                color = if (labelSelected) White else Gray,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                modifier = Modifier
-                    .width(60.dp)
-                    .padding(horizontal = 4.dp),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        MeterBarWithScale(
-            fraction = fraction,
-            minDb = minDb,
-            maxDb = maxDb,
-            shape = barShape,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 
@@ -614,6 +576,8 @@ private fun MeterBarWithScale(
     minDb: Float,
     maxDb: Float,
     shape: Shape,
+    fillAlpha: Float = 1f,
+    ticksAtTop: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val animated by animateFloatAsState(
@@ -637,15 +601,31 @@ private fun MeterBarWithScale(
                     ),
                     topLeft = Offset.Zero,
                     size = Size(size.width * animated, size.height),
+                    alpha = fillAlpha,
                 )
             }
         }
         MeterScaleOverlay(
             minDb = minDb,
             maxDb = maxDb,
+            ticksAtTop = ticksAtTop,
             modifier = Modifier.matchParentSize(),
         )
     }
+}
+
+/**
+ * Thin translucent strip placed between the upper and lower meter bars so
+ * the two levels stay visually separated without a gap.
+ */
+@Composable
+private fun MeterSeam() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(White.copy(alpha = 0.22f)),
+    )
 }
 
 /**
@@ -659,18 +639,20 @@ private fun MeterBarWithScale(
  * their tick so the scale reads compactly from left to right.
  */
 @Composable
-private fun MeterScaleOverlay(minDb: Float, maxDb: Float, modifier: Modifier = Modifier) {
+private fun MeterScaleOverlay(minDb: Float, maxDb: Float, ticksAtTop: Boolean, modifier: Modifier = Modifier) {
     val ticks = remember(minDb, maxDb) { meterScaleTicks(minDb, maxDb) }
     Box(modifier = modifier) {
         Canvas(Modifier.matchParentSize()) {
             val span = (maxDb - minDb).coerceAtLeast(1f)
+            val tickStartY = if (ticksAtTop) 0f else size.height * 0.62f
+            val tickEndY = if (ticksAtTop) size.height * 0.38f else size.height
             for (tick in ticks) {
                 val fraction = ((tick - minDb) / span).coerceIn(0f, 1f)
                 val x = size.width * fraction
                 drawLine(
                     color = White.copy(alpha = 0.35f),
-                    start = Offset(x, size.height * 0.62f),
-                    end = Offset(x, size.height),
+                    start = Offset(x, tickStartY),
+                    end = Offset(x, tickEndY),
                     strokeWidth = 1.dp.toPx(),
                 )
             }
