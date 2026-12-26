@@ -462,13 +462,15 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
 }
 
 /**
- * Pair of horizontal dB meters shown under the current value. A two-tab
- * selector switches the display mode of the pair:
+ * Pair of horizontal dB meters shown under the current value, with the
+ * display-mode selector below the bars so the meters sit directly under the
+ * reading. A two-tab selector switches the display mode of the pair:
  *
  * - `L/R` shows the left and right channels in dB SPL (20–120 dB SPL
- *   scale); in stereo a second underlined tab row selects the active channel
- *   shown by the value, statistics and graph (the unselected channel bar is
- *   dimmed), and in mono a single `M` bar is shown;
+ *   scale); in stereo a second underlined tab row below the mode selector
+ *   selects the active channel shown by the value, statistics and graph (the
+ *   unselected channel bar is dimmed), and in mono a single `M` bar with a
+ *   centered `M` label is shown;
  * - `dB SPL/dBFS` shows the selected channel in dB SPL (20–120 dB SPL
  *   scale) on the upper indicator and in dBFS (−120…0 dBFS scale) on the
  *   lower indicator.
@@ -477,7 +479,9 @@ private fun NoiseValueBlock(settings: NoiseMeterSettings, levels: NoiseChannelLe
  * green-to-yellow gradient; scale labels and tick marks are overlaid on top
  * of the bars, and a thin translucent seam separates the upper and lower
  * bars. The upper bar draws its tick marks at the bottom and the lower bar
- * at the top, facing the seam.
+ * at the top, facing the seam. The mode selector stays directly below the
+ * bars in both modes; only the secondary channel row below it appears or
+ * disappears with the mode.
  */
 @Composable
 private fun NoiseDbMeters(
@@ -497,52 +501,9 @@ private fun NoiseDbMeters(
     Column(
         modifier = modifier.semantics { contentDescription = meterDescription },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-        ) {
-            UnderlinedTab(
-                label = stringResource(Res.string.noise_meter_mode_channels),
-                selected = uiState.meterDisplayMode == MeterDisplayMode.LeftRight,
-                onClick = { onDisplayModeSelected(MeterDisplayMode.LeftRight) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 4.dp),
-            )
-            UnderlinedTab(
-                label = stringResource(Res.string.noise_meter_mode_units),
-                selected = uiState.meterDisplayMode == MeterDisplayMode.SplDbfs,
-                onClick = { onDisplayModeSelected(MeterDisplayMode.SplDbfs) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(2.dp))
         when (uiState.meterDisplayMode) {
             MeterDisplayMode.LeftRight -> {
                 if (uiState.isStereo) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                    ) {
-                        UnderlinedTab(
-                            label = stringResource(Res.string.noise_channel_left),
-                            selected = uiState.selectedChannel == MeterChannel.Left,
-                            onClick = { onSelectChannel(MeterChannel.Left) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                            labelStyle = MaterialTheme.typography.labelMedium,
-                        )
-                        UnderlinedTab(
-                            label = stringResource(Res.string.noise_channel_right),
-                            selected = uiState.selectedChannel == MeterChannel.Right,
-                            onClick = { onSelectChannel(MeterChannel.Right) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                            labelStyle = MaterialTheme.typography.labelMedium,
-                        )
-                    }
                     MeterBarWithScale(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
@@ -563,15 +524,6 @@ private fun NoiseDbMeters(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    Text(
-                        text = stringResource(Res.string.noise_channel_mono),
-                        color = Gray,
-                        style = MaterialTheme.typography.labelMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                    )
                     MeterBarWithScale(
                         fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
@@ -603,6 +555,64 @@ private fun NoiseDbMeters(
                     fillAlpha = 1f,
                     ticksAtTop = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            UnderlinedTab(
+                label = stringResource(Res.string.noise_meter_mode_channels),
+                selected = uiState.meterDisplayMode == MeterDisplayMode.LeftRight,
+                onClick = { onDisplayModeSelected(MeterDisplayMode.LeftRight) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            )
+            UnderlinedTab(
+                label = stringResource(Res.string.noise_meter_mode_units),
+                selected = uiState.meterDisplayMode == MeterDisplayMode.SplDbfs,
+                onClick = { onDisplayModeSelected(MeterDisplayMode.SplDbfs) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            )
+        }
+        if (uiState.meterDisplayMode == MeterDisplayMode.LeftRight) {
+            Spacer(Modifier.height(2.dp))
+            if (uiState.isStereo) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                ) {
+                    UnderlinedTab(
+                        label = stringResource(Res.string.noise_channel_left),
+                        selected = uiState.selectedChannel == MeterChannel.Left,
+                        onClick = { onSelectChannel(MeterChannel.Left) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        labelStyle = MaterialTheme.typography.labelMedium,
+                    )
+                    UnderlinedTab(
+                        label = stringResource(Res.string.noise_channel_right),
+                        selected = uiState.selectedChannel == MeterChannel.Right,
+                        onClick = { onSelectChannel(MeterChannel.Right) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        labelStyle = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(Res.string.noise_channel_mono),
+                    color = Gray,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
                 )
             }
         }

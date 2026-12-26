@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +25,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.lisdev.tunekit.core.settings.NoiseMeterSettings
 import org.lisdev.tunekit.ui.theme.DarkGray
@@ -35,9 +34,13 @@ import org.lisdev.tunekit.ui.theme.White
 import tunekit.shared.generated.resources.Res
 import tunekit.shared.generated.resources.noise_graph_description
 import tunekit.shared.generated.resources.noise_time_tick
+import kotlin.time.TimeSource
 
-/** Maximum extrapolation of the scrolling time axis between published frames, seconds. */
-private const val MAX_AXIS_EXTRAPOLATION_SECONDS = 0.06
+/** Period of display ticks driving the smooth scroll of the graph, milliseconds. */
+private const val DISPLAY_TICK_MS = 16L
+
+/** Largest frame interval that still scrolls smoothly; larger gaps jump to the newest frame, seconds. */
+private const val MAX_SCROLL_INTERVAL_SECONDS = 0.5
 
 /** Gray color of the frame peak envelope curve, matching spectrum peak hold. */
 private val GraphPeakColor = White.copy(alpha = 0.4f)
@@ -61,6 +64,86 @@ private val GraphLabelGap = 4.dp
 private val GraphTimeLabelGap = 2.dp
 
 /**
+ * Display clock of the noise graph turning sparse published frames (~20 Hz)
+ * into a smooth scroll at the display refresh rate.
+ *
+ * The axis is advanced from the previous frame timestamp toward the newest
+ * one over the interval between the two frames, measured by a monotonic
+ * clock from the moment the newest frame arrived. The right edge therefore
+ * lags at most one frame behind the newest point: when a new point arrives
+ * it starts just outside the right edge and the new curve segment is
+ * revealed progressively instead of popping in, and no frame boundary
+ * produces a position jump (the previous frame's sweep ends exactly at the
+ * timestamp where the next one starts).
+ *
+ * Frames with the same or an earlier timestamp (repeated recompositions,
+ * timeline resets after a weighting change or a new capture session) do not
+ * advance the clock; an enormous gap (a stalled stream) jumps straight to
+ * the newest timestamp instead of sweeping over missing history.
+ *
+ * @param nowNanos Monotonic clock in nanoseconds; injectable for tests.
+ */
+internal class NoiseGraphFrameClock(private val nowNanos: () -> Long = monotonicNanos()) {
+    private var hasFrame = false
+    private var previousTimestamp = 0.0
+    private var currentTimestamp = 0.0
+    private var intervalSeconds = 0.0
+    private var frameNanos = 0L
+
+    /**
+     * Records the arrival of a published frame timestamp.
+     *
+     * @param timestampSeconds Measurement timestamp of the frame, seconds.
+     */
+    fun onNewFrame(timestampSeconds: Double) {
+        if (!timestampSeconds.isFinite() || timestampSeconds < 0.0) return
+        if (hasFrame && timestampSeconds == currentTimestamp) return
+        val nanos = nowNanos()
+        if (!hasFrame || timestampSeconds <= currentTimestamp) {
+            previousTimestamp = timestampSeconds
+            currentTimestamp = timestampSeconds
+            intervalSeconds = 0.0
+            frameNanos = nanos
+            hasFrame = true
+            return
+        }
+        val delta = timestampSeconds - currentTimestamp
+        if (delta > MAX_SCROLL_INTERVAL_SECONDS) {
+            previousTimestamp = timestampSeconds
+            currentTimestamp = timestampSeconds
+            intervalSeconds = 0.0
+        } else {
+            previousTimestamp = currentTimestamp
+            currentTimestamp = timestampSeconds
+            intervalSeconds = delta
+        }
+        frameNanos = nanos
+    }
+
+    /**
+     * Right edge of the visible time window on the smoothed frame clock,
+     * seconds. While a frame is being revealed it moves linearly from the
+     * previous frame timestamp to the newest one over one frame interval and
+     * then holds at the newest timestamp until the next frame arrives.
+     */
+    fun displayAxisSeconds(): Double {
+        if (!hasFrame) return 0.0
+        if (intervalSeconds <= 0.0) return currentTimestamp
+        val elapsed = (nowNanos() - frameNanos).coerceAtLeast(0L) / NANOS_PER_SECOND
+        return previousTimestamp + elapsed.coerceIn(0.0, intervalSeconds)
+    }
+
+    /** Latest published frame timestamp, seconds. */
+    fun latestTimestampSeconds(): Double = currentTimestamp
+}
+
+/** Creates a monotonic nanosecond clock function anchored once. */
+private fun monotonicNanos(): () -> Long {
+    val origin = TimeSource.Monotonic.markNow()
+    return { origin.elapsedNow().inWholeNanoseconds }
+}
+
+/**
  * Full-width scrolling history graph of the sound level in dB SPL.
  *
  * The graph fills the available width edge to edge; the Y-axis labels and the
@@ -75,11 +158,14 @@ private val GraphTimeLabelGap = 2.dp
  * remain visible. Points are stored in dBFS and shifted by
  * [calibrationOffsetDb] before plotting, so a calibration change relabels the
  * same history consistently. While capture is running and not paused the
- * horizontal axis extrapolates smoothly between ~20 Hz frames at 60 fps.
+ * axis scrolls smoothly at the display rate through [NoiseGraphFrameClock],
+ * revealing each new frame segment progressively instead of jumping at frame
+ * boundaries; when paused or idle it freezes at the latest timestamp.
  *
  * Two invisible edge sliders are overlaid on the graph: [NoiseGraphFloorSlider]
  * on the left edge changes the scale floor and [NoiseGraphWindowSlider] on
- * the bottom edge changes the visible time window.
+ * the bottom edge changes the visible time window. The static grid and labels
+ * are drawn in their own layer, so display ticks only redraw the curves.
  *
  * @param history Level history of the selected channel in dBFS, oldest first.
  * @param nowSeconds Current measurement timestamp of the latest frame,
@@ -128,26 +214,24 @@ internal fun NoiseLevelGraph(
     val timeLabels = remember(maxTimeLabel, midTimeLabel, labelStyle, textMeasurer) {
         listOf(maxTimeLabel, midTimeLabel, "0").map { text -> textMeasurer.measure(text, labelStyle) }
     }
-    var frameTick by remember { mutableDoubleStateOf(0.0) }
+    val clock = remember { NoiseGraphFrameClock() }
+    SideEffect { clock.onNewFrame(nowSeconds) }
+    val tick = remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(nowSeconds, capturing, paused, inspectionMode) {
-        frameTick = 0.0
+    LaunchedEffect(capturing, paused, inspectionMode) {
         if (capturing && !paused && !inspectionMode) {
-            var startNanos = 0L
             while (true) {
-                withFrameNanos { frameNanos ->
-                    if (startNanos == 0L) startNanos = frameNanos
-                    val elapsed = (frameNanos - startNanos) / NANOS_PER_SECOND
-                    frameTick = elapsed.coerceAtMost(MAX_AXIS_EXTRAPOLATION_SECONDS)
-                }
+                delay(DISPLAY_TICK_MS)
+                tick.intValue += 1
             }
         }
     }
-    val axisNow = nowSeconds + frameTick.coerceAtMost(MAX_AXIS_EXTRAPOLATION_SECONDS)
 
     Box(
         modifier = modifier.semantics { contentDescription = description },
     ) {
+        // Static grid and axis labels: cached in their own render layer and
+        // not re-recorded on display ticks.
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
             val plotLeft = GraphLeftInset.toPx()
             val plotRight = size.width - GraphRightInset.toPx()
@@ -197,6 +281,31 @@ internal fun NoiseLevelGraph(
             drawText(timeLabels[1], topLeft = Offset(midLabelX, timeLabelY))
             val zeroLabelX = (plotRight - timeLabels[2].size.width).coerceAtLeast(0f)
             drawText(timeLabels[2], topLeft = Offset(zeroLabelX, timeLabelY))
+        }
+
+        // Dynamic curves: redrawn on display ticks through [tick], reading the
+        // smoothed axis from the frame clock.
+        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
+            @Suppress("UNUSED_EXPRESSION")
+            tick.intValue
+            val plotLeft = GraphLeftInset.toPx()
+            val plotRight = size.width - GraphRightInset.toPx()
+            val plotTop = GraphTopInset.toPx()
+            val plotBottom = size.height - GraphBottomInset.toPx()
+            if (plotRight <= plotLeft || plotBottom <= plotTop) return@Canvas
+            val plotWidth = plotRight - plotLeft
+            val plotHeight = plotBottom - plotTop
+            val maxDb = NoiseMeterSettings.SPL_GRAPH_MAX_DB
+            val span = (maxDb - floor).coerceAtLeast(1f)
+            fun yFor(levelDb: Float): Float {
+                val clamped = clampSplGraphLevel(levelDb, floor, maxDb)
+                return plotTop + (maxDb - clamped) / span * plotHeight
+            }
+            val axisNow = if (capturing && !paused && !inspectionMode) {
+                clock.displayAxisSeconds()
+            } else {
+                nowSeconds
+            }
             if (history.isEmpty()) return@Canvas
             val windowStart = axisNow - windowSeconds
             val points = ArrayList<Offset>(history.size)
@@ -274,6 +383,7 @@ internal fun NoiseLevelGraph(
                 drawCircle(color = White, radius = 2.dp.toPx(), center = last)
             }
         }
+
         NoiseGraphFloorSlider(
             floorDb = floorDb,
             onFloorDbChange = onFloorDbChange,
