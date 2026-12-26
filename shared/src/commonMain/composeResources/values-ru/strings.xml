@@ -4,7 +4,7 @@
     <string name="nav_spectrum">Спектр</string>
     <string name="nav_generator">Ген</string>
     <string name="nav_noise">Шум</string>
-    <string name="settings">Настройки</string>
+    <string name="settings">Настр</string>
     <string name="menu_hidden_hint">Меню скрыто. Верните его свайпом вверх</string>
 
     <!-- Application settings screen -->
@@ -218,8 +218,8 @@
     <string name="noise_meter_description">dB-метры</string>
     <string name="noise_meter_scale_spl">dB SPL</string>
     <string name="noise_meter_scale_dbfs">dBFS</string>
-    <string name="noise_meter_mode_stereo">Стерео</string>
-    <string name="noise_meter_slot_mode_description">Индикатор: %1$s. Нажмите, чтобы изменить.</string>
+    <string name="noise_meter_mode_channels">Л/П</string>
+    <string name="noise_meter_mode_units">dB SPL/dBFS</string>
     <string name="noise_channel_left">Л</string>
     <string name="noise_channel_right">П</string>
     <string name="noise_channel_mono">М</string>

@@ -73,10 +73,10 @@ import tunekit.shared.generated.resources.noise_channel_select_description
 import tunekit.shared.generated.resources.noise_clip
 import tunekit.shared.generated.resources.noise_hold
 import tunekit.shared.generated.resources.noise_meter_description
-import tunekit.shared.generated.resources.noise_meter_mode_stereo
+import tunekit.shared.generated.resources.noise_meter_mode_channels
+import tunekit.shared.generated.resources.noise_meter_mode_units
 import tunekit.shared.generated.resources.noise_meter_scale_dbfs
 import tunekit.shared.generated.resources.noise_meter_scale_spl
-import tunekit.shared.generated.resources.noise_meter_slot_mode_description
 import tunekit.shared.generated.resources.noise_processed_source
 import tunekit.shared.generated.resources.noise_reset
 import tunekit.shared.generated.resources.noise_stat_leq_a
@@ -114,8 +114,7 @@ private val PreviewNoiseUiState = NoiseMeterUiState(
     isCapturing = true,
     isStereo = true,
     selectedChannel = MeterChannel.Left,
-    firstMeterMode = MeterSlotMode.Stereo,
-    secondMeterMode = MeterSlotMode.Spl,
+    meterDisplayMode = MeterDisplayMode.LeftRight,
 )
 
 /**
@@ -273,7 +272,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                         leftLevels = fastState.left,
                         rightLevels = fastState.right,
                         uiState = uiState,
-                        onCycleSlot = { slot -> viewModel?.cycleMeterSlot(slot) },
+                        onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
                         onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -321,7 +320,7 @@ fun NoiseMeterScreen(modifier: Modifier = Modifier) {
                     leftLevels = fastState.left,
                     rightLevels = fastState.right,
                     uiState = uiState,
-                    onCycleSlot = { slot -> viewModel?.cycleMeterSlot(slot) },
+                    onDisplayModeSelected = { mode -> viewModel?.setMeterDisplayMode(mode) },
                     onSelectChannel = { channel -> viewModel?.selectMeterChannel(channel) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -428,166 +427,126 @@ private fun NoiseValueBlock(
 }
 
 /**
- * Two horizontal dB meter indicators shown under the current value. Each
- * slot can be assigned independently by tapping its mode label, cycling
- * through `Stereo` → `dB SPL` → `dBFS` → `Stereo`:
+ * Pair of horizontal dB meters shown under the current value. A two-tab
+ * selector switches the display mode of the pair:
  *
- * - `Stereo` shows two bars for the left and right channels (one `M` bar in
- *   mono); tapping the `L`/`R` labels selects the active channel shown by the
- *   value, statistics and graph;
- * - `dB SPL` and `dBFS` show one bar of the selected channel on the fixed
- *   20–120 dB SPL or −120…0 dBFS scale.
+ * - `L/R` shows the left and right channels in dB SPL (20–120 dB SPL
+ *   scale); in stereo the `L`/`R` labels select the active channel shown by
+ *   the value, statistics and graph, and in mono a single `M` bar is shown;
+ * - `dB SPL/dBFS` shows the selected channel in dB SPL (20–120 dB SPL
+ *   scale) on the upper indicator and in dBFS (−120…0 dBFS scale) on the
+ *   lower indicator.
  *
- * The default assignment is `Stereo` for the upper slot and `dB SPL` for the
- * lower slot.
+ * Both indicators are filled green (the unselected channel in the `L/R`
+ * mode is translucent green) and the scale boundary labels are overlaid on
+ * top of the bars.
  */
 @Composable
 private fun NoiseDbMeters(
     leftLevels: NoiseChannelLevels,
     rightLevels: NoiseChannelLevels?,
     uiState: NoiseMeterUiState,
-    onCycleSlot: (MeterSlot) -> Unit,
+    onDisplayModeSelected: (MeterDisplayMode) -> Unit,
     onSelectChannel: (MeterChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val meterDescription = stringResource(Res.string.noise_meter_description)
-    Column(
-        modifier = modifier.semantics { contentDescription = meterDescription },
-    ) {
-        NoiseDbMeterSlot(
-            mode = uiState.firstMeterMode,
-            leftLevels = leftLevels,
-            rightLevels = rightLevels,
-            isStereo = uiState.isStereo,
-            selectedChannel = uiState.selectedChannel,
-            onCycleMode = { onCycleSlot(MeterSlot.First) },
-            onSelectChannel = onSelectChannel,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        NoiseDbMeterSlot(
-            mode = uiState.secondMeterMode,
-            leftLevels = leftLevels,
-            rightLevels = rightLevels,
-            isStereo = uiState.isStereo,
-            selectedChannel = uiState.selectedChannel,
-            onCycleMode = { onCycleSlot(MeterSlot.Second) },
-            onSelectChannel = onSelectChannel,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/**
- * One assignable horizontal dB meter slot with its mode label and, for the
- * stereo assignment, the L/R channel selectors.
- */
-@Composable
-private fun NoiseDbMeterSlot(
-    mode: MeterSlotMode,
-    leftLevels: NoiseChannelLevels,
-    rightLevels: NoiseChannelLevels?,
-    isStereo: Boolean,
-    selectedChannel: MeterChannel,
-    onCycleMode: () -> Unit,
-    onSelectChannel: (MeterChannel) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val modeLabel = stringResource(
-        when (mode) {
-            MeterSlotMode.Stereo -> Res.string.noise_meter_mode_stereo
-            MeterSlotMode.Spl -> Res.string.noise_meter_scale_spl
-            MeterSlotMode.Dbfs -> Res.string.noise_meter_scale_dbfs
-        },
-    )
-    val modeDescription = stringResource(Res.string.noise_meter_slot_mode_description, modeLabel)
-    val selectedLevels = if (selectedChannel == MeterChannel.Right && rightLevels != null) {
+    val selectedLevels = if (uiState.selectedChannel == MeterChannel.Right && rightLevels != null) {
         rightLevels
     } else {
         leftLevels
     }
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.semantics { contentDescription = meterDescription },
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
         ) {
-            Text(
-                text = modeLabel,
-                color = White,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(role = Role.Button, onClick = onCycleMode)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .semantics { contentDescription = modeDescription },
+            UnderlinedTab(
+                label = stringResource(Res.string.noise_meter_mode_channels),
+                selected = uiState.meterDisplayMode == MeterDisplayMode.LeftRight,
+                onClick = { onDisplayModeSelected(MeterDisplayMode.LeftRight) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 4.dp),
             )
-            Spacer(Modifier.weight(1f))
-            if (mode == MeterSlotMode.Stereo) {
-                if (isStereo) {
-                    ChannelBadge(
-                        channel = MeterChannel.Left,
-                        selected = selectedChannel == MeterChannel.Left,
-                        onSelect = onSelectChannel,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    ChannelBadge(
-                        channel = MeterChannel.Right,
-                        selected = selectedChannel == MeterChannel.Right,
-                        onSelect = onSelectChannel,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(Res.string.noise_channel_mono),
-                        color = Gray,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
-                }
-            }
+            UnderlinedTab(
+                label = stringResource(Res.string.noise_meter_mode_units),
+                selected = uiState.meterDisplayMode == MeterDisplayMode.SplDbfs,
+                onClick = { onDisplayModeSelected(MeterDisplayMode.SplDbfs) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            )
         }
-        when (mode) {
-            MeterSlotMode.Stereo -> {
-                if (isStereo) {
-                    MeterBarWithScale(
-                        segments = listOf(
-                            splMeterFraction(leftLevels.currentSpl) to
-                                if (selectedChannel == MeterChannel.Left) {
-                                    AccentGreen
-                                } else {
-                                    AccentGreen.copy(alpha = 0.45f)
-                                },
-                            splMeterFraction(rightLevels?.currentSpl) to
-                                if (selectedChannel == MeterChannel.Right) {
-                                    AccentGreen
-                                } else {
-                                    AccentGreen.copy(alpha = 0.45f)
-                                },
-                        ),
+        Spacer(Modifier.height(4.dp))
+        when (uiState.meterDisplayMode) {
+            MeterDisplayMode.LeftRight -> {
+                if (uiState.isStereo) {
+                    MeterIndicatorRow(
+                        label = stringResource(Res.string.noise_channel_left),
+                        fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
+                        color = if (uiState.selectedChannel == MeterChannel.Left) {
+                            AccentGreen
+                        } else {
+                            AccentGreen.copy(alpha = 0.45f)
+                        },
+                        labelSelected = uiState.selectedChannel == MeterChannel.Left,
+                        labelClickable = true,
+                        onLabelClick = { onSelectChannel(MeterChannel.Left) },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    MeterIndicatorRow(
+                        label = stringResource(Res.string.noise_channel_right),
+                        fraction = splMeterFraction(rightLevels?.currentSpl),
+                        minDb = SPL_METER_MIN_DB,
+                        maxDb = SPL_METER_MAX_DB,
+                        color = if (uiState.selectedChannel == MeterChannel.Right) {
+                            AccentGreen
+                        } else {
+                            AccentGreen.copy(alpha = 0.45f)
+                        },
+                        labelSelected = uiState.selectedChannel == MeterChannel.Right,
+                        labelClickable = true,
+                        onLabelClick = { onSelectChannel(MeterChannel.Right) },
                     )
                 } else {
-                    MeterBarWithScale(
-                        segments = listOf(splMeterFraction(leftLevels.currentSpl) to AccentGreen),
+                    MeterIndicatorRow(
+                        label = stringResource(Res.string.noise_channel_mono),
+                        fraction = splMeterFraction(leftLevels.currentSpl),
                         minDb = SPL_METER_MIN_DB,
                         maxDb = SPL_METER_MAX_DB,
+                        color = AccentGreen,
+                        labelSelected = false,
+                        labelClickable = false,
+                        onLabelClick = {},
                     )
                 }
             }
 
-            MeterSlotMode.Spl -> {
-                MeterBarWithScale(
-                    segments = listOf(splMeterFraction(selectedLevels.currentSpl) to AccentGreen),
+            MeterDisplayMode.SplDbfs -> {
+                MeterIndicatorRow(
+                    label = stringResource(Res.string.noise_meter_scale_spl),
+                    fraction = splMeterFraction(selectedLevels.currentSpl),
                     minDb = SPL_METER_MIN_DB,
                     maxDb = SPL_METER_MAX_DB,
+                    color = AccentGreen,
+                    labelSelected = true,
+                    labelClickable = false,
+                    onLabelClick = {},
                 )
-            }
-
-            MeterSlotMode.Dbfs -> {
-                MeterBarWithScale(
-                    segments = listOf(dbfsMeterFraction(selectedLevels.currentDbfs) to AccentGreen),
+                Spacer(Modifier.height(4.dp))
+                MeterIndicatorRow(
+                    label = stringResource(Res.string.noise_meter_scale_dbfs),
+                    fraction = dbfsMeterFraction(selectedLevels.currentDbfs),
                     minDb = DBFS_METER_MIN_DB,
                     maxDb = DBFS_METER_MAX_DB,
+                    color = AccentGreen,
+                    labelSelected = true,
+                    labelClickable = false,
+                    onLabelClick = {},
                 )
             }
         }
@@ -595,58 +554,97 @@ private fun NoiseDbMeterSlot(
 }
 
 /**
- * Selectable L/R channel label of the stereo meter slot; the selected
- * channel is highlighted white and drives the value, statistics and graph.
+ * One horizontal green indicator row: label on the left and an animated
+ * dB bar with scale boundary labels overlaid on top of the bar.
  */
 @Composable
-private fun ChannelBadge(channel: MeterChannel, selected: Boolean, onSelect: (MeterChannel) -> Unit) {
-    val label = stringResource(
-        if (channel == MeterChannel.Left) Res.string.noise_channel_left else Res.string.noise_channel_right,
-    )
-    val description = stringResource(Res.string.noise_channel_select_description, label)
-    Text(
-        text = label,
-        color = if (selected) White else Gray,
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = { onSelect(channel) },
+private fun MeterIndicatorRow(
+    label: String,
+    fraction: Float,
+    minDb: Float,
+    maxDb: Float,
+    color: Color,
+    labelSelected: Boolean,
+    labelClickable: Boolean,
+    onLabelClick: () -> Unit,
+) {
+    val labelDescription = if (labelClickable) {
+        stringResource(Res.string.noise_channel_select_description, label)
+    } else {
+        null
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (labelClickable) {
+            Text(
+                text = label,
+                color = if (labelSelected) White else Gray,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier
+                    .width(60.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .selectable(
+                        selected = labelSelected,
+                        role = Role.Tab,
+                        onClick = onLabelClick,
+                    )
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .semantics { contentDescription = labelDescription ?: label },
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .semantics { contentDescription = description },
-    )
+        } else {
+            Text(
+                text = label,
+                color = if (labelSelected) White else Gray,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                modifier = Modifier
+                    .width(60.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        MeterBarWithScale(
+            fraction = fraction,
+            minDb = minDb,
+            maxDb = maxDb,
+            color = color,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /**
- * One green horizontal meter bar (or two stacked bars for the stereo mode)
- * with the scale boundary labels overlaid on top of the bars.
- *
- * @param segments Fill fractions in `0..1` paired with their fill colors;
- * one segment for single-channel modes, two for stereo L/R.
- * @param minDb Lower scale bound label.
- * @param maxDb Upper scale bound label.
+ * Animated green horizontal bar with the scale boundary labels overlaid on
+ * top of the bar by its left and right edges.
  */
 @Composable
-private fun MeterBarWithScale(segments: List<Pair<Float, Color>>, minDb: Float, maxDb: Float) {
-    val segmentHeight = if (segments.size > 1) 7.dp else 18.dp
+private fun MeterBarWithScale(
+    fraction: Float,
+    minDb: Float,
+    maxDb: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val animated by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 80, easing = LinearEasing),
+        label = "noiseMeterBar",
+    )
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(18.dp),
+        modifier = modifier
+            .height(16.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(DarkGray),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            segments.forEachIndexed { index, (fraction, color) ->
-                if (index > 0) {
-                    Spacer(Modifier.height(2.dp))
-                }
-                MeterBar(fraction = fraction, height = segmentHeight, color = color)
-            }
+        if (animated > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animated)
+                    .fillMaxHeight()
+                    .background(color),
+            )
         }
         Row(
             modifier = Modifier
@@ -664,34 +662,6 @@ private fun MeterBarWithScale(segments: List<Pair<Float, Color>>, minDb: Float, 
                 text = formatNoiseTick(maxDb),
                 color = White.copy(alpha = 0.9f),
                 style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-/**
- * Animated green horizontal fill bar of one meter segment.
- */
-@Composable
-private fun MeterBar(fraction: Float, height: Dp, color: Color) {
-    val animated by animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 80, easing = LinearEasing),
-        label = "noiseMeterBar",
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(3.dp))
-            .background(DarkGray),
-    ) {
-        if (animated > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .fillMaxHeight()
-                    .background(color),
             )
         }
     }

@@ -125,7 +125,7 @@
 - [x] DSP: фильтры A/C/Z по IEC 61672-1, временное взвешивание Fast/Slow/Impulse, `Leq`/`Max`/`Min`/`Peak`, клиппинг, калибровочное смещение `K`, обработка моно и стерео
 - [x] Аудио: `StereoAudioCapture` (стерео с fallback на моно), жизненный цикл через `AppAudioSession`/`ScreenActivationAware`, телеметрия `noisemeter`
 - [x] Хранение: отдельный DataStore `noisemeter.preferences_pb` с persistence-gate, секция `Noise` в общем `Settings` (окно графика, калибровка), сброс всех настроек
-- [x] UI: вкладка `Noise`/«Шум», график 20–120 дБ SPL, два назначаемых горизонтальных dB-метра (`Stereo` L/R, `dB SPL`, `dBFS` по тапу), статистика, A/C/Z, Fast/Slow/Impulse, Hold/Reset, адаптив портрет/ландшафт
+- [x] UI: вкладка `Noise`/«Шум», график 20–120 дБ SPL, пара зелёных горизонтальных dB-метров с режимом `L/R` (dB SPL) или `dB SPL/dBFS` и подписями шкалы поверх полос, статистика, A/C/Z, Fast/Slow/Impulse, Hold/Reset, адаптив портрет/ландшафт
 - [x] Калибровка: обязательное поясняющее окно перед каждым запуском, оверлей с окном 3 с и проверкой стабильности, ручной ввод `K`, сброс калибровки
 - [x] Локализация en/ru, тесты DSP/настроек/ViewModel/калибровки, `ktlintCheck`, `:shared:allTests` и `:androidApp:assembleDebug` зелёные
 

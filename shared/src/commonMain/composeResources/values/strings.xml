@@ -4,7 +4,7 @@
     <string name="nav_spectrum">Spectrum</string>
     <string name="nav_generator">Gen</string>
     <string name="nav_noise">Noise</string>
-    <string name="settings">Settings</string>
+    <string name="settings">Set</string>
     <string name="menu_hidden_hint">Menu hidden. Swipe up to bring it back</string>
 
     <!-- Application settings screen -->
@@ -218,8 +218,8 @@
     <string name="noise_meter_description">dB meters</string>
     <string name="noise_meter_scale_spl">dB SPL</string>
     <string name="noise_meter_scale_dbfs">dBFS</string>
-    <string name="noise_meter_mode_stereo">Stereo</string>
-    <string name="noise_meter_slot_mode_description">Meter display: %1$s. Tap to change.</string>
+    <string name="noise_meter_mode_channels">L/R</string>
+    <string name="noise_meter_mode_units">dB SPL/dBFS</string>
     <string name="noise_channel_left">L</string>
     <string name="noise_channel_right">R</string>
     <string name="noise_channel_mono">M</string>

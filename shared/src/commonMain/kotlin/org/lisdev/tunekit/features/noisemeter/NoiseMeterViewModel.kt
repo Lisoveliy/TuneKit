@@ -244,33 +244,14 @@ class NoiseMeterViewModel internal constructor(
     }
 
     /**
-     * Cycles the assignment of one horizontal dB meter slot through
-     * [MeterSlotMode.Stereo], [MeterSlotMode.Spl] and [MeterSlotMode.Dbfs].
+     * Switches the display mode of the pair of horizontal dB meters.
      *
-     * @param slot Meter slot to reassign.
+     * @param mode New meter pair display mode.
      */
-    fun cycleMeterSlot(slot: MeterSlot) {
-        val state = _uiState.value
-        when (slot) {
-            MeterSlot.First -> {
-                val next = nextMeterMode(state.firstMeterMode)
-                _uiState.update { it.copy(firstMeterMode = next) }
-                DebugTelemetry.log("noisemeter") { "meter_slot=first mode=$next" }
-            }
-
-            MeterSlot.Second -> {
-                val next = nextMeterMode(state.secondMeterMode)
-                _uiState.update { it.copy(secondMeterMode = next) }
-                DebugTelemetry.log("noisemeter") { "meter_slot=second mode=$next" }
-            }
-        }
-    }
-
-    /** Returns the next assignment in the cycle Stereo → dB SPL → dBFS → Stereo. */
-    private fun nextMeterMode(mode: MeterSlotMode): MeterSlotMode = when (mode) {
-        MeterSlotMode.Stereo -> MeterSlotMode.Spl
-        MeterSlotMode.Spl -> MeterSlotMode.Dbfs
-        MeterSlotMode.Dbfs -> MeterSlotMode.Stereo
+    fun setMeterDisplayMode(mode: MeterDisplayMode) {
+        if (_uiState.value.meterDisplayMode == mode) return
+        _uiState.update { it.copy(meterDisplayMode = mode) }
+        DebugTelemetry.log("noisemeter") { "meter_mode=$mode" }
     }
 
     /**

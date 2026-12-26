@@ -14,25 +14,13 @@ enum class MeterChannel {
     Right,
 }
 
-/** Assignment of one of the two horizontal dB meter slots. */
-enum class MeterSlotMode {
-    /** Stereo view: two bars for the left and right channels (or one mono bar). */
-    Stereo,
+/** Display mode of the pair of horizontal dB meters under the current value. */
+enum class MeterDisplayMode {
+    /** Two indicators show the left and right channels in dB SPL. */
+    LeftRight,
 
-    /** Current selected-channel level in dB SPL with the calibration offset. */
-    Spl,
-
-    /** Current selected-channel level in dBFS (sine-referenced). */
-    Dbfs,
-}
-
-/** One of the two assignable horizontal dB meter slots under the value. */
-enum class MeterSlot {
-    /** Upper meter slot. */
-    First,
-
-    /** Lower meter slot. */
-    Second,
+    /** Two indicators show the selected channel in dB SPL and dBFS. */
+    SplDbfs,
 }
 
 /**
@@ -82,11 +70,13 @@ data class NoiseGraphPoint(val timestampSeconds: Double, val levelDbfs: Float)
  * @property hold Whether measurement is paused and the displayed value,
  * statistics and graph are frozen.
  * @property isStereo Whether the active capture stream has two channels.
- * @property selectedChannel Channel shown by the value, statistics and
- * graph; in mono it always stays [MeterChannel.Left]. In the stereo meter
- * slot tapping the `L`/`R` labels selects the active channel.
- * @property firstMeterMode Assignment of the upper horizontal meter slot.
- * @property secondMeterMode Assignment of the lower horizontal meter slot.
+ * @property selectedChannel Channel shown by the value, statistics, graph
+ * and the `dB SPL`/`dBFS` meter mode; in mono it always stays
+ * [MeterChannel.Left]. In the `L/R` meter mode tapping the `L`/`R` labels
+ * selects the active channel.
+ * @property meterDisplayMode Display mode of the pair of horizontal dB
+ * meters: left/right channels in dB SPL or dB SPL/dBFS of the selected
+ * channel.
  * @property processedSource Whether the active capture fell back to a
  * processed audio source (not `UNPROCESSED`), whose AGC or noise suppression
  * may skew the measured level.
@@ -98,8 +88,7 @@ data class NoiseMeterUiState(
     val hold: Boolean = false,
     val isStereo: Boolean = false,
     val selectedChannel: MeterChannel = MeterChannel.Left,
-    val firstMeterMode: MeterSlotMode = MeterSlotMode.Stereo,
-    val secondMeterMode: MeterSlotMode = MeterSlotMode.Spl,
+    val meterDisplayMode: MeterDisplayMode = MeterDisplayMode.LeftRight,
     val processedSource: Boolean = false,
 )
 

@@ -216,8 +216,7 @@ class NoiseMeterViewModelTest {
         assertTrue(fast.rightHistory.isNotEmpty())
         val frameIndexBefore = fast.frameIndex
 
-        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.firstMeterMode)
-        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.secondMeterMode)
+        assertEquals(MeterDisplayMode.LeftRight, viewModel.uiState.value.meterDisplayMode)
 
         viewModel.selectMeterChannel(MeterChannel.Right)
         assertEquals(MeterChannel.Right, viewModel.uiState.value.selectedChannel)
@@ -225,19 +224,10 @@ class NoiseMeterViewModelTest {
         viewModel.selectMeterChannel(MeterChannel.Left)
         assertEquals(MeterChannel.Left, viewModel.uiState.value.selectedChannel)
 
-        viewModel.cycleMeterSlot(MeterSlot.First)
-        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.firstMeterMode)
-        viewModel.cycleMeterSlot(MeterSlot.First)
-        assertEquals(MeterSlotMode.Dbfs, viewModel.uiState.value.firstMeterMode)
-        viewModel.cycleMeterSlot(MeterSlot.First)
-        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.firstMeterMode)
-
-        viewModel.cycleMeterSlot(MeterSlot.Second)
-        assertEquals(MeterSlotMode.Dbfs, viewModel.uiState.value.secondMeterMode)
-        viewModel.cycleMeterSlot(MeterSlot.Second)
-        assertEquals(MeterSlotMode.Stereo, viewModel.uiState.value.secondMeterMode)
-        viewModel.cycleMeterSlot(MeterSlot.Second)
-        assertEquals(MeterSlotMode.Spl, viewModel.uiState.value.secondMeterMode)
+        viewModel.setMeterDisplayMode(MeterDisplayMode.SplDbfs)
+        assertEquals(MeterDisplayMode.SplDbfs, viewModel.uiState.value.meterDisplayMode)
+        viewModel.setMeterDisplayMode(MeterDisplayMode.LeftRight)
+        assertEquals(MeterDisplayMode.LeftRight, viewModel.uiState.value.meterDisplayMode)
         assertEquals(frameIndexBefore, viewModel.fastState.value.frameIndex)
         assertEquals(leftSpl, viewModel.fastState.value.left.currentSpl!!, 0.001f)
     }
