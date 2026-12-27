@@ -41,6 +41,30 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun minIgnoresStartupRiseFromZeroAndFromSilence() {
+        fun quietMeter() = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            timeWeighting = TimeWeighting.Fast,
+            calibrationOffsetDb = 105f,
+        )
+
+        val fromStart = quietMeter()
+        fromStart.process(sine(amplitude = 0.0003f, frames = 44_100))
+        val started = fromStart.snapshot().left
+        val startedMin = assertNotNull(started.minSpl)
+        assertTrue(startedMin > 0f, "Min after start was $startedMin dB SPL")
+        assertTrue(started.currentSpl!! - startedMin < 3f)
+
+        val afterSilence = quietMeter()
+        afterSilence.process(FloatArray(44_100))
+        afterSilence.process(sine(amplitude = 0.0003f, frames = 44_100))
+        val resumed = afterSilence.snapshot().left
+        val resumedMin = assertNotNull(resumed.minSpl)
+        assertTrue(resumedMin > 0f, "Min after silence was $resumedMin dB SPL")
+        assertTrue(resumed.currentSpl!! - resumedMin < 3f)
+    }
+
+    @Test
     fun peakCarriesSineCrestFactor() {
         val meter = SoundLevelMeter(
             weighting = FrequencyWeighting.Z,

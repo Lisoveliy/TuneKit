@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Time weighting of the sound level meter according to IEC 61672-1.
@@ -290,7 +291,16 @@ class SoundLevelMeter(
         val timePower = channel.timePower
         if (timePower >= MIN_POWER) {
             if (timePower > channel.maxPower) channel.maxPower = timePower
-            if (timePower < channel.minPower) channel.minPower = timePower
+            // Skip the artificial rise from zero/below-floor for Min: it is
+            // only recorded after one attack time constant of a valid level,
+            // so the startup transient cannot latch a near-floor minimum.
+            if (channel.minWarmupRemaining > 0) {
+                channel.minWarmupRemaining -= 1
+            } else if (timePower < channel.minPower) {
+                channel.minPower = timePower
+            }
+        } else {
+            channel.minWarmupRemaining = channel.minWarmupFrames
         }
         channel.energySum += power
         channel.energySamples += 1L
@@ -323,10 +333,18 @@ class SoundLevelMeter(
         val clipHoldFrames: Int = sampleRate
         var clipHoldRemaining: Int = 0
 
+        /** Attack time constant of the selected weighting in samples. */
+        var minWarmupFrames: Int = attackTauFrames(timeWeighting, sampleRate)
+
+        /** Valid-level samples still required before Min starts tracking. */
+        var minWarmupRemaining: Int = minWarmupFrames
+
         fun applyTimeWeighting(newTimeWeighting: TimeWeighting) {
             smoothingAlpha = smoothingAlpha(newTimeWeighting.attackTauSeconds, sampleRate)
             attackAlpha = smoothingAlpha(newTimeWeighting.attackTauSeconds, sampleRate)
             decayAlpha = smoothingAlpha(newTimeWeighting.decayTauSeconds, sampleRate)
+            minWarmupFrames = attackTauFrames(newTimeWeighting, sampleRate)
+            minWarmupRemaining = 0
             maxPower = Double.NEGATIVE_INFINITY
             minPower = Double.POSITIVE_INFINITY
         }
@@ -347,6 +365,7 @@ class SoundLevelMeter(
             framePeakAbs = 0.0
             clipped = false
             clipHoldRemaining = 0
+            minWarmupRemaining = if (timePower >= MIN_POWER) 0 else minWarmupFrames
         }
 
         fun levels(offsetDb: Float): ChannelLevels {
@@ -400,6 +419,10 @@ class SoundLevelMeter(
         /** Computes the one-pole smoothing coefficient for a time constant. */
         private fun smoothingAlpha(tauSeconds: Double, sampleRate: Int): Double =
             1.0 - exp(-1.0 / (sampleRate * tauSeconds))
+
+        /** Attack time constant in whole samples, at least one. */
+        private fun attackTauFrames(timeWeighting: TimeWeighting, sampleRate: Int): Int =
+            (timeWeighting.attackTauSeconds * sampleRate).roundToInt().coerceAtLeast(1)
 
         /** Converts a mean-square power to dBFS, or `null` below the floor. */
         private fun dbfsFromPower(power: Double): Float? {
