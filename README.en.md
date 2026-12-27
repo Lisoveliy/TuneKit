@@ -19,7 +19,7 @@ A set of sound tools for Android.
   <tr>
     <td align="center"><img src="docs/screenshots/en/generator-synth.png" width="260" alt="Generator: synth"><br><sub>Generator: synth</sub></td>
     <td align="center"><img src="docs/screenshots/en/settings.png" width="260" alt="Settings"><br><sub>Settings</sub></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/en/noisemeter.png" width="260" alt="Sound level meter"><br><sub>Sound level meter</sub></td>
   </tr>
 </table>
 
