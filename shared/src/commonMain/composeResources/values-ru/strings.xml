@@ -213,9 +213,9 @@
     <string name="noise_weighting_a">A</string>
     <string name="noise_weighting_c">C</string>
     <string name="noise_weighting_z">Z</string>
-    <string name="noise_time_fast">Быстр</string>
-    <string name="noise_time_slow">Медл</string>
-    <string name="noise_time_impulse">Имп</string>
+    <string name="noise_time_fast">Быстр (%1$d мс)</string>
+    <string name="noise_time_slow">Медл (%1$d с)</string>
+    <string name="noise_time_impulse">Имп (%1$d/%2$d мс)</string>
     <string name="noise_hold">Удерж</string>
     <string name="noise_reset">Сброс</string>
     <string name="noise_unit_dba">дБА</string>

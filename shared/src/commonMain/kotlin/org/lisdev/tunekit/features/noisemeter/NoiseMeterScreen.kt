@@ -848,7 +848,8 @@ private fun RowScope.NoiseStatSlot(label: String, value: String) {
 
 /**
  * Control block: A/C/Z frequency weighting tabs, Fast/Slow/Impulse time
- * weighting tabs and the Hold/Reset buttons.
+ * weighting tabs (labels include their averaging time constants) and the
+ * Hold/Reset buttons.
  */
 @Composable
 private fun NoiseControls(
@@ -884,11 +885,12 @@ private fun NoiseControls(
         ) {
             for (timeWeighting in TimeWeighting.entries) {
                 UnderlinedTab(
-                    label = stringResource(timeWeightingRes(timeWeighting)),
+                    label = timeWeightingLabel(timeWeighting),
                     selected = settings.timeWeighting == timeWeighting,
                     onClick = { onTimeWeightingSelected(timeWeighting) },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(vertical = 6.dp),
+                    labelStyle = MaterialTheme.typography.labelSmall,
                 )
             }
         }
@@ -928,11 +930,27 @@ private fun weightingAbbrRes(weighting: FrequencyWeighting): StringResource = wh
     FrequencyWeighting.Z -> Res.string.noise_weighting_z
 }
 
-/** Resource of the time weighting tab label. */
-private fun timeWeightingRes(timeWeighting: TimeWeighting): StringResource = when (timeWeighting) {
-    TimeWeighting.Fast -> Res.string.noise_time_fast
-    TimeWeighting.Slow -> Res.string.noise_time_slow
-    TimeWeighting.Impulse -> Res.string.noise_time_impulse
+/**
+ * Localized time weighting tab label with its averaging time constant(s):
+ * Fast 125 ms, Slow 1 s, Impulse attack/decay 35/1500 ms.
+ */
+@Composable
+private fun timeWeightingLabel(timeWeighting: TimeWeighting): String = when (timeWeighting) {
+    TimeWeighting.Fast -> stringResource(
+        Res.string.noise_time_fast,
+        (timeWeighting.attackTauSeconds * 1000.0).roundToInt(),
+    )
+
+    TimeWeighting.Slow -> stringResource(
+        Res.string.noise_time_slow,
+        timeWeighting.decayTauSeconds.roundToInt(),
+    )
+
+    TimeWeighting.Impulse -> stringResource(
+        Res.string.noise_time_impulse,
+        (timeWeighting.attackTauSeconds * 1000.0).roundToInt(),
+        (timeWeighting.decayTauSeconds * 1000.0).roundToInt(),
+    )
 }
 
 /** Resource of the Leq label matching a frequency weighting. */

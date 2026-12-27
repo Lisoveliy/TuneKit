@@ -213,9 +213,9 @@
     <string name="noise_weighting_a">A</string>
     <string name="noise_weighting_c">C</string>
     <string name="noise_weighting_z">Z</string>
-    <string name="noise_time_fast">Fast</string>
-    <string name="noise_time_slow">Slow</string>
-    <string name="noise_time_impulse">Impulse</string>
+    <string name="noise_time_fast">Fast (%1$d ms)</string>
+    <string name="noise_time_slow">Slow (%1$d s)</string>
+    <string name="noise_time_impulse">Imp (%1$d/%2$d ms)</string>
     <string name="noise_hold">Hold</string>
     <string name="noise_reset">Reset</string>
     <string name="noise_unit_dba">dBA</string>

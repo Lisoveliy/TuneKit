@@ -54,6 +54,21 @@ class SoundLevelMeterTest {
     }
 
     @Test
+    fun steadySineFramePeakIsCrestFactorAboveTimeWeightedLevel() {
+        val meter = SoundLevelMeter(
+            weighting = FrequencyWeighting.Z,
+            timeWeighting = TimeWeighting.Fast,
+            calibrationOffsetDb = 120f,
+        )
+        meter.process(sine(amplitude = 0.5f, frames = 44_100))
+        val frame = meter.process(sine(amplitude = 0.5f, frames = 4096))
+        val levels = frame.left
+        val framePeak = assertNotNull(levels.framePeakDbfs)
+        val current = assertNotNull(levels.currentDbfs)
+        assertEquals(SoundLevelMeter.CREST_FACTOR_DB.toFloat(), framePeak - current, 0.25f)
+    }
+
+    @Test
     fun digitalSilenceReportsNoLevels() {
         val meter = SoundLevelMeter(weighting = FrequencyWeighting.Z)
         val frame = meter.process(FloatArray(44_100))
