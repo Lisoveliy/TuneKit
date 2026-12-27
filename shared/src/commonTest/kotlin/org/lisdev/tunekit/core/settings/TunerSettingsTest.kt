@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import org.lisdev.tunekit.core.dsp.PitchAlgorithm
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,6 +23,8 @@ class TunerSettingsTest {
         assertEquals("guitar_standard", settings.selectedTuningId)
         assertFalse(settings.soundOnHit)
         assertEquals(PitchAlgorithm.Yin, settings.pitchAlgorithm)
+        assertEquals(AudioSourcePreference.Auto, settings.audioSource)
+        assertEquals(AudioChannelPreference.Sum, settings.audioChannel)
     }
 
     @Test

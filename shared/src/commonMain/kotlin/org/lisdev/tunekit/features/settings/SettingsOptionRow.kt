@@ -27,6 +27,8 @@ import org.lisdev.tunekit.ui.theme.White
  * @param selected Currently selected value.
  * @param onSelect Callback invoked with the tapped value.
  * @param description Optional small gray description shown below the row.
+ * @param optionsPerRow How many options fit in one row; longer option sets
+ * wrap onto additional rows (all options in a row share the width equally).
  */
 @Composable
 internal fun <T> SettingsOptionRow(
@@ -35,7 +37,9 @@ internal fun <T> SettingsOptionRow(
     selected: T,
     onSelect: (T) -> Unit,
     description: String? = null,
+    optionsPerRow: Int = options.size.coerceAtLeast(1),
 ) {
+    val columns = optionsPerRow.coerceAtLeast(1)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -47,19 +51,23 @@ internal fun <T> SettingsOptionRow(
             style = MaterialTheme.typography.titleSmall,
         )
         Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-        ) {
-            for ((value, optionLabel) in options) {
-                UnderlinedTab(
-                    label = optionLabel,
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (row in options.chunked(columns)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                ) {
+                    for ((value, optionLabel) in row) {
+                        UnderlinedTab(
+                            label = optionLabel,
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
         if (!description.isNullOrEmpty()) {

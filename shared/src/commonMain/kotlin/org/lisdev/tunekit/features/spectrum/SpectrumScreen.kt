@@ -1172,7 +1172,8 @@ private fun spectrumCursorLine(
  * map-only mode), so in Both mode it always stays over the graph. The
  * invisible full-height floor slider belongs to the graph pane (in Both mode
  * it is only on the graph, never on the map). Portrait Both stacks the graph
- * and map with minimal inner gap.
+ * and map with a minimal inner gap; each pane keeps its own frequency scale
+ * below it, like the side-by-side landscape layout.
  */
 @Composable
 private fun SpectrumVisualizationArea(
@@ -1334,8 +1335,6 @@ private fun SpectrumVisualizationArea(
                                 withFloorSlider = true,
                                 fastState = fastState,
                                 frozen = frozenSpectrum,
-                                bottomInset = 14.dp,
-                                showFrequencyLabels = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),

@@ -100,7 +100,13 @@ class SpectrumViewModel internal constructor(
      */
     constructor() : this(
         repository = SpectrumSettingsGraph.repository,
-        captureFactory = { AudioSpectrumCapture() },
+        captureFactory = {
+            val settings = SpectrumSettingsGraph.repository.settings.value
+            AudioSpectrumCapture(
+                preferredSource = settings.audioSource,
+                channel = settings.audioChannel,
+            )
+        },
         a4Source = AppSettingsGraph.observeA4Reference(),
         externalScope = null,
         audioSession = appAudioSession,
@@ -998,6 +1004,8 @@ class SpectrumViewModel internal constructor(
         val peakHoldChanged = old.peakHold != newSettings.peakHold
         val overlapChanged = old.overlap != newSettings.overlap
         val analysisChanged = fftChanged || overlapChanged || old.averaging != newSettings.averaging
+        val captureSourceChanged = old.audioSource != newSettings.audioSource ||
+            old.audioChannel != newSettings.audioChannel
 
         if (fftChanged || scaleChanged || viewModeChanged) {
             clearCursor()
@@ -1007,7 +1015,7 @@ class SpectrumViewModel internal constructor(
         }
 
         val needsReset = fftChanged || peakHoldChanged || overlapChanged
-        if (analysisChanged && captureActive) {
+        if ((analysisChanged || captureSourceChanged) && captureActive) {
             analysisMutex.withLock {
                 // Cancel the old session and wait until it finishes before
                 // resetting the analysis state, so an in-flight frame from

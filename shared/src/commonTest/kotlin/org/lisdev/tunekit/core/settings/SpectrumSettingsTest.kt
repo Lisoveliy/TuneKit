@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,6 +26,8 @@ class SpectrumSettingsTest {
         assertEquals(SpectrumPeakHold.Seconds1, settings.peakHold)
         assertEquals(10, settings.mapHistorySeconds)
         assertEquals(SpectrumRecordFormat.WavAndPng, settings.recordFormat)
+        assertEquals(AudioSourcePreference.Auto, settings.audioSource)
+        assertEquals(AudioChannelPreference.Sum, settings.audioChannel)
     }
 
     @Test

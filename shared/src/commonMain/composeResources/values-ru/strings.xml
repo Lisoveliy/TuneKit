@@ -3,7 +3,8 @@
     <string name="nav_tuner">Тюнер</string>
     <string name="nav_spectrum">Спектр</string>
     <string name="nav_generator">Ген</string>
-    <string name="settings">Настройки</string>
+    <string name="nav_noise">Шум</string>
+    <string name="settings">Настр</string>
     <string name="menu_hidden_hint">Меню скрыто. Верните его свайпом вверх</string>
 
     <!-- Application settings screen -->
@@ -33,6 +34,7 @@
     <string name="settings_reset_confirm">Сбросить</string>
 
     <!-- Tool settings sections -->
+    <string name="settings_section_general">Общие</string>
     <string name="settings_section_tuner">Тюнер</string>
     <string name="settings_section_spectrum">Спектр</string>
     <string name="spectrum_fft_size">Размер FFT</string>
@@ -179,4 +181,91 @@
     <string name="tuner_frequency_range_error">Введите значение от %1$s до %2$s Гц</string>
     <string name="tuner_octave">Октава</string>
     <string name="tuner_ok">ОК</string>
+
+    <!-- Sound level meter settings section -->
+    <string name="settings_section_noise">Шумомер</string>
+    <string name="audio_source_tuner">Источник звука (тюнер)</string>
+    <string name="audio_channels_tuner">Каналы (тюнер)</string>
+    <string name="audio_source_spectrum">Источник звука (спектрометр)</string>
+    <string name="audio_channels_spectrum">Каналы (спектрометр)</string>
+    <string name="audio_source_noise">Источник звука (шумомер)</string>
+    <string name="audio_source_auto">Авто</string>
+    <string name="audio_source_unprocessed">UNPROCESSED</string>
+    <string name="audio_source_voice_recognition">VOICE_RECOGNITION</string>
+    <string name="audio_source_mic">MIC</string>
+    <string name="audio_source_desc_auto">Автовыбор: для стерео — UNPROCESSED (если поддерживается) → MIC → VOICE_RECOGNITION; для моно — UNPROCESSED → VOICE_RECOGNITION → MIC.</string>
+    <string name="audio_source_desc_unprocessed">UNPROCESSED — сырой сигнал микрофона без АРУ и шумоподавления; используется, только если устройство его поддерживает, иначе выбирается следующий доступный источник.</string>
+    <string name="audio_source_desc_voice_recognition">VOICE_RECOGNITION — источник для распознавания речи: по требованиям Android без АРУ и шумоподавления; в стерео-режиме каналы могут не разделяться.</string>
+    <string name="audio_source_desc_mic">MIC — обычный микрофон: вендор может применять АРУ и шумоподавление; обычно даёт рабочие стерео-каналы.</string>
+    <string name="audio_channel_sum">Сумма</string>
+    <string name="audio_channel_left">Левый</string>
+    <string name="audio_channel_right">Правый</string>
+    <string name="audio_channel_desc_sum">Сумма — оба канала L+R суммируются в моно; если стерео недоступно, используется обычный моно-захват.</string>
+    <string name="audio_channel_desc_left">Левый — левый канал стерео-потока; если стерео недоступно, используется моно-захват.</string>
+    <string name="audio_channel_desc_right">Правый — правый канал стерео-потока; если стерео недоступно, используется моно-захват.</string>
+    <string name="noise_calibration">Калибровка</string>
+    <string name="noise_calibration_status_calibrated">Калибровано · K = %1$s dB</string>
+    <string name="noise_calibration_status_uncalibrated">Не калибровано · K = %1$s dB</string>
+    <string name="noise_calibrate">Калибровать</string>
+    <string name="noise_reset_calibration">Сбросить калибровку</string>
+
+    <!-- Sound level meter screen -->
+    <string name="noise_weighting_a">A</string>
+    <string name="noise_weighting_c">C</string>
+    <string name="noise_weighting_z">Z</string>
+    <string name="noise_time_fast">Быстр (%1$d мс)</string>
+    <string name="noise_time_slow">Медл (%1$d с)</string>
+    <string name="noise_time_impulse">Имп (%1$d/%2$d мс)</string>
+    <string name="noise_hold">Удерж</string>
+    <string name="noise_reset">Сброс</string>
+    <string name="noise_unit_dba">дБА</string>
+    <string name="noise_unit_dbc">дБС</string>
+    <string name="noise_unit_dbz">дБZ</string>
+    <string name="noise_out_of_range">Вне диапазона</string>
+    <string name="noise_processed_source">Обработанный источник (MIC): АРУ или шумоподавление могут искажать уровень</string>
+    <string name="noise_stat_leq_a">LAeq</string>
+    <string name="noise_stat_leq_c">LCeq</string>
+    <string name="noise_stat_leq_z">LZeq</string>
+    <string name="noise_stat_max">Макс</string>
+    <string name="noise_stat_min">Мин</string>
+    <string name="noise_stat_peak">Пик</string>
+    <string name="noise_graph_description">График уровня</string>
+    <string name="noise_graph_floor_description">Нижняя граница шкалы графика</string>
+    <string name="noise_graph_window_description">Окно графика</string>
+    <string name="noise_time_tick">−%1$d с</string>
+    <string name="noise_meter_description">dB-метры</string>
+    <string name="noise_meter_scale_spl">dB SPL</string>
+    <string name="noise_meter_scale_dbfs">dBFS</string>
+    <string name="noise_meter_mode_channels">Л/П</string>
+    <string name="noise_meter_mode_units">dB SPL/dBFS</string>
+    <string name="noise_channel_sum">Сумма</string>
+    <string name="noise_channel_left">Л</string>
+    <string name="noise_channel_right">П</string>
+    <string name="noise_channel_mono">М</string>
+    <string name="noise_value_description">Текущий уровень звука %1$s %2$s</string>
+
+    <!-- Sound level meter calibration -->
+    <string name="noise_calibration_title">Калибровка</string>
+    <string name="noise_calibration_guide_title">Как калибровать</string>
+    <string name="noise_calibration_guide_step1">Используйте внешний калибратор звукового давления 94 или 114 дБ на 1 кГц (либо эталонный шумомер с постоянным стабильным источником). Встроенный динамик телефона эталоном SPL не является.</string>
+    <string name="noise_calibration_guide_step2">Поднесите микрофон телефона (обычно нижний торец) вплотную к отверстию калибратора/источника; не закрывайте микрофон пальцами и чехлом.</string>
+    <string name="noise_calibration_guide_step3">Включите эталонный тон и дождитесь стабильного показания.</string>
+    <string name="noise_calibration_guide_step4">Нажмите «Продолжить», затем на экране калибровки — «Измерить»; держите телефон неподвижно 3 секунды. Если уровень нестабилен (разброс больше 1.0 дБ), измерение придётся повторить.</string>
+    <string name="noise_calibration_guide_warning">Калибровка одноточечная (одно смещение K) и не исправляет АЧХ микрофона.</string>
+    <string name="noise_calibration_continue">Продолжить</string>
+    <string name="noise_calibration_mode_reference">По эталону</string>
+    <string name="noise_calibration_mode_manual">Вручную</string>
+    <string name="noise_calibration_reference_level">Референсный уровень</string>
+    <string name="noise_calibration_reference_preset">%1$s дБ</string>
+    <string name="noise_calibration_custom_level">Своё значение, дБ</string>
+    <string name="noise_calibration_reference_range_error">Введите значение от %1$s до %2$s дБ</string>
+    <string name="noise_calibration_live_level">Текущий уровень</string>
+    <string name="noise_calibration_measure">Измерить</string>
+    <string name="noise_calibration_unstable">Нестабильно. Держите телефон неподвижно и повторите измерение.</string>
+    <string name="noise_calibration_out_of_range">Рассчитанное смещение вне допустимого диапазона.</string>
+    <string name="noise_calibration_result">Смещение K = %1$s dB</string>
+    <string name="noise_calibration_result_detail">Эталон %1$s дБ · измерено %2$s dBFS</string>
+    <string name="noise_calibration_apply">Применить</string>
+    <string name="noise_calibration_manual_label">Смещение калибровки K, дБ</string>
+    <string name="noise_calibration_manual_range_error">Введите значение от %1$s до %2$s дБ</string>
 </resources>

@@ -22,8 +22,10 @@ import tunekit.shared.generated.resources.tuner_algorithm_yin
  * Section of the global settings screen with the rarely changed tuner
  * settings: the pitch detection backend (stable YIN or experimental FFT)
  * with a short description under the options that changes with the selected
- * algorithm. The `Tuner` section is the anchor the navigation jumps to when
- * the user opens the settings from the tuner tab.
+ * algorithm. Microphone capture settings (audio source and channel) live in
+ * the general section of the settings screen. The `Tuner` section is the
+ * anchor the navigation jumps to when the user opens the settings from the
+ * tuner tab.
  *
  * @param settings Current tuner settings.
  * @param onAlgorithmSelected Callback invoked with the selected pitch

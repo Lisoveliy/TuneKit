@@ -64,6 +64,10 @@ internal class DebugAudioRecorder {
         existing.sortedBy { it.name }.take(excess).forEach { runCatching { it.delete() } }
     }
 
+    /** Whether a dump file is open and accepting samples. */
+    @Synchronized
+    fun isActive(): Boolean = stream != null
+
     /**
      * Appends [length] samples of [samples] to the dump as little-endian
      * 16-bit PCM. Failures are swallowed so debugging can never break the

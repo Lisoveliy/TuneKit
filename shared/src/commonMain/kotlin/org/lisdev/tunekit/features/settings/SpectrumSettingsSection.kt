@@ -43,9 +43,10 @@ import tunekit.shared.generated.resources.spectrum_scale
  * analyzer settings: FFT size, overlap, averaging, frequency scale, dBFS
  * scale, peak hold time and recording format. The floor slider, map history
  * slider, display mode, peak hold toggle/reset and recording button stay on
- * the spectrum screen itself; the `Spectrum` section is the anchor the
- * navigation jumps to when the user opens the settings from the spectrum
- * tab.
+ * the spectrum screen itself; the microphone audio source lives in the
+ * general section of the settings screen. The `Spectrum` section is the
+ * anchor the navigation jumps to when the user opens the settings from the
+ * spectrum tab.
  *
  * @param settings Current spectrum settings.
  * @param onUpdate Callback applying a transformation to the settings.

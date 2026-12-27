@@ -3,11 +3,13 @@ package org.lisdev.tunekit.ui.navigation
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import tunekit.shared.generated.resources.Res
+import tunekit.shared.generated.resources.ic_noise
 import tunekit.shared.generated.resources.ic_settings_gear
 import tunekit.shared.generated.resources.ic_spectrum
 import tunekit.shared.generated.resources.ic_tuning_fork
 import tunekit.shared.generated.resources.ic_wave_sine
 import tunekit.shared.generated.resources.nav_generator
+import tunekit.shared.generated.resources.nav_noise
 import tunekit.shared.generated.resources.nav_spectrum
 import tunekit.shared.generated.resources.nav_tuner
 import tunekit.shared.generated.resources.settings
@@ -29,6 +31,9 @@ sealed class Destination(val id: String, val label: StringResource, val icon: Dr
     /** Frequency generator tool. */
     data object Generator : Destination("generator", Res.string.nav_generator, Res.drawable.ic_wave_sine)
 
+    /** Sound level meter tool. */
+    data object Noise : Destination("noise", Res.string.nav_noise, Res.drawable.ic_noise)
+
     /** Application-level settings: language and reset to defaults. */
     data object Settings : Destination("settings", Res.string.settings, Res.drawable.ic_settings_gear)
 
@@ -43,7 +48,7 @@ sealed class Destination(val id: String, val label: StringResource, val icon: Dr
          * the companion) and permanently capture a `null` element.
          */
         val all: List<Destination>
-            get() = listOf(Tuner, Spectrum, Generator, Settings)
+            get() = listOf(Tuner, Spectrum, Generator, Noise, Settings)
 
         /** Resolves a destination back from its stable [id]. */
         fun fromId(id: String): Destination = all.firstOrNull { it.id == id } ?: Tuner

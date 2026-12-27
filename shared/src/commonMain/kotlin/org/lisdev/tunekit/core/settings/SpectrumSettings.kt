@@ -1,5 +1,7 @@
 package org.lisdev.tunekit.core.settings
 
+import org.lisdev.tunekit.core.audio.AudioChannelPreference
+import org.lisdev.tunekit.core.audio.AudioSourcePreference
 import kotlin.math.roundToInt
 
 /** Display mode of the spectrum analyzer. */
@@ -154,6 +156,13 @@ enum class SpectrumRecordFormat {
  * @property peakHold Peak-hold duration.
  * @property mapHistorySeconds Visible history length of the map in seconds.
  * @property recordFormat Files produced by the recording button.
+ * @property audioSource Preferred microphone audio source;
+ * [AudioSourcePreference.Auto] keeps the automatic fallback order.
+ * @property audioChannel Channel selection of the mono input stream:
+ * [AudioChannelPreference.Sum] mixes L+R of a stereo stream (default),
+ * [AudioChannelPreference.Left] and [AudioChannelPreference.Right] take that
+ * channel; all stereo-based modes fall back to the mono stream when stereo
+ * is unavailable.
  */
 data class SpectrumSettings(
     val viewMode: SpectrumViewMode = SpectrumViewMode.Spectrum,
@@ -166,6 +175,8 @@ data class SpectrumSettings(
     val peakHold: SpectrumPeakHold = SpectrumPeakHold.Seconds1,
     val mapHistorySeconds: Int = DEFAULT_MAP_HISTORY_SECONDS,
     val recordFormat: SpectrumRecordFormat = SpectrumRecordFormat.WavAndPng,
+    val audioSource: AudioSourcePreference = AudioSourcePreference.Auto,
+    val audioChannel: AudioChannelPreference = AudioChannelPreference.Sum,
 ) {
     init {
         require(floorDb in FLOOR_MIN_DB..FLOOR_MAX_DB) {

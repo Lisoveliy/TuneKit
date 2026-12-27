@@ -220,6 +220,29 @@ internal class SpectrumAnimationHolder {
         return currentFrameTimestamp + min(elapsed.coerceAtLeast(0.0), currentIntervalSeconds)
     }
 
+    /**
+     * Virtual display time for a scrolling history view lagging one frame
+     * behind the analysis: when a new frame arrives it starts at the previous
+     * frame timestamp and sweeps to the current timestamp over one frame
+     * interval (clamped). The newest row or segment therefore enters from the
+     * scrolling edge and is revealed progressively instead of leaving an
+     * empty gap ahead of it that snaps shut on the next frame. Holds at the
+     * current timestamp when no transition is active or the frame interval
+     * exceeds [maxLagSeconds] (a stalled stream jumps straight to the newest
+     * frame instead of stretching the lag).
+     *
+     * @param maxLagSeconds Largest frame interval that is still animated,
+     * seconds.
+     */
+    fun displayLaggingNowSeconds(maxLagSeconds: Double): Double {
+        if (!hasFrame) return 0.0
+        val interval = currentIntervalSeconds
+        if (interval <= 0.0 || interval > maxLagSeconds) return currentFrameTimestamp
+        val mark = transitionStart ?: return currentFrameTimestamp
+        val elapsed = mark.elapsedNow().inWholeNanoseconds / NANOS_PER_SECOND
+        return currentFrameTimestamp - interval + elapsed.coerceIn(0.0, interval)
+    }
+
     /** Computes when the slowest finite peak-hold decay reaches the floor. */
     private fun computeHoldAnimationEnd(snapshot: PeakHoldSnapshot?): Double {
         if (snapshot == null) return -1.0

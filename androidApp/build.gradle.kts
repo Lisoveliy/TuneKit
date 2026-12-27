@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-val appVersionBase = "v0.1.1"
+val appVersionBase = "v0.2.0"
 val gitCommitHash = runCatching {
     providers.exec {
         commandLine("git", "rev-parse", "--short=7", "HEAD")
@@ -66,7 +66,7 @@ android {
         applicationId = "org.lisdev.tunekit"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 2
+        versionCode = 3
         versionName = appVersionName
     }
     packaging {

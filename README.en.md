@@ -56,16 +56,25 @@ A set of sound tools for Android.
 - Keyboard notes follow the shared A4 reference from settings, and note names use the selected note naming convention.
 - Parameters (frequency, waveform, step) persist between app launches.
 
+### Sound level meter
+
+- Measures the sound level from the microphone in real time in dB SPL with A/C/Z frequency weighting and Fast/Slow/Impulse time weighting (the time constants are shown on the tabs: 125 ms, 1 s and 35/1500 ms).
+- Shows the current level, equivalent level (Leq), maximum, minimum and peak, plus a level history graph with an adjustable window (5–120 s) and scale floor (20–100 dB SPL) controlled by sliders along the graph edges.
+- Two horizontal dB meters: left and right channel levels or the selected channel in dB SPL/dBFS; in stereo you can choose Sum, L or R.
+- Calibration against an external reference in 3 seconds or manually with a single offset K; a warning when capturing from a processed MIC source.
+- Audio source and channel settings (Sum / L / R) for the tuner, spectrum analyzer and sound level meter live in the shared General section; the noise meter channel is selected on its own screen.
+
 ### General settings
 
 - App language: System, English or Русский.
 - A4 reference frequency (415–466 Hz), shared by the tuner, spectrum analyzer and generator.
 - Note naming convention: letter names (`C D E`) or solfège (`Do Re Mi` / `До Ре Ми`).
-- Tuner and spectrum settings sections, reset of all settings, plus the app version and information.
+- Audio capture settings for the tuner, spectrum analyzer and sound level meter: audio source (Auto, UNPROCESSED, VOICE_RECOGNITION, MIC) and channel (Sum, Left, Right).
+- Tuner, spectrum and sound level meter (calibration) settings sections, reset of all settings, plus the app version and information.
 
 ### Planned
 
-- Sound level meter with calibration, metronome and chord analyzer; in the future — measurement of room impulse response, frequency and phase response using a sweep, and possibly a voice recorder. See [ROADMAP](./docs/ROADMAP.md) for details and [`docs/tools/`](./docs/tools/) for tool specifications.
+- Metronome and chord analyzer; in the future — measurement of room impulse response, frequency and phase response using a sweep, and possibly a voice recorder. See [ROADMAP](./docs/ROADMAP.md) for details and [`docs/tools/`](./docs/tools/) for tool specifications.
 
 ## Build
 
@@ -79,11 +88,11 @@ A set of sound tools for Android.
 - [/shared](./shared/src) — shared logic and UI (`commonMain`), Android-specific code (`androidMain` via `expect/actual`).
   - `core/dsp/` — signal processing;
   - `core/music/` — notes, cents, tunings;
-  - `core/audio/` — audio capture and playback;
+  - `core/audio/` — audio capture (mono and stereo) and playback;
   - `core/settings/` — tool settings;
   - `core/telemetry/` — debug telemetry and PCM dump recording;
   - `features/<tool>/` — screen and ViewModel of a single tool;
-  - `features/settings/` — shared settings screen (language, note names, Tuner/Spectrum sections, reset);
+  - `features/settings/` — shared settings screen (language, note names, capture settings, Tuner/Spectrum/Noise sections, reset);
   - `ui/navigation/`, `ui/components/`, `ui/notes/`, `ui/locale/`, `ui/theme/` — navigation, shared components, note labels, localization and theme.
 - [/androidApp](./androidApp) — Android entry point.
 
