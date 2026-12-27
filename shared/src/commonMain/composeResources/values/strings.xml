@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nav_tuner">Tuner</string>
-    <string name="nav_spectrum">Spectrum</string>
+    <string name="nav_spectrum">Spec</string>
     <string name="nav_generator">Gen</string>
     <string name="nav_noise">Noise</string>
     <string name="settings">Set</string>
