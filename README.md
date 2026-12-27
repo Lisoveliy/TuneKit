@@ -18,8 +18,8 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/generator-synth.png" width="260" alt="Генератор: синтезатор"><br><sub>Генератор: синтезатор</sub></td>
-    <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Настройки"><br><sub>Настройки</sub></td>
     <td align="center"><img src="docs/screenshots/noisemeter.png" width="260" alt="Шумомер"><br><sub>Шумомер</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="260" alt="Настройки"><br><sub>Настройки</sub></td>
   </tr>
 </table>
 
